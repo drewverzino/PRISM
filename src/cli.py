@@ -16,8 +16,11 @@ import logging
 import sys
 from datetime import date
 
+import pandas as pd
+
 from src.config import DB_PATH, DEFAULT_SYMBOLS
 from src.data.backfill import BackfillOrchestrator
+from src.data.integrity import DataIntegrityChecker
 from src.data.fetchers import FETCHER_REGISTRY
 from src.data.store import DataStore
 
@@ -88,7 +91,29 @@ def _handle_backfill(args: argparse.Namespace) -> int:
 
 def _handle_qc(args: argparse.Namespace) -> int:
     symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
-    print(f"QC not yet implemented (symbols: {symbols})")
+    store = DataStore(DB_PATH)
+    try:
+        checker = DataIntegrityChecker(store)
+        report = checker.coverage_report(symbols)
+        pd.set_option("display.max_rows", 200)
+        pd.set_option("display.width", 120)
+        pd.set_option("display.max_colwidth", 20)
+        print("\n=== PRISM Data Coverage Report ===\n")
+        print(report.to_string(index=False))
+        empty = report[report["total_rows"] == 0]
+        if not empty.empty:
+            print(f"\nWARN  {len(empty)} table/symbol combinations have 0 rows:")
+            for _, row in empty.iterrows():
+                print(f"   {row['table']:20s}  {row['symbol']}")
+        gaps = report[report["gap_count"] > 0]
+        if not gaps.empty:
+            print(f"\nWARN  {len(gaps)} table/symbol combinations have data gaps:")
+            for _, row in gaps.iterrows():
+                print(f"   {row['table']:20s}  {row['symbol']}  ({row['gap_count']} gaps)")
+        else:
+            print("\nOK  No data gaps detected.")
+    finally:
+        store.close()
     return 0
 
 

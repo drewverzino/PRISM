@@ -70,14 +70,14 @@ class AlternativeMeFetcher(BaseFetcher):
             rows.append({
                 "date": date_str,
                 "value": int(item["value"]),
-                "value_classification": item.get("value_classification", ""),
+                "classification": item.get("value_classification", ""),
             })
 
         df = pd.DataFrame(rows)
         df = df.sort_values("date").drop_duplicates(subset=["date"], keep="last")
         df = df[(df["date"] >= start) & (df["date"] <= end)].copy()
         df["source"] = "alternative"
-        df = df[["date", "value", "value_classification", "source"]].reset_index(drop=True)
+        df = df[["date", "value", "classification", "source"]].reset_index(drop=True)
 
         return {"fear_greed": df}
 

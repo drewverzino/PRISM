@@ -100,15 +100,19 @@ class GateFetcher(BaseFetcher):
     def _fetch_funding(
         self, symbol: str, contract: str, start: str, end: str
     ) -> pd.DataFrame:
-        """Paginate Gate.io funding_rate endpoint backward from `end`.
+        """Paginate Gate.io funding_rate endpoint backward via `to` param.
 
-        CRITICAL: only pass `to` param — never both `from` and `to`.
+        Gate.io caps funding_rate at ~90 records per call regardless of `limit`.
+        We detect the actual page size on the first call and use it to decide
+        when pagination is exhausted.
+        CRITICAL: only pass `to` param — never both `from` and `to` here.
         """
         end_ts = _date_to_ts(end) + 86400  # inclusive: add one day
         start_ts = _date_to_ts(start)
 
         rows: list[dict] = []
         to_ts = end_ts
+        page_size: int | None = None  # detected from first non-empty page
 
         while True:
             params = {"contract": contract, "limit": _PAGE_LIMIT, "to": to_ts}
@@ -119,16 +123,19 @@ class GateFetcher(BaseFetcher):
             if not page:
                 break
 
-            # Gate.io returns newest-first
+            # Detect actual page size from first response
+            if page_size is None:
+                page_size = len(page)
+
+            # Gate.io returns newest-first with `to`
             for item in page:
                 t = int(item["t"])
                 if t < start_ts:
                     break
                 rows.append({"ts": t, "funding_rate_8h": float(item["r"])})
 
-            # Stop if the oldest item on this page is before start
             oldest_ts = int(page[-1]["t"])
-            if oldest_ts <= start_ts or len(page) < _PAGE_LIMIT:
+            if oldest_ts <= start_ts or len(page) < page_size:
                 break
 
             to_ts = oldest_ts - 1  # next page: go further back
@@ -138,13 +145,13 @@ class GateFetcher(BaseFetcher):
 
         df = pd.DataFrame(rows)
         df["date"] = _normalize_dates(df["ts"])
-        df = df.drop_duplicates(subset=["date"], keep="first")
-        # Filter to [start, end]
+        # Daily rate: average the (up to 3) 8-hour payments in each day
+        df = df.groupby("date", as_index=False)["funding_rate_8h"].mean()
         df = df[(df["date"] >= start) & (df["date"] <= end)].copy()
-        df["funding_rate_ann"] = df["funding_rate_8h"] * 3 * 365
         df["symbol"] = symbol
         df["source"] = "gate"
-        df = df[["symbol", "date", "funding_rate_8h", "funding_rate_ann", "source"]]
+        df = df.rename(columns={"funding_rate_8h": "rate"})
+        df = df[["symbol", "date", "rate", "source"]]
         return df.reset_index(drop=True)
 
     def _fetch_contract_stats(
@@ -162,7 +169,12 @@ class GateFetcher(BaseFetcher):
         to_ts = end_ts
 
         while True:
-            params = {"contract": contract, "limit": _PAGE_LIMIT, "to": to_ts}
+            params = {
+                "contract": contract,
+                "limit": _PAGE_LIMIT,
+                "to": to_ts,
+                "interval": "1d",
+            }
             resp = httpx.get(_STATS_URL, params=params, timeout=30)
             resp.raise_for_status()
             page: list[dict] = resp.json()
@@ -200,13 +212,16 @@ class GateFetcher(BaseFetcher):
         df["source"] = "gate"
 
         oi_df = df[["symbol", "date", "open_interest", "source"]].rename(
-            columns={"open_interest": "open_interest_usd"}
+            columns={"open_interest": "oi"}
         ).reset_index(drop=True)
 
-        liq_df = df[["symbol", "date", "long_liq_usd", "short_liq_usd", "source"]].reset_index(
-            drop=True
-        )
+        df["liq_total"] = df["long_liq_usd"] + df["short_liq_usd"]
+        liq_df = df[["symbol", "date", "long_liq_usd", "short_liq_usd", "liq_total", "source"]].rename(
+            columns={"long_liq_usd": "liq_long", "short_liq_usd": "liq_short"}
+        ).reset_index(drop=True)
 
-        ls_df = df[["symbol", "date", "lsr_account", "source"]].reset_index(drop=True)
+        ls_df = df[["symbol", "date", "lsr_account", "source"]].rename(
+            columns={"lsr_account": "ratio"}
+        ).reset_index(drop=True)
 
         return {"open_interest": oi_df, "liquidations": liq_df, "long_short_ratio": ls_df}

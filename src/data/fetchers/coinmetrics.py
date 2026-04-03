@@ -13,7 +13,9 @@ from src.data.fetchers.base import BaseFetcher
 log = logging.getLogger(__name__)
 
 _BASE_URL = "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics"
-_METRICS = "CapMrktEstUSD,CapRealUSD"
+# CapRealUSD is no longer available on the Community free tier (paywalled as of 2026).
+# Use CapMVRVCur (precomputed MVRV) instead. NUPL is derived as (MVRV - 1) / MVRV.
+_METRICS = "CapMVRVCur"
 _PAGE_SIZE = 10000
 
 
@@ -74,12 +76,12 @@ class CoinMetricsFetcher(BaseFetcher):
         df = pd.DataFrame(rows)
         # Parse dates — strip nanosecond-precision suffix
         df["date"] = pd.to_datetime(df["time"]).dt.strftime("%Y-%m-%d")
-        df["CapMrktEstUSD"] = pd.to_numeric(df["CapMrktEstUSD"], errors="coerce")
-        df["CapRealUSD"] = pd.to_numeric(df["CapRealUSD"], errors="coerce")
-        df = df.dropna(subset=["CapMrktEstUSD", "CapRealUSD"])
+        df["CapMVRVCur"] = pd.to_numeric(df["CapMVRVCur"], errors="coerce")
+        df = df.dropna(subset=["CapMVRVCur"])
 
-        df["mvrv"] = df["CapMrktEstUSD"] / df["CapRealUSD"]
-        df["nupl"] = (df["CapMrktEstUSD"] - df["CapRealUSD"]) / df["CapMrktEstUSD"]
+        # MVRV is CapMVRVCur directly; NUPL = (MVRV - 1) / MVRV
+        df["mvrv"] = df["CapMVRVCur"]
+        df["nupl"] = (df["CapMVRVCur"] - 1.0) / df["CapMVRVCur"]
         df["symbol"] = symbol
         df["source"] = "coinmetrics"
 

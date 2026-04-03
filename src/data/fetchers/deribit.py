@@ -72,23 +72,41 @@ class DeribitFetcher(BaseFetcher):
         # end: inclusive — advance by one day in ms
         end_ms = _date_to_ms(end) + 86_400_000
 
-        params = {
-            "currency": currency,
-            "resolution": 24,  # daily (hours)
-            "start_timestamp": start_ms,
-            "end_timestamp": end_ms,
-        }
+        # Deribit caps at 1000 records per call — paginate backwards from end
+        all_rows: list[list] = []
+        current_end_ms = end_ms
+        _MAX_PER_PAGE = 1000
 
-        resp = httpx.get(_BASE_URL, params=params, timeout=30)
-        resp.raise_for_status()
-        payload = resp.json()
+        while True:
+            params = {
+                "currency": currency,
+                "resolution": 86400,  # daily (seconds)
+                "start_timestamp": start_ms,
+                "end_timestamp": current_end_ms,
+            }
+            resp = httpx.get(_BASE_URL, params=params, timeout=30)
+            resp.raise_for_status()
+            raw_data = resp.json().get("result", {}).get("data", [])
 
-        raw_data = payload.get("result", {}).get("data", [])
-        if not raw_data:
+            if not raw_data:
+                break
+
+            all_rows = raw_data + all_rows  # prepend older data
+            oldest_ms = raw_data[0][0]
+
+            if len(raw_data) < _MAX_PER_PAGE or oldest_ms <= start_ms:
+                break
+
+            # Next page: fetch data before the oldest record on this page
+            current_end_ms = oldest_ms - 1
+
+        if not all_rows:
             return {"dvol": pd.DataFrame()}
 
-        # Each element: [timestamp_ms, dvol_value]
-        df = pd.DataFrame(raw_data, columns=["ts_ms", "dvol"])
+        # Each element: [timestamp_ms, open, high, low, close]
+        df = pd.DataFrame(all_rows, columns=["ts_ms", "open", "high", "low", "dvol"])
+        # Use close as the daily DVOL snapshot; drop OHLC intermediates
+        df = df[["ts_ms", "dvol"]]
         df["date"] = (
             pd.to_datetime(df["ts_ms"], unit="ms", utc=True)
             .dt.normalize()
