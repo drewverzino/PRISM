@@ -22,12 +22,11 @@ def _make_httpx_response(payload: dict) -> MagicMock:
 
 
 def _make_cm_payload(n: int = 3, next_token: str | None = None) -> dict:
-    """Build a Coin Metrics API response payload with n rows."""
+    """Build a Coin Metrics API response payload with n rows (CapMVRVCur metric)."""
     data = [
         {
             "time": f"2024-01-0{i + 1}T00:00:00.000000000Z",
-            "CapMrktEstUSD": str(850_000_000_000 + i * 1_000_000_000),
-            "CapRealUSD": str(400_000_000_000 + i * 500_000_000),
+            "CapMVRVCur": str(2.125 + i * 0.01),
         }
         for i in range(n)
     ]
@@ -96,17 +95,16 @@ class TestCoinMetricsFetchBasic:
 # ---------------------------------------------------------------------------
 
 class TestMVRVComputation:
-    """MVRV = CapMrktEstUSD / CapRealUSD."""
+    """MVRV = CapMVRVCur (precomputed by Coin Metrics)."""
 
     def test_mvrv_value(self):
-        """850B / 400B = 2.125."""
+        """CapMVRVCur = 2.125 → mvrv = 2.125."""
         fetcher = CoinMetricsFetcher()
         payload = {
             "data": [
                 {
                     "time": "2024-01-01T00:00:00.000000000Z",
-                    "CapMrktEstUSD": "850000000000",
-                    "CapRealUSD": "400000000000",
+                    "CapMVRVCur": "2.125",
                 }
             ]
         }
@@ -120,17 +118,16 @@ class TestMVRVComputation:
 
 
 class TestNUPLComputation:
-    """NUPL = (CapMrktEstUSD - CapRealUSD) / CapMrktEstUSD."""
+    """NUPL = (MVRV - 1) / MVRV."""
 
     def test_nupl_value(self):
-        """(850B - 400B) / 850B ≈ 0.529411..."""
+        """(2.125 - 1) / 2.125 = 1.125 / 2.125 ≈ 0.529411..."""
         fetcher = CoinMetricsFetcher()
         payload = {
             "data": [
                 {
                     "time": "2024-01-01T00:00:00.000000000Z",
-                    "CapMrktEstUSD": "850000000000",
-                    "CapRealUSD": "400000000000",
+                    "CapMVRVCur": "2.125",
                 }
             ]
         }
@@ -140,7 +137,7 @@ class TestNUPLComputation:
         ):
             result = fetcher.fetch("BTC", "2024-01-01", "2024-01-01")
 
-        expected_nupl = (850e9 - 400e9) / 850e9
+        expected_nupl = (2.125 - 1.0) / 2.125
         assert abs(result["nupl"]["nupl"].iloc[0] - expected_nupl) < 1e-9
 
 

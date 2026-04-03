@@ -22,11 +22,15 @@ def _make_httpx_response(payload: dict) -> MagicMock:
 
 
 def _make_dvol_payload(n: int = 3) -> dict:
-    """Build a Deribit DVOL API response with n daily bars."""
+    """Build a Deribit DVOL API response with n daily bars.
+
+    Each record is [timestamp_ms, open, high, low, close].
+    The fetcher uses close (index 4) as the dvol value.
+    """
     # 2024-01-01 00:00 UTC = 1704067200000 ms
     base_ms = 1_704_067_200_000
     data = [
-        [base_ms + i * 86_400_000, 55.2 - i * 0.5]
+        [base_ms + i * 86_400_000, 56.0 - i * 0.5, 57.0 - i * 0.5, 54.0 - i * 0.5, 55.2 - i * 0.5]
         for i in range(n)
     ]
     return {"result": {"data": data}}
@@ -60,12 +64,13 @@ class TestDeribitFetch:
         assert set(result["dvol"].columns) == {"symbol", "date", "dvol", "source"}
 
     def test_dvol_values_are_correct(self):
+        """dvol comes from the close (index 4) of each [ts, open, high, low, close] record."""
         fetcher = DeribitFetcher()
         payload = {
             "result": {
                 "data": [
-                    [1_704_067_200_000, 55.2],
-                    [1_704_153_600_000, 53.8],
+                    [1_704_067_200_000, 55.0, 56.0, 54.0, 55.2],
+                    [1_704_153_600_000, 53.0, 54.5, 52.5, 53.8],
                 ]
             }
         }
@@ -129,7 +134,7 @@ class TestDeribitFetch:
         assert kwargs.get("params", {}).get("currency") == "ETH"
 
     def test_fetch_resolution_is_daily(self):
-        """Resolution parameter must be 24 (hours = daily)."""
+        """Resolution parameter must be 86400 seconds (daily)."""
         fetcher = DeribitFetcher()
         payload = _make_dvol_payload(1)
 
@@ -140,7 +145,7 @@ class TestDeribitFetch:
             fetcher.fetch("BTC", "2024-01-01", "2024-01-01")
 
         _, kwargs = mock_get.call_args
-        assert kwargs.get("params", {}).get("resolution") == 24
+        assert kwargs.get("params", {}).get("resolution") == 86400
 
     def test_empty_data_returns_empty_dataframe(self):
         fetcher = DeribitFetcher()

@@ -65,7 +65,7 @@ class TestAlternativeMeFetch:
             result = fetcher.fetch("BTC", "2024-01-01", "2024-01-05")
 
         df = result["fear_greed"]
-        assert set(df.columns) == {"date", "value", "value_classification", "source"}
+        assert set(df.columns) == {"date", "value", "classification", "source"}
 
     def test_source_is_alternative(self):
         fetcher = AlternativeMeFetcher()

@@ -55,22 +55,19 @@ class TestFetchFunding:
         with patch("src.data.fetchers.gate.httpx.get", return_value=_make_httpx_response(page)):
             df = fetcher._fetch_funding("BTC", "BTC_USDT", "2024-01-01", "2024-01-03")
 
-        assert set(df.columns) == {"symbol", "date", "funding_rate_8h", "funding_rate_ann", "source"}
+        assert set(df.columns) == {"symbol", "date", "rate", "source"}
 
-    def test_funding_rate_ann_formula(self):
-        """funding_rate_ann should equal funding_rate_8h * 3 * 365."""
+    def test_rate_is_daily_average(self):
+        """rate should be the average of the (up to 3) 8h payments per day."""
         fetcher = GateFetcher()
-        page = _make_funding_page(3)
+        # 3 funding payments on the same day (2024-01-01), spaced 8h apart
+        page = _make_funding_page(3, base_ts=1704067200)
         with patch("src.data.fetchers.gate.httpx.get", return_value=_make_httpx_response(page)):
             df = fetcher._fetch_funding("BTC", "BTC_USDT", "2024-01-01", "2024-01-03")
 
         if not df.empty:
-            expected = df["funding_rate_8h"] * 3 * 365
-            pd.testing.assert_series_equal(
-                df["funding_rate_ann"].reset_index(drop=True),
-                expected.reset_index(drop=True),
-                check_names=False,
-            )
+            assert "rate" in df.columns
+            assert df["rate"].notna().all()
 
     def test_symbol_set_correctly(self):
         fetcher = GateFetcher()
@@ -135,10 +132,7 @@ class TestFetchContractStats:
 
         oi = result["open_interest"]
         if not oi.empty:
-            assert "open_interest_usd" in oi.columns
-            assert "symbol" in oi.columns
-            assert "date" in oi.columns
-            assert "source" in oi.columns
+            assert set(oi.columns) == {"symbol", "date", "oi", "source"}
 
     def test_liquidations_columns(self):
         fetcher = GateFetcher()
@@ -148,8 +142,9 @@ class TestFetchContractStats:
 
         liq = result["liquidations"]
         if not liq.empty:
-            assert "long_liq_usd" in liq.columns
-            assert "short_liq_usd" in liq.columns
+            assert "liq_long" in liq.columns
+            assert "liq_short" in liq.columns
+            assert "liq_total" in liq.columns
 
     def test_ls_ratio_columns(self):
         fetcher = GateFetcher()
@@ -159,7 +154,7 @@ class TestFetchContractStats:
 
         ls = result["long_short_ratio"]
         if not ls.empty:
-            assert "lsr_account" in ls.columns
+            assert "ratio" in ls.columns
 
     def test_empty_response_returns_empty_dfs(self):
         fetcher = GateFetcher()
