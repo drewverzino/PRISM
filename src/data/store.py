@@ -27,7 +27,7 @@ from typing import Optional
 
 import pandas as pd
 
-from src.data.schema import create_all_tables
+from src.data.schema import ALL_TABLES, create_all_tables
 
 # ---------------------------------------------------------------------------
 # Module-level constant used by store.py AND integrity.py (Task 12)
@@ -47,16 +47,39 @@ _SYMBOL_TABLES: frozenset[str] = frozenset({
 
 
 class DataStore:
-    """Thin SQLite wrapper providing upsert / query / audit primitives.
+    """Thin SQLite wrapper providing upsert / query / audit primitives."""
 
-    Parameters
-    ----------
-    db_path:
-        Path to the SQLite database file, or ``":memory:"`` for an in-memory
-        database (useful for testing).
-    """
+    # ------------------------------------------------------------------
+    # Export map: table → (feature_store sub-directory, is_per_symbol)
+    # ------------------------------------------------------------------
+    _EXPORT_MAP: dict[str, tuple[str, bool]] = {
+        "ohlcv_spot": ("price", True),
+        "funding_rate": ("derivatives", True),
+        "open_interest": ("derivatives", True),
+        "liquidations": ("derivatives", True),
+        "long_short_ratio": ("derivatives", True),
+        "leverage_ratio": ("derivatives", True),
+        "mvrv": ("onchain", True),
+        "nupl": ("onchain", True),
+        "fear_greed": ("sentiment", False),
+        "google_trends": ("sentiment", False),
+        "dvol": ("volatility", True),
+        "cme_basis": ("basis", False),
+        "vix": ("macro", False),
+        "dxy": ("macro", False),
+        "tips_10y": ("macro", False),
+        "recession_prob": ("macro", False),
+    }
 
     def __init__(self, db_path: str | Path) -> None:
+        """Open the database file and run schema migrations.
+
+        Parameters
+        ----------
+        db_path:
+            Path to the SQLite database file, or ``":memory:"`` for an
+            in-memory database (useful for testing).
+        """
         self._db_path = str(db_path)
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         # WAL mode: better concurrency, no blocking reads during writes
@@ -273,6 +296,60 @@ class DataStore:
 
         df.to_parquet(out_path)
         return out_path.resolve()
+
+    def export_all_parquet(self, feature_store_dir: str | Path) -> dict[str, Path]:
+        """Export all tables to a structured ``feature_store/`` directory tree.
+
+        For per-symbol tables, one Parquet file is written per distinct symbol
+        found in the database.  For market-wide tables, one file is written.
+        Empty tables are skipped silently.
+
+        Directory layout mirrors :attr:`_EXPORT_MAP`::
+
+            feature_store_dir/
+                price/
+                    ohlcv_spot_BTC.parquet
+                    ohlcv_spot_ETH.parquet
+                derivatives/
+                    funding_rate_BTC.parquet
+                sentiment/
+                    fear_greed.parquet
+                ...
+
+        Parameters
+        ----------
+        feature_store_dir:
+            Root directory for the exported Parquet files.  Created if absent.
+
+        Returns
+        -------
+        dict
+            Maps ``"table_symbol"`` (or ``"table"`` for market-wide) to the
+            absolute :class:`~pathlib.Path` of the written file.  Only tables
+            with at least one row are included.
+        """
+        feature_store_dir = Path(feature_store_dir)
+        paths: dict[str, Path] = {}
+
+        for table, (subdir, is_per_symbol) in self._EXPORT_MAP.items():
+            out_dir = feature_store_dir / subdir
+
+            if is_per_symbol:
+                # Discover distinct symbols actually stored in this table
+                rows = self._conn.execute(
+                    f"SELECT DISTINCT symbol FROM {table} ORDER BY symbol"
+                ).fetchall()
+                for (sym,) in rows:
+                    path = self.export_parquet(table, out_dir, symbol=sym)
+                    paths[f"{table}_{sym}"] = path
+            else:
+                df = self.query(table)
+                if df.empty:
+                    continue
+                path = self.export_parquet(table, out_dir)
+                paths[table] = path
+
+        return paths
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""

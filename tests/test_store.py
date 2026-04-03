@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -94,3 +96,104 @@ class TestLogBackfill:
         row = mem_store._conn.execute("SELECT status, error_msg FROM backfill_log").fetchone()
         assert row[0] == "error"
         assert row[1] == "Connection timeout"
+
+
+class TestParquetExport:
+    def test_export_parquet_creates_file(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        path = mem_store.export_parquet("ohlcv_spot", tmp_path, symbol="BTC")
+        assert path.exists()
+        df = pd.read_parquet(path)
+        assert len(df) == 3
+
+    def test_export_parquet_market_wide(
+        self,
+        mem_store: DataStore,
+        sample_fear_greed: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        mem_store.upsert("fear_greed", sample_fear_greed)
+        path = mem_store.export_parquet("fear_greed", tmp_path)
+        assert path.exists()
+        assert "fear_greed.parquet" in str(path)
+
+    def test_export_parquet_symbol_filename(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        """Exported file should be named ohlcv_spot_BTC.parquet."""
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        path = mem_store.export_parquet("ohlcv_spot", tmp_path, symbol="BTC")
+        assert path.name == "ohlcv_spot_BTC.parquet"
+
+    def test_export_all_parquet(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        sample_fear_greed: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        mem_store.upsert("fear_greed", sample_fear_greed)
+        paths = mem_store.export_all_parquet(tmp_path)
+        assert len(paths) > 0
+        for path in paths.values():
+            assert path.exists()
+
+    def test_export_all_parquet_keys(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        sample_fear_greed: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        """Keys should follow 'table_symbol' and 'table' conventions."""
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        mem_store.upsert("fear_greed", sample_fear_greed)
+        paths = mem_store.export_all_parquet(tmp_path)
+        assert "ohlcv_spot_BTC" in paths
+        assert "fear_greed" in paths
+
+    def test_export_all_parquet_subdir_structure(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        """Files should be written into the correct sub-directory."""
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        paths = mem_store.export_all_parquet(tmp_path)
+        btc_path = paths["ohlcv_spot_BTC"]
+        assert btc_path.parent.name == "price"
+
+    def test_export_all_parquet_skips_empty_tables(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        """Empty tables should not appear in the returned dict."""
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        paths = mem_store.export_all_parquet(tmp_path)
+        # fear_greed was not upserted — should not be a key
+        assert "fear_greed" not in paths
+
+    def test_export_all_parquet_data_roundtrip(
+        self,
+        mem_store: DataStore,
+        sample_ohlcv: pd.DataFrame,
+        tmp_path: Path,
+    ):
+        """Data read back from parquet should match what was upserted."""
+        mem_store.upsert("ohlcv_spot", sample_ohlcv)
+        paths = mem_store.export_all_parquet(tmp_path)
+        df = pd.read_parquet(paths["ohlcv_spot_BTC"])
+        assert len(df) == 3
+        assert set(df.columns) == {"symbol", "open", "high", "low", "close", "volume", "source"}
