@@ -101,29 +101,33 @@ def _tfl_xsmom(
     price_panel: pd.DataFrame,
     fs: FeatureStore,
 ) -> pd.DataFrame:
-    """TFL-2: Cross-sectional momentum, size-conditioned (weight 0.25).
+    """TFL-2: Cross-sectional momentum, OI-growth-weighted (weight 0.25).
 
-    Ranks 21d cumulative returns cross-sectionally, weighted by inverse
-    market-cap rank (smaller-cap assets get higher weight).
-    Liu, Tsyvinski & Wu (2022): CMOM strongest in smaller-cap assets.
+    Ranks 21d cumulative returns cross-sectionally, weighted by OI growth rank.
+    Assets with above-median 7d OI growth (new capital entering) are amplified;
+    below-median OI growth (positioning unwinding) is down-weighted.
 
-    Market cap proxy: close × volume (best available without subscription data).
+    OI growth window (7d) reuses the oi_window_7d parameter from TFL-3 — no
+    new parameters added.  OI data is not used in TFS/CTL/CTS, so this change
+    does not increase cross-book correlation.
+
+    Replaces market-cap inverse weighting: OI growth is a more direct measure
+    of demand-driven momentum sustainability than the small-cap premium.
     """
     r21 = log_ret_panel.rolling(21, min_periods=11).sum()
     xs = cross_sectional_rank(r21)
 
-    # Market-cap proxy panel: close × volume
-    mcap_panel = pd.DataFrame({
-        sym: fs.close(sym) * fs.ohlcv(sym).get("volume", pd.Series(dtype=float))
-        for sym in fs._symbols
-    })
+    # OI growth panel: 7d pct_change, ranked cross-sectionally (reuses oi_window_7d)
+    oi_panel = pd.DataFrame({sym: fs.open_interest(sym) for sym in fs._symbols})
+    oi_growth_rank = cross_sectional_rank(oi_panel.pct_change(7)).reindex(xs.index)
 
-    mc_rank = mcap_panel.rank(axis=1, pct=True, na_option="keep")
-    inv_weight = (1 - mc_rank)
-    row_sums = inv_weight.sum(axis=1).replace(0, np.nan)
-    inv_weight = inv_weight.div(row_sums, axis=0)
-    n = inv_weight.shape[1]
-    return (xs * inv_weight * n).clip(-1, 1)
+    # Weight range [0.5, 1.5]: above-median OI growth amplified, NaN → neutral 1.0
+    oi_weight = 0.5 + oi_growth_rank.fillna(0.5)
+    row_sums = oi_weight.sum(axis=1).replace(0, np.nan)
+    n = oi_weight.shape[1]
+    oi_weight_norm = oi_weight.div(row_sums, axis=0) * n
+
+    return (xs * oi_weight_norm).clip(-1, 1)
 
 
 def _tfl_oi_confirm(oi_usd: pd.Series, close: pd.Series) -> pd.Series:
