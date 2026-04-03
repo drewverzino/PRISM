@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from src.data.fetchers.gate import GateFetcher
 from src.data.fetchers.yfinance import YFinanceFetcher
 
 FETCHER_REGISTRY: dict[str, type] = {
     "yfinance": YFinanceFetcher,
+    "gate": GateFetcher,
 }
