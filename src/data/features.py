@@ -1,0 +1,415 @@
+"""FeatureStore: lazy, cached feature computation over DataStore raw tables.
+
+Design principles
+-----------------
+* Computes on demand — nothing is persisted to disk between sessions.
+* Caches raw table loads in memory to avoid redundant SQLite queries within
+  a single session. Call ``clear_cache()`` to force re-query.
+* Module-level normalization functions (``z_score_normalize``,
+  ``cross_sectional_rank``) are the canonical implementations imported by
+  all signal books. They are also exposed as staticmethods on the class.
+* Books own their signal logic; FeatureStore owns raw data access and
+  fundamental derived quantities (log returns, Parkinson vol, breadth).
+"""
+
+from __future__ import annotations
+
+import logging
+
+import numpy as np
+import pandas as pd
+
+from src.data.store import DataStore
+
+log = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Normalization utilities — imported directly by signal books
+# ---------------------------------------------------------------------------
+
+def z_score_normalize(
+    series: pd.Series,
+    window: int,
+    min_periods: int | None = None,
+) -> pd.Series:
+    """Rolling z-score followed by tanh squashing to [-1, +1].
+
+    Parameters
+    ----------
+    series:
+        Raw signal Series (date-indexed).
+    window:
+        Rolling window in days.
+    min_periods:
+        Minimum observations required before computing.
+        Default: ``max(window // 2, 10)``.
+
+    Returns
+    -------
+    pd.Series
+        Values in (-1, +1). NaN where insufficient history.
+    """
+    if min_periods is None:
+        min_periods = max(window // 2, 10)
+    mu = series.rolling(window, min_periods=min_periods).mean()
+    sig = series.rolling(window, min_periods=min_periods).std()
+    z = (series - mu) / (sig + 1e-8)
+    return np.tanh(z / 2)  # tanh maps roughly (-3, +3) → (-1, +1)
+
+
+def cross_sectional_rank(df_wide: pd.DataFrame) -> pd.DataFrame:
+    """Rank assets cross-sectionally per row, rescaled to [-1, +1].
+
+    Parameters
+    ----------
+    df_wide:
+        DataFrame of shape (dates × assets). NaN columns preserved as NaN.
+
+    Returns
+    -------
+    pd.DataFrame
+        Same shape as input. Values in [-1, +1], where +1 = top-ranked asset
+        and -1 = bottom-ranked asset on that date.
+    """
+    return 2 * df_wide.rank(axis=1, pct=True, na_option="keep") - 1
+
+
+# ---------------------------------------------------------------------------
+# FeatureStore
+# ---------------------------------------------------------------------------
+
+class FeatureStore:
+    """Lazy feature layer over DataStore.
+
+    Loads raw data on first access and caches it for the session lifetime.
+    All normalization and derived quantities are computed here; nothing is
+    written back to SQLite or disk.
+
+    Parameters
+    ----------
+    store:
+        Open :class:`~src.data.store.DataStore` instance.
+    symbols:
+        Universe of asset tickers (e.g. ``["BTC", "ETH", "SOL", "AVAX", "LINK"]``).
+    start:
+        ISO-8601 start date for all data loads (inclusive).
+    end:
+        ISO-8601 end date for all data loads (inclusive).
+    """
+
+    # Expose normalization utilities as staticmethods for convenience
+    z_score_normalize = staticmethod(z_score_normalize)
+    cross_sectional_rank = staticmethod(cross_sectional_rank)
+
+    def __init__(
+        self,
+        store: DataStore,
+        symbols: list[str],
+        start: str,
+        end: str,
+    ) -> None:
+        self._store = store
+        self._symbols = list(symbols)
+        self._start = start
+        self._end = end
+        self._cache: dict[str, pd.Series | pd.DataFrame] = {}
+
+    # ------------------------------------------------------------------
+    # Raw data accessors — per-symbol tables
+    # ------------------------------------------------------------------
+
+    def ohlcv(self, symbol: str) -> pd.DataFrame:
+        """OHLCV DataFrame for *symbol* (columns: open, high, low, close, volume)."""
+        key = f"ohlcv_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "ohlcv_spot", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = df.drop(columns=["symbol", "source"], errors="ignore")
+        return self._cache[key]  # type: ignore[return-value]
+
+    def close(self, symbol: str) -> pd.Series:
+        """Daily close price Series for *symbol*."""
+        ohlcv = self.ohlcv(symbol)
+        return ohlcv["close"] if not ohlcv.empty else pd.Series(dtype=float, name="close")
+
+    def funding_rate(self, symbol: str) -> pd.Series:
+        """Daily average funding rate for *symbol* (column: rate).
+
+        Values are the average of the 8-hour funding payments within each day.
+        """
+        key = f"funding_rate_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "funding_rate", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = (
+                df["rate"] if not df.empty else pd.Series(dtype=float, name="rate")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def open_interest(self, symbol: str) -> pd.Series:
+        """Daily open interest for *symbol* (column: oi, in USD notional)."""
+        key = f"open_interest_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "open_interest", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = (
+                df["oi"] if not df.empty else pd.Series(dtype=float, name="oi")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def liquidations(self, symbol: str) -> pd.DataFrame:
+        """Daily liquidations for *symbol* (columns: liq_long, liq_short, liq_total)."""
+        key = f"liquidations_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "liquidations", symbol=symbol, start=self._start, end=self._end
+            )
+            cols = ["liq_long", "liq_short", "liq_total"]
+            self._cache[key] = (
+                df[cols]
+                if not df.empty
+                else pd.DataFrame(dtype=float, columns=cols)
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def long_short_ratio(self, symbol: str) -> pd.Series:
+        """Daily long/short account ratio for *symbol* (column: ratio)."""
+        key = f"long_short_ratio_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "long_short_ratio", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = (
+                df["ratio"] if not df.empty else pd.Series(dtype=float, name="ratio")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def mvrv(self, symbol: str) -> pd.Series:
+        """MVRV Series for *symbol* (BTC/ETH only; empty Series for others).
+
+        Forward-filled up to 5 days to bridge on-chain reporting lag.
+        """
+        key = f"mvrv_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "mvrv", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = (
+                df["mvrv"].ffill(limit=5)
+                if not df.empty
+                else pd.Series(dtype=float, name="mvrv")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def nupl(self, symbol: str) -> pd.Series:
+        """NUPL Series for *symbol* (BTC/ETH only; empty Series for others).
+
+        Forward-filled up to 5 days to bridge on-chain reporting lag.
+        """
+        key = f"nupl_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "nupl", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = (
+                df["nupl"].ffill(limit=5)
+                if not df.empty
+                else pd.Series(dtype=float, name="nupl")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def dvol(self, symbol: str) -> pd.Series:
+        """Deribit 30-day implied vol index for *symbol* (BTC/ETH only)."""
+        key = f"dvol_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "dvol", symbol=symbol, start=self._start, end=self._end
+            )
+            self._cache[key] = (
+                df["dvol"] if not df.empty else pd.Series(dtype=float, name="dvol")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    # ------------------------------------------------------------------
+    # Raw data accessors — market-wide tables
+    # ------------------------------------------------------------------
+
+    def fear_greed(self) -> pd.Series:
+        """Crypto Fear & Greed Index (Alternative.me), daily, 0–100."""
+        key = "fear_greed"
+        if key not in self._cache:
+            df = self._store.query("fear_greed", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["value"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="value")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def google_trends(self) -> pd.Series:
+        """Google Trends SVI for "Bitcoin", weekly, 0–100.
+
+        Returned as a sparse weekly Series. Books should compute
+        ``pct_change(4)`` and then ``z_score_normalize`` before use —
+        do not z-score the raw SVI values directly.
+        """
+        key = "google_trends"
+        if key not in self._cache:
+            df = self._store.query("google_trends", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["svi"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="svi")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def vix(self) -> pd.Series:
+        """VIX close (equity implied vol proxy, weekdays only)."""
+        key = "vix"
+        if key not in self._cache:
+            df = self._store.query("vix", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["close"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="close")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def dxy(self) -> pd.Series:
+        """DXY close (US Dollar Index proxy via UUP ETF, weekdays only)."""
+        key = "dxy"
+        if key not in self._cache:
+            df = self._store.query("dxy", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["close"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="close")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def tips_10y(self) -> pd.Series:
+        """TIPS 10Y real yield (FRED: DFII10), in percent, weekdays only."""
+        key = "tips_10y"
+        if key not in self._cache:
+            df = self._store.query("tips_10y", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["yield_value"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="yield_value")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def recession_prob(self) -> pd.Series:
+        """Smoothed US recession probability (FRED: RECPROUSM156N), 0–100, daily."""
+        key = "recession_prob"
+        if key not in self._cache:
+            df = self._store.query("recession_prob", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["prob"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="prob")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    # ------------------------------------------------------------------
+    # Derived features
+    # ------------------------------------------------------------------
+
+    def log_returns(self, symbol: str, horizon: int = 1) -> pd.Series:
+        """Log returns over *horizon* days: ``ln(close_t / close_{t-horizon})``.
+
+        Parameters
+        ----------
+        symbol:
+            Asset ticker.
+        horizon:
+            Look-back in calendar days (1 = daily, 7 = weekly, etc.).
+        """
+        c = self.close(symbol)
+        if c.empty:
+            return pd.Series(dtype=float, name=f"log_ret_{horizon}d")
+        return np.log(c / c.shift(horizon)).rename(f"log_ret_{horizon}d")
+
+    def parkinson_vol(self, symbol: str, window: int = 21) -> pd.Series:
+        """Annualized Parkinson volatility for *symbol*.
+
+        Formula: σ²_daily = (1 / (4 × ln(2))) × (ln(H / L))²
+        Annualized: sqrt(mean(σ²_daily, window) × 252)
+
+        Parkinson is ~5× more efficient than close-to-close vol for 24/7
+        assets because it captures intra-day range information.
+
+        Parameters
+        ----------
+        symbol:
+            Asset ticker.
+        window:
+            Rolling window in days (default: 21).
+        """
+        ohlcv = self.ohlcv(symbol)
+        if ohlcv.empty or "high" not in ohlcv.columns or "low" not in ohlcv.columns:
+            return pd.Series(dtype=float, name="parkinson_vol")
+
+        daily_var = (1.0 / (4.0 * np.log(2))) * (
+            np.log(ohlcv["high"] / ohlcv["low"]) ** 2
+        )
+        ann_vol = np.sqrt(
+            daily_var.rolling(window, min_periods=max(window // 2, 5)).mean() * 252
+        )
+        return ann_vol.rename("parkinson_vol")
+
+    def price_panel(self) -> pd.DataFrame:
+        """Wide close-price DataFrame: rows=dates, columns=symbols.
+
+        Used for cross-sectional signals (XSMOM, breadth). Symbols with no
+        data appear as all-NaN columns.
+        """
+        key = "_price_panel"
+        if key not in self._cache:
+            self._cache[key] = pd.DataFrame(
+                {sym: self.close(sym) for sym in self._symbols}
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def log_returns_panel(self, horizon: int = 1) -> pd.DataFrame:
+        """Wide log-returns DataFrame: rows=dates, columns=symbols.
+
+        Parameters
+        ----------
+        horizon:
+            Look-back in calendar days.
+        """
+        key = f"_log_returns_panel_{horizon}"
+        if key not in self._cache:
+            self._cache[key] = pd.DataFrame(
+                {sym: self.log_returns(sym, horizon) for sym in self._symbols}
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def breadth(self, ma_window: int = 50) -> pd.Series:
+        """Fraction of universe assets trading above their *ma_window*-day MA.
+
+        Returns a daily Series in [0, 1]. Apply ``z_score_normalize`` in
+        the book before using as a signal.
+
+        Parameters
+        ----------
+        ma_window:
+            Moving-average period. TFL uses 50, TFS uses 20.
+        """
+        panel = self.price_panel()
+        ma = panel.rolling(ma_window, min_periods=max(ma_window // 2, 10)).mean()
+        above = (panel > ma).mean(axis=1)
+        return above.rename(f"breadth_{ma_window}d")
+
+    # ------------------------------------------------------------------
+    # Utility
+    # ------------------------------------------------------------------
+
+    def clear_cache(self) -> None:
+        """Discard all cached data (forces re-query on next access)."""
+        self._cache.clear()
