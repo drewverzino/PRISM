@@ -1,0 +1,98 @@
+"""Regime blender: merges rule-based hard states with HMM soft posteriors.
+
+Blending logic (per date)
+-------------------------
+1. Get the HMM primary state = argmax(posteriors).
+2. If HMM primary state **agrees** with the rule-based state:
+   - Use the HMM posteriors as soft probability weights over regime templates.
+   - Blended weight for book B:
+       ``w_B = Σ_r posterior[r] × BOOK_WEIGHTS[r][B]``
+   - Blended exposure:
+       ``exposure = Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
+3. If they **disagree** (or HMM is NaN — burn-in period):
+   - Fall back to the rule-based state as a one-hot weight vector.
+   - ``w_B = BOOK_WEIGHTS[rule_state][B]``
+   - ``exposure = EXPOSURE_SCALAR[rule_state]``
+
+Output
+------
+A DataFrame indexed by date with columns
+``["tfl", "tfs", "ctl", "cts", "exposure_scalar"]``.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.regime.templates import BOOK_WEIGHTS, BOOKS, EXPOSURE_SCALAR, TRENDING
+
+
+class RegimeBlender:
+    """Blend rule-based and HMM regime signals into portfolio allocation weights."""
+
+    def blend(
+        self,
+        rule_states: pd.Series,
+        hmm_posteriors: pd.DataFrame,
+    ) -> pd.DataFrame:
+        """Compute per-date blended book weights and exposure scalars.
+
+        Parameters
+        ----------
+        rule_states:
+            Integer state series (0=TRENDING, 1=CHOPPY, 2=STRESS), output of
+            :class:`~src.regime.rule_based.RuleBasedClassifier`.
+        hmm_posteriors:
+            Soft posterior probabilities from :class:`~src.regime.hmm.RegimeHMM`,
+            columns ``[0, 1, 2]``, same index as ``rule_states``.
+            NaN rows (burn-in) trigger fall-back to rule-based.
+
+        Returns
+        -------
+        pd.DataFrame
+            Columns: ``["tfl", "tfs", "ctl", "cts", "exposure_scalar"]``.
+            Values are non-negative; book weight columns sum to ~1.0 per row.
+        """
+        # Pre-compute lookup arrays for vectorised operations
+        # weight_matrix[regime, book_idx] = template weight
+        n_regimes = len(BOOK_WEIGHTS)
+        weight_matrix = np.array(
+            [[BOOK_WEIGHTS[r][b] for b in BOOKS] for r in range(n_regimes)]
+        )  # shape (3, 4)
+        scalar_vec = np.array([EXPOSURE_SCALAR[r] for r in range(n_regimes)])  # (3,)
+
+        records: list[dict] = []
+
+        for date in rule_states.index:
+            rule_state = rule_states.loc[date]
+
+            # Determine if HMM data is available and primary state agrees
+            if date in hmm_posteriors.index:
+                post_row = hmm_posteriors.loc[date]
+            else:
+                post_row = pd.Series([np.nan] * 3, index=[0, 1, 2])
+
+            hmm_available = not post_row.isna().any()
+
+            if hmm_available:
+                hmm_primary = int(post_row.values.argmax())
+                agree = (hmm_primary == int(rule_state))
+            else:
+                agree = False
+
+            if hmm_available and agree:
+                post = post_row.values.astype(float)  # (3,)
+                book_weights = post @ weight_matrix    # (4,)
+                exposure = float(post @ scalar_vec)
+            else:
+                # Fall back to rule-based one-hot
+                r = int(rule_state) if not pd.isna(rule_state) else TRENDING
+                book_weights = weight_matrix[r]
+                exposure = scalar_vec[r]
+
+            row = {b: float(book_weights[i]) for i, b in enumerate(BOOKS)}
+            row["exposure_scalar"] = exposure
+            records.append(row)
+
+        return pd.DataFrame(records, index=rule_states.index)
