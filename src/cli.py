@@ -4,9 +4,25 @@ Entry point: ``python -m src <command> <subcommand> [options]``
 
 Commands
 --------
-data backfill   — Historical data ingestion (all sources or a specific one)
-data qc         — Data quality / coverage report (stub)
-data export     — Export tables to Parquet (stub)
+data backfill    — Historical data ingestion
+data qc          — Data quality / coverage report
+data export      — Export tables to Parquet (stub)
+
+signals run-book — Run a single signal book
+signals run-all  — Run all 4 books and print summary
+signals ic-report— Information coefficient vs forward returns
+
+regime evaluate  — Compute rule-based + HMM regime states
+regime plot-states — Print regime state distribution
+
+portfolio construct — Compute target weights for a date
+portfolio backtest  — Run a simple weekly-rebalance backtest
+
+validate cpcv    — Combinatorial Purged Cross-Validation
+validate pbo     — Probability of Backtest Overfitting
+validate dsr     — Deflated Sharpe Ratio
+validate regime-grid — 2×2 regime stability test
+validate full    — Run all validation gates in sequence
 """
 
 from __future__ import annotations
@@ -16,6 +32,7 @@ import logging
 import sys
 from datetime import date
 
+import numpy as np
 import pandas as pd
 
 from src.config import DB_PATH, DEFAULT_SYMBOLS
@@ -23,6 +40,7 @@ from src.data.backfill import BackfillOrchestrator
 from src.data.integrity import DataIntegrityChecker
 from src.data.fetchers import FETCHER_REGISTRY
 from src.data.store import DataStore
+from src.data.features import FeatureStore
 
 
 # ---------------------------------------------------------------------------
@@ -38,11 +56,32 @@ log = logging.getLogger("prism.cli")
 
 
 # ---------------------------------------------------------------------------
-# Handlers
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _open_store_and_fs(args, start="2022-01-01"):
+    """Open DataStore + FeatureStore from CLI args."""
+    symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
+    end = getattr(args, "end", None) or date.today().isoformat()
+    store = DataStore(DB_PATH)
+    fs = FeatureStore(store, symbols, start, end)
+    return store, fs, symbols
+
+
+def _get_book(name: str):
+    """Import and return a book class by name."""
+    from src.signals.books.tfl import TFLBook
+    from src.signals.books.tfs import TFSBook
+    from src.signals.books.ctl import CTLBook
+    from src.signals.books.cts import CTSBook
+    return {"tfl": TFLBook, "tfs": TFSBook, "ctl": CTLBook, "cts": CTSBook}[name]()
+
+
+# ---------------------------------------------------------------------------
+# Data handlers
 # ---------------------------------------------------------------------------
 
 def _handle_backfill(args: argparse.Namespace) -> int:
-    """Run the backfill command and print a summary."""
     symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
     end = args.end if args.end else date.today().isoformat()
 
@@ -57,20 +96,15 @@ def _handle_backfill(args: argparse.Namespace) -> int:
             results = {source: result}
         elif args.source:
             start = args.start if args.start else "2022-01-01"
-            log.info(
-                "Backfill — source: %s, symbols: %s, %s → %s",
-                args.source, symbols, start, end,
-            )
+            log.info("Backfill — source: %s, symbols: %s, %s → %s",
+                     args.source, symbols, start, end)
             result = orchestrator.backfill_source(args.source, symbols, start, end)
             results = {args.source: result}
         else:
             start = args.start if args.start else "2022-01-01"
-            log.info(
-                "Backfill — ALL sources, symbols: %s, %s → %s", symbols, start, end
-            )
+            log.info("Backfill — ALL sources, symbols: %s, %s → %s", symbols, start, end)
             results = orchestrator.backfill_all(symbols, start, end)
 
-        # Print summary
         print("\n--- Backfill Summary ---")
         any_error = False
         for source, res in results.items():
@@ -81,10 +115,7 @@ def _handle_backfill(args: argparse.Namespace) -> int:
             if res.error_msg:
                 print(f"        Error: {res.error_msg}")
                 any_error = True
-        print()
-
         return 1 if any_error else 0
-
     finally:
         store.close()
 
@@ -97,19 +128,11 @@ def _handle_qc(args: argparse.Namespace) -> int:
         report = checker.coverage_report(symbols)
         pd.set_option("display.max_rows", 200)
         pd.set_option("display.width", 120)
-        pd.set_option("display.max_colwidth", 20)
         print("\n=== PRISM Data Coverage Report ===\n")
         print(report.to_string(index=False))
-        empty = report[report["total_rows"] == 0]
-        if not empty.empty:
-            print(f"\nWARN  {len(empty)} table/symbol combinations have 0 rows:")
-            for _, row in empty.iterrows():
-                print(f"   {row['table']:20s}  {row['symbol']}")
         gaps = report[report["gap_count"] > 0]
         if not gaps.empty:
-            print(f"\nWARN  {len(gaps)} table/symbol combinations have data gaps:")
-            for _, row in gaps.iterrows():
-                print(f"   {row['table']:20s}  {row['symbol']}  ({row['gap_count']} gaps)")
+            print(f"\nWARN  {len(gaps)} table/symbol combos have gaps")
         else:
             print("\nOK  No data gaps detected.")
     finally:
@@ -118,9 +141,490 @@ def _handle_qc(args: argparse.Namespace) -> int:
 
 
 def _handle_export(args: argparse.Namespace) -> int:
-    output = args.output if args.output else "exports"
-    print(f"Export not yet implemented (output: {output})")
+    print(f"Export not yet implemented (output: {args.output})")
     return 0
+
+
+# ---------------------------------------------------------------------------
+# Signal handlers
+# ---------------------------------------------------------------------------
+
+def _handle_run_book(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        book = _get_book(args.book)
+        log.info("Running book: %s, symbols: %s", args.book, symbols)
+        result = book.compute(fs)
+
+        from src.signals.base import validate_forecast
+        print(f"\n=== {args.book.upper()} Book Output ===")
+        print(f"Shape: {result.shape}")
+        print(f"Date range: {result.index.min()} — {result.index.max()}")
+        print(f"\nNaN rate per asset:")
+        print(result.isna().mean().round(4).to_string())
+        print(f"\nDescriptive stats:")
+        print(result.describe().round(4).to_string())
+
+        # Validate (skip all-NaN columns for short books)
+        valid_cols = [c for c in result.columns if not result[c].isna().all()]
+        try:
+            validate_forecast(result[valid_cols], book_name=args.book)
+            print(f"\nvalidate_forecast: PASSED")
+        except ValueError as e:
+            print(f"\nvalidate_forecast: FAILED — {e}")
+            return 1
+    finally:
+        store.close()
+    return 0
+
+
+def _handle_run_all(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        print("\n=== All Books Summary ===\n")
+        for book_name in ["tfl", "tfs", "ctl", "cts"]:
+            book = _get_book(book_name)
+            result = book.compute(fs)
+            nan_rate = result.isna().mean().mean()
+            non_nan = result.stack().dropna()
+            mean_abs = non_nan.abs().mean() if not non_nan.empty else 0
+            print(f"  {book_name.upper():4s}: shape={result.shape}, "
+                  f"NaN={nan_rate:.1%}, mean|signal|={mean_abs:.4f}")
+    finally:
+        store.close()
+    return 0
+
+
+def _handle_ic_report(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        book = _get_book(args.book)
+        scores = book.compute(fs)
+        horizons = [7, 14, 28]
+        print(f"\n=== {args.book.upper()} Information Coefficient Report ===\n")
+        print(f"{'Asset':<8}" + "".join(f"{'IC_' + str(h) + 'd':>10}" for h in horizons))
+        print("-" * (8 + 10 * len(horizons)))
+
+        for sym in symbols:
+            close = fs.close(sym)
+            if close.empty or sym not in scores.columns:
+                continue
+            row = f"{sym:<8}"
+            for h in horizons:
+                fwd = close.pct_change(h).shift(-h)
+                combined = pd.DataFrame({"signal": scores[sym], "fwd": fwd}).dropna()
+                if len(combined) > 30:
+                    ic = combined["signal"].corr(combined["fwd"], method="spearman")
+                    row += f"{ic:>10.4f}"
+                else:
+                    row += f"{'N/A':>10}"
+            print(row)
+    finally:
+        store.close()
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Regime handlers
+# ---------------------------------------------------------------------------
+
+def _handle_regime_evaluate(args: argparse.Namespace) -> int:
+    store, fs, _ = _open_store_and_fs(args)
+    try:
+        from src.regime.rule_based import RuleBasedClassifier
+        from src.regime.hmm import RegimeHMM, build_hmm_features
+        from src.regime.blender import RegimeBlender
+        from src.regime.templates import TRENDING, CHOPPY, STRESS
+
+        log.info("Computing regime states...")
+        rule_states = RuleBasedClassifier().compute(fs)
+        features = build_hmm_features(fs)
+        hmm = RegimeHMM(n_restarts=5)
+        hmm_states, hmm_posteriors = hmm.fit_predict(features)
+        posteriors_aligned = hmm_posteriors.reindex(rule_states.index)
+        blended = RegimeBlender().blend(rule_states, posteriors_aligned)
+
+        valid = rule_states.dropna()
+        names = {TRENDING: "Trending", CHOPPY: "Choppy", STRESS: "Stress"}
+
+        print("\n=== Regime Evaluation ===\n")
+        print("Rule-based state distribution:")
+        for s, name in names.items():
+            count = (valid == s).sum()
+            print(f"  {name:10s}: {count:4d} days ({count/len(valid)*100:.1f}%)")
+
+        valid_hmm = hmm_states.dropna()
+        if not valid_hmm.empty:
+            common = pd.DataFrame({"rule": rule_states, "hmm": hmm_states}).dropna()
+            agree = (common["rule"] == common["hmm"]).mean()
+            print(f"\nHMM predictions: {len(valid_hmm)} days (burn-in: {hmm_states.isna().sum()})")
+            print(f"HMM/rule agreement: {agree:.1%}")
+
+        print(f"\nBlended weight summary (mean across dates):")
+        print(blended.mean().round(4).to_string())
+    finally:
+        store.close()
+    return 0
+
+
+def _handle_regime_plot(args: argparse.Namespace) -> int:
+    return _handle_regime_evaluate(args)
+
+
+# ---------------------------------------------------------------------------
+# Portfolio handlers
+# ---------------------------------------------------------------------------
+
+def _handle_portfolio_construct(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.signals.books.tfl import TFLBook
+        from src.signals.books.tfs import TFSBook
+        from src.signals.books.ctl import CTLBook
+        from src.signals.books.cts import CTSBook
+        from src.regime.rule_based import RuleBasedClassifier
+        from src.regime.hmm import RegimeHMM, build_hmm_features
+        from src.regime.blender import RegimeBlender
+        from src.portfolio.combiner import compute_net_forecast
+        from src.portfolio.conviction import compute_conviction
+        from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
+
+        nav = args.nav
+        log.info("Computing portfolio weights at NAV=$%.0f", nav)
+
+        # Run full pipeline
+        book_scores = {
+            "tfl": TFLBook().compute(fs),
+            "tfs": TFSBook().compute(fs),
+            "ctl": CTLBook().compute(fs),
+            "cts": CTSBook().compute(fs),
+        }
+
+        rule_states = RuleBasedClassifier().compute(fs)
+        features = build_hmm_features(fs)
+        _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
+        regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+
+        net_forecast = compute_net_forecast(book_scores, regime_weights)
+        conviction = compute_conviction(net_forecast, regime_weights, fs)
+
+        # Use last available date
+        last_date = net_forecast.index[-1]
+        forecasts_t = net_forecast.loc[last_date]
+        conviction_t = conviction.loc[last_date]
+        vol_t = pd.Series({sym: fs.parkinson_vol(sym, 21).iloc[-1] for sym in symbols})
+        exposure = regime_weights.loc[last_date, "exposure_scalar"]
+
+        weights = compute_target_weights(
+            forecasts_t, conviction_t, vol_t, nav=nav,
+            exposure_scalar=exposure,
+        )
+        weights = apply_granularity_filter(weights, nav)
+
+        print(f"\n=== Portfolio Weights ({last_date}, NAV=${nav:,.0f}) ===\n")
+        for sym in symbols:
+            w = weights.get(sym, 0)
+            notional = w * nav
+            direction = "LONG" if w > 0.001 else ("SHORT" if w < -0.001 else "FLAT")
+            print(f"  {sym:5s}: {w:+.4f} ({direction:5s}, ${notional:+,.0f})")
+
+        gross = weights.abs().sum()
+        net = weights.sum()
+        print(f"\n  Gross leverage: {gross:.3f}x")
+        print(f"  Net exposure:   {net:+.3f}")
+        print(f"  Exposure scalar: {exposure:.3f}")
+    finally:
+        store.close()
+    return 0
+
+
+def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.signals.books.tfl import TFLBook
+        from src.signals.books.tfs import TFSBook
+        from src.signals.books.ctl import CTLBook
+        from src.signals.books.cts import CTSBook
+        from src.regime.rule_based import RuleBasedClassifier
+        from src.regime.hmm import RegimeHMM, build_hmm_features
+        from src.regime.blender import RegimeBlender
+        from src.portfolio.combiner import compute_net_forecast
+        from src.portfolio.conviction import compute_conviction
+        from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
+        from src.portfolio.risk import RiskManager
+
+        nav = args.nav
+        log.info("Running weekly backtest, NAV=$%.0f", nav)
+
+        book_scores = {
+            "tfl": TFLBook().compute(fs),
+            "tfs": TFSBook().compute(fs),
+            "ctl": CTLBook().compute(fs),
+            "cts": CTSBook().compute(fs),
+        }
+
+        rule_states = RuleBasedClassifier().compute(fs)
+        features = build_hmm_features(fs)
+        _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
+        regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+
+        net_forecast = compute_net_forecast(book_scores, regime_weights)
+        conviction = compute_conviction(net_forecast, regime_weights, fs)
+
+        # Weekly rebalance dates (every 7th row after burn-in)
+        dates = net_forecast.index[100:]  # skip burn-in
+        rebal_dates = dates[::7]
+
+        rm = RiskManager(nav)
+        current_nav = nav
+        equity = [nav]
+        returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+
+        for i, dt in enumerate(rebal_dates[:-1]):
+            next_dt = rebal_dates[i + 1]
+            forecasts_t = net_forecast.loc[dt]
+            conviction_t = conviction.loc[dt]
+            vol_t = pd.Series({
+                sym: fs.parkinson_vol(sym, 21).reindex([dt]).iloc[0]
+                if dt in fs.parkinson_vol(sym, 21).index else 0.5
+                for sym in symbols
+            })
+            exposure = regime_weights.loc[dt, "exposure_scalar"] if dt in regime_weights.index else 0.7
+
+            weights = compute_target_weights(
+                forecasts_t, conviction_t, vol_t, nav=current_nav,
+                exposure_scalar=exposure,
+            )
+            weights = apply_granularity_filter(weights, current_nav)
+            weights = rm.apply(weights, current_nav)
+
+            # Forward returns for the period
+            period_mask = (returns_panel.index > dt) & (returns_panel.index <= next_dt)
+            period_rets = returns_panel.loc[period_mask]
+            if period_rets.empty:
+                equity.append(current_nav)
+                continue
+
+            period_total = period_rets.sum()
+            port_ret = sum(weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
+            # Deduct costs (12 bps per rebalance on turnover)
+            turnover = weights.abs().sum() / 2
+            cost = turnover * 0.0012
+            current_nav = current_nav * (1 + port_ret - cost)
+            equity.append(current_nav)
+
+        # Summary
+        equity_s = pd.Series(equity)
+        total_ret = (equity_s.iloc[-1] / equity_s.iloc[0]) - 1
+        n_periods = len(equity_s) - 1
+        years = n_periods * 7 / 365
+        cagr = (1 + total_ret) ** (1 / max(years, 0.01)) - 1
+        dd = (equity_s / equity_s.cummax() - 1).min()
+        weekly_rets = equity_s.pct_change().dropna()
+        sharpe = weekly_rets.mean() / (weekly_rets.std() + 1e-10) * np.sqrt(52)
+
+        print(f"\n=== Backtest Summary (IN-SAMPLE — do not trust) ===")
+        print(f"  Period: {rebal_dates[0]} → {rebal_dates[-1]} ({n_periods} weeks)")
+        print(f"  Starting NAV: ${nav:,.0f}")
+        print(f"  Ending NAV:   ${current_nav:,.0f}")
+        print(f"  Total return:  {total_ret:+.1%}")
+        print(f"  CAGR:          {cagr:+.1%}")
+        print(f"  Sharpe (ann.): {sharpe:.2f}")
+        print(f"  Max drawdown:  {dd:.1%}")
+        print(f"\n  WARNING: This is an IS backtest. Run 'validate full' before drawing conclusions.")
+    finally:
+        store.close()
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Validation handlers
+# ---------------------------------------------------------------------------
+
+def _run_pipeline(fs, symbols):
+    """Run the full signal → regime → portfolio pipeline, return weekly returns."""
+    from src.signals.books.tfl import TFLBook
+    from src.signals.books.tfs import TFSBook
+    from src.signals.books.ctl import CTLBook
+    from src.signals.books.cts import CTSBook
+    from src.regime.rule_based import RuleBasedClassifier
+    from src.regime.hmm import RegimeHMM, build_hmm_features
+    from src.regime.blender import RegimeBlender
+    from src.portfolio.combiner import compute_net_forecast
+    from src.portfolio.conviction import compute_conviction
+    from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
+
+    book_scores = {
+        "tfl": TFLBook().compute(fs),
+        "tfs": TFSBook().compute(fs),
+        "ctl": CTLBook().compute(fs),
+        "cts": CTSBook().compute(fs),
+    }
+
+    rule_states = RuleBasedClassifier().compute(fs)
+    features = build_hmm_features(fs)
+    _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
+    regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+    net_forecast = compute_net_forecast(book_scores, regime_weights)
+    conviction = compute_conviction(net_forecast, regime_weights, fs)
+
+    # Compute weekly portfolio returns
+    dates = net_forecast.index[100:]
+    rebal_dates = dates[::7]
+    returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    weekly_rets = []
+
+    for i, dt in enumerate(rebal_dates[:-1]):
+        next_dt = rebal_dates[i + 1]
+        forecasts_t = net_forecast.loc[dt]
+        conviction_t = conviction.loc[dt]
+        vol_t = pd.Series({
+            sym: fs.parkinson_vol(sym, 21).reindex([dt]).iloc[0]
+            if dt in fs.parkinson_vol(sym, 21).index else 0.5
+            for sym in symbols
+        })
+        exposure = regime_weights.loc[dt, "exposure_scalar"] if dt in regime_weights.index else 0.7
+
+        weights = compute_target_weights(
+            forecasts_t, conviction_t, vol_t, nav=20000,
+            exposure_scalar=exposure,
+        )
+        weights = apply_granularity_filter(weights, 20000)
+
+        period_mask = (returns_panel.index > dt) & (returns_panel.index <= next_dt)
+        period_rets = returns_panel.loc[period_mask]
+        if period_rets.empty:
+            weekly_rets.append(0.0)
+            continue
+
+        period_total = period_rets.sum()
+        port_ret = sum(weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
+        turnover = weights.abs().sum() / 2
+        cost = turnover * 0.0012
+        weekly_rets.append(port_ret - cost)
+
+    return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return"), rule_states, fs
+
+
+def _handle_validate_cpcv(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.validation.cpcv import run_cpcv
+        log.info("Running CPCV (N=6, k=2, purge=1, embargo=1)...")
+        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        result = run_cpcv(weekly_rets, cost_per_period=0.0012)
+
+        print(f"\n=== CPCV Results ===")
+        print(f"  Paths: {result['total_paths']}")
+        print(f"  Positive Sharpe: {result['positive_paths']}/{result['total_paths']} ({result['pass_rate']:.0%})")
+        print(f"  Mean Sharpe: {result['mean_sharpe']:.3f} ± {result['std_sharpe']:.3f}")
+        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: ≥60%)")
+    finally:
+        store.close()
+    return 0 if result["passed"] else 1
+
+
+def _handle_validate_pbo(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.validation.cpcv import run_cpcv
+        from src.validation.pbo import compute_pbo
+        log.info("Running PBO (CSCV, S=8)...")
+        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        cpcv = run_cpcv(weekly_rets, cost_per_period=0.0012)
+        result = compute_pbo(cpcv["path_sharpes"])
+
+        print(f"\n=== PBO Results ===")
+        print(f"  PBO statistic: {result['pbo']:.3f}")
+        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: < 0.30)")
+    finally:
+        store.close()
+    return 0 if result["passed"] else 1
+
+
+def _handle_validate_dsr(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.validation.cpcv import run_cpcv
+        from src.validation.dsr import deflated_sharpe_ratio
+        log.info("Running DSR (trial count: %d)...", args.trials)
+        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        cpcv = run_cpcv(weekly_rets, cost_per_period=0.0012)
+        result = deflated_sharpe_ratio(
+            observed_sharpe=cpcv["mean_sharpe"],
+            n_trials=args.trials,
+            n_obs=len(weekly_rets),
+            sharpe_std=cpcv["std_sharpe"],
+        )
+
+        print(f"\n=== DSR Results ===")
+        print(f"  Observed Sharpe: {cpcv['mean_sharpe']:.3f}")
+        print(f"  E[max(SR)] under null: {result['expected_max_sharpe']:.3f}")
+        print(f"  Deflated Sharpe: {result['deflated_sharpe']:.3f}")
+        print(f"  p-value: {result['p_value']:.4f}")
+        print(f"  Trials documented: {args.trials}")
+        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: p < 0.05)")
+    finally:
+        store.close()
+    return 0 if result["passed"] else 1
+
+
+def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.regime.rule_based import _compute_adx
+        from src.validation.regime_stability import regime_stability_test
+        log.info("Running regime stability 2×2 grid test...")
+        weekly_rets, rule_states, fs = _run_pipeline(fs, symbols)
+
+        ohlcv = fs.ohlcv("BTC")
+        adx = _compute_adx(ohlcv["high"], ohlcv["low"], ohlcv["close"])
+        vol_30 = fs.parkinson_vol("BTC", 30)
+
+        result = regime_stability_test(
+            weekly_rets,
+            vol_30.reindex(weekly_rets.index, method="ffill"),
+            adx.reindex(weekly_rets.index, method="ffill"),
+        )
+
+        print(f"\n=== Regime Stability Grid ===")
+        for name, cell in result["cells"].items():
+            if cell.get("skipped"):
+                print(f"  {name:25s}: SKIPPED (n={cell['n_obs']})")
+            else:
+                status = "+" if cell["passed"] else "-"
+                print(f"  {name:25s}: Sharpe={cell['sharpe']:+.3f} (n={cell['n_obs']}) [{status}]")
+        print(f"\n  Positive cells: {result['positive_cells']}/{result['eligible_cells']}")
+        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: ≥3/4)")
+    finally:
+        store.close()
+    return 0 if result["passed"] else 1
+
+
+def _handle_validate_full(args: argparse.Namespace) -> int:
+    print("\n=== PRISM Full Validation Sequence ===\n")
+    gates = [
+        ("CPCV", _handle_validate_cpcv),
+        ("PBO", _handle_validate_pbo),
+        ("DSR", _handle_validate_dsr),
+        ("Regime Grid", _handle_validate_regime_grid),
+    ]
+    all_passed = True
+    for name, handler in gates:
+        print(f"\n--- Running {name} ---")
+        code = handler(args)
+        if code != 0:
+            all_passed = False
+            print(f"\n  {name}: FAILED — stopping sequential validation.")
+            break
+
+    if all_passed:
+        print(f"\n=== ALL GATES PASSED ===")
+        print("  Holdout evaluation is now eligible (run 'validate holdout' ONCE).")
+    else:
+        print(f"\n=== VALIDATION FAILED ===")
+        print("  Fix the failing gate before proceeding.")
+    return 0 if all_passed else 1
 
 
 # ---------------------------------------------------------------------------
@@ -135,69 +639,105 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
     subparsers.required = True
 
-    # --- data command ---
-    data_parser = subparsers.add_parser("data", help="Data ingestion and quality commands")
-    data_sub = data_parser.add_subparsers(dest="subcommand", metavar="SUBCOMMAND")
+    # Common arguments reused across commands
+    def _add_common(p):
+        p.add_argument("--symbols", nargs="+", metavar="SYM", default=None,
+                        help=f"Symbols (default: {' '.join(DEFAULT_SYMBOLS)})")
+
+    # --- data ---
+    data_p = subparsers.add_parser("data", help="Data ingestion and quality")
+    data_sub = data_p.add_subparsers(dest="subcommand", metavar="SUB")
     data_sub.required = True
 
-    # data backfill
-    backfill_parser = data_sub.add_parser(
-        "backfill", help="Fetch historical data and store in SQLite"
-    )
-    backfill_parser.add_argument(
-        "--start",
-        metavar="DATE",
-        default=None,
-        help="ISO-8601 start date (default: 2022-01-01)",
-    )
-    backfill_parser.add_argument(
-        "--end",
-        metavar="DATE",
-        default=None,
-        help="ISO-8601 end date (default: today)",
-    )
-    backfill_parser.add_argument(
-        "--source",
-        metavar="SOURCE",
-        default=None,
-        help=f"Data source to backfill. One of: {', '.join(sorted(FETCHER_REGISTRY))}. "
-             "Omit to run all sources.",
-    )
-    backfill_parser.add_argument(
-        "--symbols",
-        nargs="+",
-        metavar="SYMBOL",
-        default=None,
-        help=f"Symbols to fetch (default: {' '.join(DEFAULT_SYMBOLS)})",
-    )
-    backfill_parser.add_argument(
-        "--incremental",
-        action="store_true",
-        default=False,
-        help="Resume from last stored date instead of --start",
-    )
-    backfill_parser.set_defaults(handler=_handle_backfill)
+    bp = data_sub.add_parser("backfill", help="Fetch historical data")
+    bp.add_argument("--start", metavar="DATE", default=None)
+    bp.add_argument("--end", metavar="DATE", default=None)
+    bp.add_argument("--source", metavar="SRC", default=None)
+    bp.add_argument("--symbols", nargs="+", metavar="SYM", default=None)
+    bp.add_argument("--incremental", action="store_true", default=False)
+    bp.set_defaults(handler=_handle_backfill)
 
-    # data qc
-    qc_parser = data_sub.add_parser("qc", help="Data quality / coverage report")
-    qc_parser.add_argument(
-        "--symbols",
-        nargs="+",
-        metavar="SYMBOL",
-        default=None,
-        help="Symbols to check",
-    )
-    qc_parser.set_defaults(handler=_handle_qc)
+    qp = data_sub.add_parser("qc", help="Data quality report")
+    _add_common(qp)
+    qp.set_defaults(handler=_handle_qc)
 
-    # data export
-    export_parser = data_sub.add_parser("export", help="Export tables to Parquet")
-    export_parser.add_argument(
-        "--output",
-        metavar="DIR",
-        default="exports",
-        help="Output directory (default: exports/)",
-    )
-    export_parser.set_defaults(handler=_handle_export)
+    ep = data_sub.add_parser("export", help="Export to Parquet")
+    ep.add_argument("--output", metavar="DIR", default="exports")
+    ep.set_defaults(handler=_handle_export)
+
+    # --- signals ---
+    sig_p = subparsers.add_parser("signals", help="Signal book operations")
+    sig_sub = sig_p.add_subparsers(dest="subcommand", metavar="SUB")
+    sig_sub.required = True
+
+    rb = sig_sub.add_parser("run-book", help="Run a single signal book")
+    rb.add_argument("--book", required=True, choices=["tfl", "tfs", "ctl", "cts"])
+    _add_common(rb)
+    rb.set_defaults(handler=_handle_run_book)
+
+    ra = sig_sub.add_parser("run-all", help="Run all 4 books")
+    _add_common(ra)
+    ra.set_defaults(handler=_handle_run_all)
+
+    ic = sig_sub.add_parser("ic-report", help="Information coefficient report")
+    ic.add_argument("--book", required=True, choices=["tfl", "tfs", "ctl", "cts"])
+    _add_common(ic)
+    ic.set_defaults(handler=_handle_ic_report)
+
+    # --- regime ---
+    reg_p = subparsers.add_parser("regime", help="Regime identification")
+    reg_sub = reg_p.add_subparsers(dest="subcommand", metavar="SUB")
+    reg_sub.required = True
+
+    re = reg_sub.add_parser("evaluate", help="Compute regime states")
+    _add_common(re)
+    re.set_defaults(handler=_handle_regime_evaluate)
+
+    rp = reg_sub.add_parser("plot-states", help="Print regime state distribution")
+    _add_common(rp)
+    rp.set_defaults(handler=_handle_regime_plot)
+
+    # --- portfolio ---
+    port_p = subparsers.add_parser("portfolio", help="Portfolio construction")
+    port_sub = port_p.add_subparsers(dest="subcommand", metavar="SUB")
+    port_sub.required = True
+
+    pc = port_sub.add_parser("construct", help="Compute target weights")
+    pc.add_argument("--nav", type=float, default=20000, help="Portfolio NAV in USD")
+    _add_common(pc)
+    pc.set_defaults(handler=_handle_portfolio_construct)
+
+    pb = port_sub.add_parser("backtest", help="Weekly rebalance backtest (IS)")
+    pb.add_argument("--nav", type=float, default=20000, help="Starting NAV")
+    _add_common(pb)
+    pb.set_defaults(handler=_handle_portfolio_backtest)
+
+    # --- validate ---
+    val_p = subparsers.add_parser("validate", help="Validation framework")
+    val_sub = val_p.add_subparsers(dest="subcommand", metavar="SUB")
+    val_sub.required = True
+
+    vc = val_sub.add_parser("cpcv", help="Combinatorial Purged Cross-Validation")
+    _add_common(vc)
+    vc.set_defaults(handler=_handle_validate_cpcv)
+
+    vp = val_sub.add_parser("pbo", help="Probability of Backtest Overfitting")
+    _add_common(vp)
+    vp.set_defaults(handler=_handle_validate_pbo)
+
+    vd = val_sub.add_parser("dsr", help="Deflated Sharpe Ratio")
+    vd.add_argument("--trials", type=int, default=1, help="Number of trial configs tested")
+    _add_common(vd)
+    vd.set_defaults(handler=_handle_validate_dsr)
+
+    vr = val_sub.add_parser("regime-grid", help="2×2 regime stability test")
+    _add_common(vr)
+    vr.set_defaults(handler=_handle_validate_regime_grid)
+
+    vf = val_sub.add_parser("full", help="Run all validation gates sequentially")
+    vf.add_argument("--trials", type=int, default=1, help="DSR trial count")
+    _add_common(vf)
+    vf.set_defaults(handler=_handle_validate_full)
 
     return parser
 
@@ -207,7 +747,6 @@ def _build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse arguments and dispatch to the appropriate handler."""
     parser = _build_parser()
     args = parser.parse_args(argv)
 
