@@ -5,9 +5,9 @@ Captures sustained uptrends across the full universe.
 Signal budget
 -------------
 35%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
-25%  TFL-2  Cross-sectional momentum, size-conditioned (XSMOM)
+25%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
 15%  TFL-3  OI delta confirmation
-10%  TFL-4  Breadth (% universe above 50d MA)
+10%  TFL-4  Volume-trend confirmation (asset-specific; volume surge in uptrend)
 15%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
 
 No multi-confirm gate — TFL fires on any non-zero blend.
@@ -46,7 +46,6 @@ class TFLBook(BaseBook):
 
         # Panel-level signals (computed once)
         xsmom_panel = _tfl_xsmom(log_ret_panel, price_panel, fs)
-        breadth_signal = _tfl_breadth(price_panel)
 
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
@@ -54,22 +53,25 @@ class TFLBook(BaseBook):
             oi = fs.open_interest(sym)
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
+            ohlcv = fs.ohlcv(sym)
 
             tsmom = _tfl_tsmom(log_ret)
             xsmom = xsmom_panel[sym] if sym in xsmom_panel.columns else pd.Series(
                 dtype=float, index=tsmom.index
             )
             oi_confirm = _tfl_oi_confirm(oi, close)
+            vol_trend = _tfl_volume_trend(ohlcv, close)
             carry = _tfl_funding_carry(funding_ann)
             # Reindex onto tsmom's index (handles both empty and aligned series)
             oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
+            vol_t = vol_trend.reindex(tsmom.index).fillna(0)
             carry_r = carry.reindex(tsmom.index).fillna(0)
 
             scores[sym] = (
                 0.35 * tsmom
                 + 0.25 * xsmom
                 + 0.15 * oi_c
-                + 0.10 * breadth_signal
+                + 0.10 * vol_t
                 + 0.15 * carry_r
             ).clip(-1, 1)
 
@@ -164,11 +166,22 @@ def _tfl_funding_carry(funding_8h_ann: pd.Series) -> pd.Series:
     return z_score_normalize(funding_8h_ann, window=63).clip(-1, 1)
 
 
-def _tfl_breadth(prices_wide: pd.DataFrame) -> pd.Series:
-    """TFL-4: Breadth (weight 0.15).
+def _tfl_volume_trend(ohlcv: dict, close: pd.Series) -> pd.Series:
+    """TFL-4: Volume-trend confirmation (weight 0.10).
 
-    Fraction of universe assets above their 50d MA, z-score normalized.
-    Market-wide signal — same value applied to all assets.
+    High volume in the direction of the 21d trend = genuine participation.
+    Asset-specific (unlike market-wide breadth) — reduces TFL's common-factor
+    overlap with TFS-3 breadth deterioration.
+
+    Formula: z_score(volume, 50d) × sign(close.pct_change(21))
+    Reuses breadth_ma_window=50 and xsmom_lookback=21 — no new parameters.
+
+    Volume surge in uptrend → positive (trend has conviction).
+    Volume surge in downtrend → negative (distribution / panic = TFL suppressor).
     """
-    above_50 = (prices_wide > prices_wide.rolling(50, min_periods=25).mean()).mean(axis=1)
-    return z_score_normalize(above_50, window=63)
+    vol = ohlcv.get("volume", pd.Series(dtype=float))
+    if vol.empty or close.empty:
+        return pd.Series(dtype=float)
+    vol_z = z_score_normalize(vol, window=50)
+    price_dir = np.sign(close.pct_change(21))
+    return (vol_z * price_dir).clip(-1, 1)
