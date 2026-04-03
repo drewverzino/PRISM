@@ -6,6 +6,7 @@ from src.data.fetchers.alternative import AlternativeMeFetcher
 from src.data.fetchers.coinmetrics import CoinMetricsFetcher
 from src.data.fetchers.deribit import DeribitFetcher
 from src.data.fetchers.gate import GateFetcher
+from src.data.fetchers.pytrends_ import GoogleTrendsFetcher
 from src.data.fetchers.yfinance import YFinanceFetcher
 
 FETCHER_REGISTRY: dict[str, type] = {
@@ -14,4 +15,5 @@ FETCHER_REGISTRY: dict[str, type] = {
     "coinmetrics": CoinMetricsFetcher,
     "deribit": DeribitFetcher,
     "alternative": AlternativeMeFetcher,
+    "pytrends": GoogleTrendsFetcher,
 }
