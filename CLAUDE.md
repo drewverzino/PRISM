@@ -562,49 +562,47 @@ override the data-driven intensity. Use `sklearn.covariance.LedoitWolf`.
 
 ## Research status
 
-**Latest state (as of 2026-04-03):** Three of four primary layers implemented and
-committed. 265 tests passing, all green.
+**Latest state (as of 2026-04-03):** All four primary layers implemented and
+committed. 359 tests passing, all green. Backfill complete (41K rows across all sources).
 
 **Completed layers:**
 
 | Layer | Status | Files | Tests |
 |-------|--------|-------|-------|
-| Data — SQLite schema | ✅ Done | `src/data/schema.py`, `src/data/store.py` | ✅ |
+| Data — SQLite schema + store | ✅ Done | `src/data/schema.py`, `src/data/store.py` | ✅ |
 | Data — Fetchers (8 sources) | ✅ Done | `src/data/fetchers/` | ✅ |
 | Data — Backfill + QC + export | ✅ Done | `src/data/backfill.py`, `src/data/integrity.py` | ✅ |
-| Data — FeatureStore | ✅ Done | `src/data/features.py` | ✅ |
-| Signals — Base + validate | ✅ Done | `src/signals/base.py` | ✅ |
-| Signals — TFL book | ✅ Done | `src/signals/books/tfl.py` | ✅ |
-| Signals — TFS book | ✅ Done | `src/signals/books/tfs.py` | ✅ |
-| Signals — CTL book | ✅ Done | `src/signals/books/ctl.py` | ✅ |
-| Signals — CTS book | ✅ Done | `src/signals/books/cts.py` | ✅ |
-| Regime layer | 🔲 Next | `src/regime/` | — |
-| Portfolio layer | 🔲 Pending | `src/portfolio/` | — |
-| Validation layer | 🔲 Pending | `src/validation/` | — |
+| Data — FeatureStore + frac_diff | ✅ Done | `src/data/features.py` | ✅ |
+| Signals — All 4 books | ✅ Done | `src/signals/books/` | 52 |
+| Regime — rule-based + HMM + blender | ✅ Done | `src/regime/` | 48 |
+| Portfolio — combiner + conviction + constructor + risk | ✅ Done | `src/portfolio/` | 46 |
+| Notebooks 00–08 | ✅ Done | `notebooks/` | — |
+| Validation layer | 🔲 Next | `src/validation/` | — |
 | CLI wiring (signals/regime/portfolio) | 🔲 Pending | `src/cli.py` | — |
 
-**Regime layer (next):** `src/regime/rule_based.py`, `hmm.py`, `blender.py`,
-`templates.py`. Templates weights are locked from spec — do not optimize.
+**Validation layer (next):** CPCV (N=6, k=2), PBO (< 0.30), DSR (p < 0.05),
+regime stability (2×2 grid, Sharpe > 0 in ≥3/4 cells), holdout (touch once).
 
-**Key signal implementation notes:**
-- CTL-2 (`_ctl_funding_extreme`) uses absolute thresholding (not z-scoring) because
-  the signal is level-based (fires when funding < -40% APR). Z-scoring a persistent
-  extreme collapses to 0, which is wrong behavior for this signal.
-- TFS/CTS apply to BTC/ETH only (CFM nano perp constraint). Alts return all-NaN.
-- CTL/CTS activation gate: ≥2/4 components → 100%, 1 → 30%, 0 → 0%.
-- TFS multi-confirm: 3/3 → 100%, 2/3 → 50%, <2 → 0%. Structural constraint.
-- `stack(dropna=True)` is deprecated in pandas — use `.stack().dropna()` everywhere.
+**Key implementation notes:**
+- CTL-1/CTS-1 use frac-diff MVRV only (NUPL dropped — r=0.997 with MVRV after frac-diff)
+- frac_diff threshold=1e-3 gives 54 lags, ADF p=0.011 (stationary). threshold=0.01 was
+  insufficient (10 lags, ADF fails)
+- CTL-2 (`_ctl_funding_extreme`) uses absolute thresholding (not z-scoring)
+- Rule-based stress: event-driven only (vol_ratio > 1.3 OR extreme funding). Breadth
+  removed from standalone stress trigger (breadth=0 fires 36% of days in crypto — that's
+  bear market, not stress). Distribution: Trending 21%, Choppy 75%, Stress 3%.
+- Blender uses alpha=0.5 blending (50% rule-based + 50% HMM when they agree)
+- Portfolio vol target: 15%, max ±30% per asset, max 2.0× gross leverage
+- Conviction scorer v1: `|f|^0.5 × exposure_scalar^0.3 × vol_stab^0.2`
+- Drawdown scaling: linear 1.0→0.0 over 0%→-30% DD, asymmetric half-rate recovery
 
 **Prior architecture outcome (reference only):**
 The prior flat ensemble (v4, 14 assets) achieved 78% walk-forward pass rate (7/9 windows)
 and Sharpe 1.49, but failed regime stability at 6/12 buckets (threshold: 8/12).
-Exhaustive testing confirmed the regime stability failure stems from the ensemble having
-no signal that distinguishes sideways from trending periods at signal-construction time.
 The 4-book architecture with regime-conditional routing is the architectural response.
 
-**Parameter budget status:** 15 free parameters maximum (see spec Table 11.4).
-Current count: 13 (all fixed from literature). Budget nearly exhausted — do not add
-parameters without removing others.
+**Parameter budget status:** 15 free parameters maximum (see spec v2 §9.4).
+Current count: 15/15. Budget is exhausted — do not add parameters without removing others.
 
 ---
 
