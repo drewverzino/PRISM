@@ -1,0 +1,146 @@
+"""Tests for portfolio constructor (vol-targeting, caps, filters)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.portfolio.constructor import (
+    apply_granularity_filter,
+    compute_target_weights,
+    ledoit_wolf_correlation_adjust,
+)
+
+
+class TestComputeTargetWeights:
+    def test_returns_series(self):
+        forecasts = pd.Series({"BTC": 0.5, "ETH": 0.3})
+        conviction = pd.Series({"BTC": 0.8, "ETH": 0.6})
+        vol = pd.Series({"BTC": 0.6, "ETH": 0.8})
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert isinstance(result, pd.Series)
+
+    def test_per_asset_cap_30pct(self):
+        """No single asset should exceed 30% of NAV."""
+        forecasts = pd.Series({"BTC": 1.0, "ETH": 1.0})
+        conviction = pd.Series({"BTC": 1.0, "ETH": 1.0})
+        vol = pd.Series({"BTC": 0.01, "ETH": 0.01})  # very low vol → large raw weight
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert (result.abs() <= 0.30 + 1e-9).all()
+
+    def test_gross_leverage_cap_2x(self):
+        """Sum of |weights| should not exceed 2.0."""
+        forecasts = pd.Series({"BTC": 1.0, "ETH": 1.0, "SOL": -1.0})
+        conviction = pd.Series({"BTC": 1.0, "ETH": 1.0, "SOL": 1.0})
+        vol = pd.Series({"BTC": 0.05, "ETH": 0.05, "SOL": 0.05})
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert result.abs().sum() <= 2.0 + 1e-9
+
+    def test_zero_vol_asset_gets_zero_weight(self):
+        forecasts = pd.Series({"BTC": 0.5, "ETH": 0.5})
+        conviction = pd.Series({"BTC": 0.8, "ETH": 0.8})
+        vol = pd.Series({"BTC": 0.6, "ETH": 0.0})  # ETH vol = 0
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert result["ETH"] == 0.0
+
+    def test_exposure_scalar_scales_weights(self):
+        """exposure_scalar=0.5 should roughly halve weights vs 1.0."""
+        kw = dict(
+            forecasts=pd.Series({"BTC": 0.5}),
+            conviction=pd.Series({"BTC": 0.8}),
+            realized_vol=pd.Series({"BTC": 0.6}),
+            nav=20000,
+        )
+        w_full = compute_target_weights(**kw, exposure_scalar=1.0)
+        w_half = compute_target_weights(**kw, exposure_scalar=0.5)
+        assert abs(w_half["BTC"] - w_full["BTC"] * 0.5) < 1e-9
+
+    def test_negative_forecast_gives_negative_weight(self):
+        forecasts = pd.Series({"BTC": -0.5})
+        conviction = pd.Series({"BTC": 0.8})
+        vol = pd.Series({"BTC": 0.6})
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert result["BTC"] < 0
+
+    def test_carver_formula_correctness(self):
+        """Verify the raw weight formula on a single asset."""
+        f, c, v, vt = 0.5, 0.8, 0.6, 0.15
+        n = 1
+        expected = f * c * vt / (v * np.sqrt(n))
+        result = compute_target_weights(
+            pd.Series({"BTC": f}),
+            pd.Series({"BTC": c}),
+            pd.Series({"BTC": v}),
+            nav=20000,
+            exposure_scalar=1.0,
+        )
+        # May be clipped if > 0.30
+        assert abs(result["BTC"] - min(expected, 0.30)) < 1e-9
+
+    def test_empty_forecasts(self):
+        result = compute_target_weights(
+            pd.Series(dtype=float),
+            pd.Series(dtype=float),
+            pd.Series(dtype=float),
+            nav=20000,
+        )
+        assert result.empty
+
+
+class TestLedoitWolfCorrelationAdjust:
+    def test_no_change_when_low_correlation(self):
+        """Uncorrelated returns should not trigger scaling."""
+        rng = np.random.default_rng(0)
+        returns = pd.DataFrame(
+            rng.normal(0, 0.02, (60, 3)),
+            columns=["BTC", "ETH", "SOL"],
+        )
+        weights = pd.Series({"BTC": 0.2, "ETH": 0.15, "SOL": 0.1})
+        result = ledoit_wolf_correlation_adjust(weights, returns)
+        # Should be unchanged (random returns ≈ uncorrelated)
+        pd.testing.assert_series_equal(result, weights)
+
+    def test_scaling_when_high_correlation(self):
+        """Highly correlated returns should reduce weights."""
+        rng = np.random.default_rng(0)
+        base = rng.normal(0, 0.02, 60)
+        returns = pd.DataFrame({
+            "A": base + rng.normal(0, 0.001, 60),
+            "B": base + rng.normal(0, 0.001, 60),
+            "C": base + rng.normal(0, 0.001, 60),
+        })
+        weights = pd.Series({"A": 0.2, "B": 0.2, "C": 0.2})
+        result = ledoit_wolf_correlation_adjust(weights, returns, corr_cap=0.85)
+        assert (result.abs() <= weights.abs() + 1e-9).all()
+
+    def test_insufficient_data_returns_unchanged(self):
+        returns = pd.DataFrame({"A": [0.01] * 5, "B": [0.02] * 5})
+        weights = pd.Series({"A": 0.3, "B": 0.2})
+        result = ledoit_wolf_correlation_adjust(weights, returns)
+        pd.testing.assert_series_equal(result, weights)
+
+
+class TestGranularityFilter:
+    def test_small_positions_zeroed(self):
+        weights = pd.Series({"BTC": 0.10, "ETH": 0.005, "SOL": 0.20})
+        result = apply_granularity_filter(weights, nav=10000, min_position_usd=150)
+        # BTC: 10000 * 0.10 = $1000 → keep
+        # ETH: 10000 * 0.005 = $50 → zero
+        # SOL: 10000 * 0.20 = $2000 → keep
+        assert result["ETH"] == 0.0
+        assert result["BTC"] == 0.10
+        assert result["SOL"] == 0.20
+
+    def test_all_large_positions_unchanged(self):
+        weights = pd.Series({"BTC": 0.20, "ETH": 0.15})
+        result = apply_granularity_filter(weights, nav=20000)
+        pd.testing.assert_series_equal(result, weights)
+
+    def test_negative_weights_checked_by_absolute_value(self):
+        weights = pd.Series({"BTC": -0.02, "ETH": -0.001})
+        result = apply_granularity_filter(weights, nav=10000, min_position_usd=150)
+        # BTC: |−0.02| * 10000 = $200 → keep
+        # ETH: |−0.001| * 10000 = $10 → zero
+        assert result["BTC"] == -0.02
+        assert result["ETH"] == 0.0
