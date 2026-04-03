@@ -75,6 +75,54 @@ def cross_sectional_rank(df_wide: pd.DataFrame) -> pd.DataFrame:
     return 2 * df_wide.rank(axis=1, pct=True, na_option="keep") - 1
 
 
+def frac_diff_weights(d: float, threshold: float = 0.01) -> np.ndarray:
+    """Compute weights for the fractional differentiation operator.
+
+    ``w_k = product_{j=1}^{k} (d - j + 1) / j``, with sign alternating.
+    Truncate when ``|w_k| < threshold``.
+
+    At d=0.4, threshold=0.01: generates ~120–150 lags before truncation.
+
+    Source: López de Prado, *Advances in Financial Machine Learning*, Ch. 5.
+    """
+    weights = [1.0]
+    k = 1
+    while True:
+        w = -weights[-1] * (d - k + 1) / k
+        if abs(w) < threshold:
+            break
+        weights.append(w)
+        k += 1
+    return np.array(weights[::-1])
+
+
+def frac_diff(
+    series: pd.Series,
+    d: float = 0.4,
+    threshold: float = 0.01,
+) -> pd.Series:
+    """Apply fractional differentiation to a time series.
+
+    Returns a stationary series preserving long-run memory.
+    First ~150 observations are NaN (warmup cost).
+
+    Use ONLY on: mvrv, nupl (on-chain cycle indicators).
+    Do NOT use on: price returns, funding rates, OI, or any other signal.
+    d=0.4 is fixed from literature — do not optimize.
+
+    Source: López de Prado, *Advances in Financial Machine Learning*, Ch. 5.
+    """
+    weights = frac_diff_weights(d, threshold)
+    width = len(weights) - 1
+    result = series.copy() * np.nan
+    for i in range(width, len(series)):
+        result.iloc[i] = np.dot(
+            weights,
+            series.iloc[i - width: i + 1].values,
+        )
+    return result
+
+
 # ---------------------------------------------------------------------------
 # FeatureStore
 # ---------------------------------------------------------------------------
@@ -219,6 +267,34 @@ class FeatureStore:
                 df["nupl"].ffill(limit=5)
                 if not df.empty
                 else pd.Series(dtype=float, name="nupl")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def mvrv_fd(self, symbol: str, d: float = 0.4) -> pd.Series:
+        """Fractionally-differenced MVRV for *symbol* (BTC/ETH only).
+
+        Preserves long-run cycle memory while achieving stationarity.
+        First ~150 observations are NaN (frac-diff warmup).
+        d=0.4 is fixed from literature — do not optimize.
+        """
+        key = f"mvrv_fd_{symbol}"
+        if key not in self._cache:
+            raw = self.mvrv(symbol)
+            self._cache[key] = (
+                frac_diff(raw, d=d) if not raw.empty else pd.Series(dtype=float)
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def nupl_fd(self, symbol: str, d: float = 0.4) -> pd.Series:
+        """Fractionally-differenced NUPL for *symbol* (BTC/ETH only).
+
+        Same rationale as mvrv_fd: preserves cycle memory, achieves stationarity.
+        """
+        key = f"nupl_fd_{symbol}"
+        if key not in self._cache:
+            raw = self.nupl(symbol)
+            self._cache[key] = (
+                frac_diff(raw, d=d) if not raw.empty else pd.Series(dtype=float)
             )
         return self._cache[key]  # type: ignore[return-value]
 

@@ -193,7 +193,7 @@ class RegimeHMM:
             model = GaussianHMM(
                 n_components=self.n_states,
                 covariance_type="diag",
-                n_iter=100,
+                n_iter=1000,
                 random_state=seed,
                 tol=1e-4,
             )
@@ -214,7 +214,7 @@ class RegimeHMM:
                 model_w = GaussianHMM(
                     n_components=self.n_states,
                     covariance_type="diag",
-                    n_iter=100,
+                    n_iter=1000,
                     init_params="",
                     tol=1e-4,
                 )

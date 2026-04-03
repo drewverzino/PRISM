@@ -56,9 +56,9 @@ class TestCTLBookOutput:
 
 class TestCTLComponents:
     def test_cycle_position_in_range(self, fs):
-        mvrv = fs.mvrv("BTC")
-        nupl = fs.nupl("BTC")
-        signal = _ctl_cycle_position(mvrv, nupl)
+        mvrv_fd = fs.mvrv_fd("BTC")
+        nupl_fd = fs.nupl_fd("BTC")
+        signal = _ctl_cycle_position(mvrv_fd, nupl_fd)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 

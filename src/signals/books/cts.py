@@ -65,13 +65,13 @@ class CTSBook(BaseBook):
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
             leverage = fs.long_short_ratio(sym)   # proxy; CoinGlass key optional
-            mvrv = fs.mvrv(sym)
-            nupl = fs.nupl(sym)
+            mvrv_fd = fs.mvrv_fd(sym)
+            nupl_fd = fs.nupl_fd(sym)
 
             # BTC trend signal used for FOMO condition in CTS-4
             btc_trend = _tfl_tsmom(fs.log_returns("BTC", horizon=1))
 
-            c1 = _cts_cycle_top(mvrv, nupl)
+            c1 = _cts_cycle_top(mvrv_fd, nupl_fd)
             c2 = _cts_sustained_funding(funding_ann)
             c3 = _cts_leverage_crowding(leverage)
             c4 = _cts_attention_fomo(google_svi, btc_trend)
@@ -98,17 +98,20 @@ class CTSBook(BaseBook):
 # Signal component functions (spec §4 / CTS-1 through CTS-4)
 # ---------------------------------------------------------------------------
 
-def _cts_cycle_top(mvrv: pd.Series, nupl: pd.Series) -> pd.Series:
+def _cts_cycle_top(mvrv_fd: pd.Series, nupl_fd: pd.Series) -> pd.Series:
     """CTS-1: MVRV/NUPL overvaluation composite (weight 0.30).
 
-    MVRV > 3.5 historically precedes major cycle tops. NUPL > 0.75 = Extreme
-    Greed territory. Structural dampening from ETF ownership means successive
-    peaks occur at lower MVRV — do not anchor on historical extremes.
+    CHANGED FROM v1: Input series are fractionally-differenced (d=0.4).
+    High frac-diff MVRV = market cap meaningfully above cost basis = overvalued.
+    Note: successive cycle peaks register lower MVRV due to institutional
+    dampening post-ETF. Do not anchor on historical extremes from 2017/2021.
+
+    Window reduced from 252 → 63 days — frac-diff preserves cycle memory.
     """
-    if mvrv.empty or nupl.empty:
+    if mvrv_fd.empty or nupl_fd.empty:
         return pd.Series(dtype=float)
-    mvrv_sig = z_score_normalize(mvrv, window=252)    # high MVRV = negative signal
-    nupl_sig = z_score_normalize(nupl, window=252)    # high NUPL = negative signal
+    mvrv_sig = z_score_normalize(mvrv_fd, window=63)    # high MVRV = negative signal
+    nupl_sig = z_score_normalize(nupl_fd, window=63)    # high NUPL = negative signal
     return (-0.5 * mvrv_sig - 0.5 * nupl_sig).clip(-1, 1)
 
 

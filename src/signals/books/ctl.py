@@ -56,13 +56,13 @@ class CTLBook(BaseBook):
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
             liq = fs.liquidations(sym)
-            mvrv = fs.mvrv(sym)
-            nupl = fs.nupl(sym)
+            mvrv_fd = fs.mvrv_fd(sym)
+            nupl_fd = fs.nupl_fd(sym)
             dvol = fs.dvol(sym)
             park_vol_30 = fs.parkinson_vol(sym, window=30)
 
             # Component signals (NaN when data unavailable)
-            c1 = _ctl_cycle_position(mvrv, nupl)      # BTC/ETH only
+            c1 = _ctl_cycle_position(mvrv_fd, nupl_fd)  # BTC/ETH only, frac-diff input
             c2 = _ctl_funding_extreme(funding_ann)
             c3 = _ctl_liquidation_cascade(
                 liq.get("liq_long", pd.Series(dtype=float)),
@@ -93,17 +93,22 @@ class CTLBook(BaseBook):
 # Signal component functions (spec §4 / CTL-1 through CTL-4)
 # ---------------------------------------------------------------------------
 
-def _ctl_cycle_position(mvrv: pd.Series, nupl: pd.Series) -> pd.Series:
+def _ctl_cycle_position(mvrv_fd: pd.Series, nupl_fd: pd.Series) -> pd.Series:
     """CTL-1: MVRV/NUPL undervaluation composite (weight 0.35).
 
-    Low MVRV (< 1.0) = market price below aggregate cost basis → major bottoms.
-    Low NUPL (< 0) = holders in aggregate unrealized loss → capitulation.
-    252-day normalization preserves cycle-level memory.
+    CHANGED FROM v1: Input series are fractionally-differenced (d=0.4)
+    before normalization. Normalization window reduced from 252 → 63 days
+    because frac-diff preserves the long-run memory the 252d window was
+    attempting to capture.
+
+    Low frac-diff MVRV = realized market cap well below cost basis = bullish.
+    Low frac-diff NUPL = holders in accumulated loss = capitulation territory.
+    For ETH: outputs 0 when MVRV/NUPL unavailable (Coin Metrics covers both).
     """
-    if mvrv.empty or nupl.empty:
+    if mvrv_fd.empty or nupl_fd.empty:
         return pd.Series(dtype=float)
-    mvrv_sig = z_score_normalize(-mvrv, window=252)   # low MVRV = positive signal
-    nupl_sig = z_score_normalize(-nupl, window=252)   # low NUPL = positive signal
+    mvrv_sig = z_score_normalize(-mvrv_fd, window=63)   # low MVRV = positive signal
+    nupl_sig = z_score_normalize(-nupl_fd, window=63)   # low NUPL = positive signal
     return (0.5 * mvrv_sig + 0.5 * nupl_sig).clip(-1, 1)
 
 

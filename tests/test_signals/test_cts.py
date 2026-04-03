@@ -56,9 +56,9 @@ class TestCTSBookOutput:
 
 class TestCTSComponents:
     def test_cycle_top_in_range(self, fs):
-        mvrv = fs.mvrv("BTC")
-        nupl = fs.nupl("BTC")
-        signal = _cts_cycle_top(mvrv, nupl)
+        mvrv_fd = fs.mvrv_fd("BTC")
+        nupl_fd = fs.nupl_fd("BTC")
+        signal = _cts_cycle_top(mvrv_fd, nupl_fd)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 

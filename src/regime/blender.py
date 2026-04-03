@@ -4,11 +4,11 @@ Blending logic (per date)
 -------------------------
 1. Get the HMM primary state = argmax(posteriors).
 2. If HMM primary state **agrees** with the rule-based state:
-   - Use the HMM posteriors as soft probability weights over regime templates.
+   - Blend: ``alpha × rule_one_hot + (1-alpha) × HMM_posteriors`` (default alpha=0.5).
    - Blended weight for book B:
-       ``w_B = Σ_r posterior[r] × BOOK_WEIGHTS[r][B]``
+       ``w_B = alpha × BOOK_WEIGHTS[rule_state][B] + (1-alpha) × Σ_r posterior[r] × BOOK_WEIGHTS[r][B]``
    - Blended exposure:
-       ``exposure = Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
+       ``exposure = alpha × EXPOSURE_SCALAR[rule_state] + (1-alpha) × Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
 3. If they **disagree** (or HMM is NaN — burn-in period):
    - Fall back to the rule-based state as a one-hot weight vector.
    - ``w_B = BOOK_WEIGHTS[rule_state][B]``
@@ -29,7 +29,18 @@ from src.regime.templates import BOOK_WEIGHTS, BOOKS, EXPOSURE_SCALAR, TRENDING
 
 
 class RegimeBlender:
-    """Blend rule-based and HMM regime signals into portfolio allocation weights."""
+    """Blend rule-based and HMM regime signals into portfolio allocation weights.
+
+    Parameters
+    ----------
+    alpha:
+        Mixing weight for rule-based vs HMM when they agree.
+        ``alpha=0.5`` means equal blend of rule-based one-hot and HMM posteriors.
+        Default 0.5 (v2 spec §6.3).
+    """
+
+    def __init__(self, alpha: float = 0.5) -> None:
+        self.alpha = alpha
 
     def blend(
         self,
@@ -81,15 +92,22 @@ class RegimeBlender:
             else:
                 agree = False
 
+            # Rule-based one-hot vector
+            r = int(rule_state) if not pd.isna(rule_state) else TRENDING
+            rule_weights = weight_matrix[r]       # (4,)
+            rule_exposure = scalar_vec[r]
+
             if hmm_available and agree:
+                # Blend: alpha × rule-based + (1-alpha) × HMM posteriors
                 post = post_row.values.astype(float)  # (3,)
-                book_weights = post @ weight_matrix    # (4,)
-                exposure = float(post @ scalar_vec)
+                hmm_weights = post @ weight_matrix     # (4,)
+                hmm_exposure = float(post @ scalar_vec)
+                book_weights = self.alpha * rule_weights + (1 - self.alpha) * hmm_weights
+                exposure = self.alpha * rule_exposure + (1 - self.alpha) * hmm_exposure
             else:
-                # Fall back to rule-based one-hot
-                r = int(rule_state) if not pd.isna(rule_state) else TRENDING
-                book_weights = weight_matrix[r]
-                exposure = scalar_vec[r]
+                # Fall back to rule-based one-hot (disagree or HMM unavailable)
+                book_weights = rule_weights
+                exposure = rule_exposure
 
             row = {b: float(book_weights[i]) for i, b in enumerate(BOOKS)}
             row["exposure_scalar"] = exposure

@@ -64,30 +64,32 @@ class TestBlenderOutput:
 
 
 class TestAgreementLogic:
-    def test_agreement_uses_blended_hmm_weights(self):
-        """When HMM and rule agree, weights are a convex combo of all templates."""
+    def test_agreement_uses_alpha_blended_weights(self):
+        """When HMM and rule agree, weights are alpha-blended (alpha=0.5 default)."""
         rule = _make_states([TRENDING])
         # HMM primary = TRENDING (argmax=0), agrees with rule
         post = _make_posteriors([[0.7, 0.2, 0.1]])
         result = RegimeBlender().blend(rule, post)
 
-        # Expected tfl = 0.7*0.55 + 0.2*0.15 + 0.1*0.20
-        expected_tfl = (
+        # alpha=0.5: 0.5 * rule_one_hot + 0.5 * hmm_posteriors @ templates
+        hmm_tfl = (
             0.7 * BOOK_WEIGHTS[TRENDING]["tfl"]
             + 0.2 * BOOK_WEIGHTS[CHOPPY]["tfl"]
             + 0.1 * BOOK_WEIGHTS[STRESS]["tfl"]
         )
+        expected_tfl = 0.5 * BOOK_WEIGHTS[TRENDING]["tfl"] + 0.5 * hmm_tfl
         assert abs(result["tfl"].iloc[0] - expected_tfl) < 1e-9
 
-    def test_agreement_exposure_is_blended(self):
+    def test_agreement_exposure_is_alpha_blended(self):
         rule = _make_states([TRENDING])
         post = _make_posteriors([[0.7, 0.2, 0.1]])
         result = RegimeBlender().blend(rule, post)
-        expected_exp = (
+        hmm_exp = (
             0.7 * EXPOSURE_SCALAR[TRENDING]
             + 0.2 * EXPOSURE_SCALAR[CHOPPY]
             + 0.1 * EXPOSURE_SCALAR[STRESS]
         )
+        expected_exp = 0.5 * EXPOSURE_SCALAR[TRENDING] + 0.5 * hmm_exp
         assert abs(result["exposure_scalar"].iloc[0] - expected_exp) < 1e-9
 
     def test_disagreement_falls_back_to_rule_based(self):

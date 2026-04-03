@@ -38,5 +38,13 @@ def fs():
         })
         store.upsert("ohlcv_spot", ohlcv)
 
+        # Funding rate needed by rule-based regime (funding stress input)
+        fr = pd.DataFrame({
+            "symbol": sym, "date": dates,
+            "rate": rng.normal(0.0001, 0.0003, N),
+            "source": "gate",
+        })
+        store.upsert("funding_rate", fr)
+
     yield FeatureStore(store, SYMBOLS, START, END)
     store.close()

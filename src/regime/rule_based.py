@@ -39,25 +39,35 @@ class RuleBasedClassifier:
     adx_window:
         ADX smoothing period (Wilder's MA). Default 14.
     adx_threshold:
-        ADX level above which directional trending is confirmed. Default 25.
+        ADX level above which directional trending is confirmed. Default 28
+        (raised from equity-standard 25 because crypto's higher baseline vol
+        causes the standard threshold to fire too frequently).
     vol_ratio_threshold:
-        30d/90d Parkinson vol ratio above which elevated vol is flagged. Default 1.5.
+        30d/90d Parkinson vol ratio above which elevated vol is flagged. Default 1.3.
     breadth_threshold:
-        Fraction of universe above 50d MA below which stress breadth condition is met.
-        Default 0.40.
+        Fraction of universe above 50d MA above which trending breadth condition is met.
+        Default 0.55.
+    funding_neg_threshold:
+        Annualized funding rate below which extreme negative funding triggers stress.
+        Default -0.15 * 3 * 365 = -164.25 (corresponding to -15% per 8h period).
+    funding_pos_threshold:
+        Annualized funding rate above which extreme positive funding triggers stress.
+        Default 0.07 * 3 * 365 = 76.65 (corresponding to +7% per 8h period).
     persistence:
         Minimum consecutive days a new state must hold before the confirmed state
         switches. Default 2.
     primary_sym:
-        Symbol used for ADX and vol ratio computation. Default ``"BTC"``.
+        Symbol used for ADX, vol ratio, and funding. Default ``"BTC"``.
     """
 
     def __init__(
         self,
         adx_window: int = 14,
-        adx_threshold: float = 25.0,
-        vol_ratio_threshold: float = 1.5,
-        breadth_threshold: float = 0.40,
+        adx_threshold: float = 28.0,
+        vol_ratio_threshold: float = 1.3,
+        breadth_threshold: float = 0.55,
+        funding_neg_threshold: float = -0.15 * 3 * 365,
+        funding_pos_threshold: float = 0.07 * 3 * 365,
         persistence: int = 2,
         primary_sym: str = "BTC",
     ) -> None:
@@ -65,6 +75,8 @@ class RuleBasedClassifier:
         self.adx_threshold = adx_threshold
         self.vol_ratio_threshold = vol_ratio_threshold
         self.breadth_threshold = breadth_threshold
+        self.funding_neg_threshold = funding_neg_threshold
+        self.funding_pos_threshold = funding_pos_threshold
         self.persistence = persistence
         self.primary_sym = primary_sym
 
@@ -97,18 +109,24 @@ class RuleBasedClassifier:
         prices = fs.price_panel()
         above_50 = (prices > prices.rolling(50, min_periods=25).mean()).mean(axis=1)
 
+        funding_ann = fs.funding_rate(self.primary_sym) * 3 * 365
+
         # Align all indicators to common index
         idx = adx.index
         vol_ratio = vol_ratio.reindex(idx)
         above_50 = above_50.reindex(idx)
+        funding_ann = funding_ann.reindex(idx)
 
         raw_states = _classify(
             adx,
             vol_ratio,
             above_50,
+            funding_ann,
             adx_threshold=self.adx_threshold,
             vol_ratio_threshold=self.vol_ratio_threshold,
             breadth_threshold=self.breadth_threshold,
+            funding_neg_threshold=self.funding_neg_threshold,
+            funding_pos_threshold=self.funding_pos_threshold,
         )
 
         return _apply_persistence_filter(raw_states, min_periods=self.persistence)
@@ -159,19 +177,38 @@ def _classify(
     adx: pd.Series,
     vol_ratio: pd.Series,
     breadth: pd.Series,
+    funding_ann: pd.Series,
     adx_threshold: float,
     vol_ratio_threshold: float,
     breadth_threshold: float,
+    funding_neg_threshold: float,
+    funding_pos_threshold: float,
 ) -> pd.Series:
-    """Apply the three-way decision rule; return integer states with NaN on bad rows."""
-    is_stress = (vol_ratio > vol_ratio_threshold) & (breadth < breadth_threshold)
-    is_trending = (adx > adx_threshold) & ~is_stress
+    """Apply the three-way decision rule; return integer states with NaN on bad rows.
+
+    Stress triggers (any of):
+    - vol_ratio > threshold (short-term vol elevated relative to long-term)
+    - breadth < 0.25 (severe breadth collapse)
+    - funding rate extremely negative or positive (crowded positioning)
+
+    Trending requires:
+    - ADX > threshold AND vol_ratio < threshold AND breadth > breadth_threshold
+    """
+    # Stress: vol spike OR severe breadth collapse OR extreme funding
+    is_stress = (
+        (vol_ratio > vol_ratio_threshold)
+        | (breadth < 0.25)
+        | (funding_ann < funding_neg_threshold)
+        | (funding_ann > funding_pos_threshold)
+    )
+    # Trending: strong directional movement with healthy breadth, not in stress
+    is_trending = (adx > adx_threshold) & (vol_ratio < vol_ratio_threshold) & (breadth > breadth_threshold) & ~is_stress
     # Everything else is choppy
     raw = pd.Series(CHOPPY, index=adx.index, dtype="Int64")
     raw[is_trending] = TRENDING
     raw[is_stress] = STRESS
 
-    # Propagate NaN where any indicator is NaN
+    # Propagate NaN where any indicator is NaN (funding NaN is tolerable — skip it)
     any_nan = adx.isna() | vol_ratio.isna() | breadth.isna()
     raw[any_nan] = pd.NA
     return raw
