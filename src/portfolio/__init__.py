@@ -3,7 +3,7 @@
 Pipeline: net forecast → conviction → vol-targeting → risk controls → target weights.
 """
 
-from src.portfolio.combiner import compute_net_forecast
+from src.portfolio.combiner import compute_net_forecast, normalize_book_signals
 from src.portfolio.conviction import compute_conviction, compute_vol_stability
 from src.portfolio.constructor import (
     apply_granularity_filter,

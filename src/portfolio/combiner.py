@@ -1,23 +1,89 @@
 """Signal combination: net forecast per asset from 4 book scores × regime weights.
 
-The net forecast is a single signed value per asset per date, representing
-the portfolio's directional conviction after regime conditioning.
-Positive = net long, negative = net short.
+Two-step process:
+1. **Normalize** each book's signal to a common target scale using rolling
+   vol-of-signal scaling (Carver's forecast scaling). This ensures all books
+   contribute equally when their regime weight is equal — a book that fires
+   at 0.19 every day and a book that fires at 0.10 occasionally both produce
+   mean |signal| ≈ target_scale after normalization.
+
+2. **Combine** the normalized signals using regime-conditional weights.
+
+Without normalization, TFL (fires 99.6% of days at mean 0.19) contributed 65%
+of the net forecast regardless of regime weights, making the regime architecture
+ineffective. CTL at 45% Choppy weight × 0.013 mean signal was swamped by
+TFL at 15% weight × 0.19.
 
 This module does NOT apply the exposure scalar — that belongs in the
-constructor step where it scales the final position sizes.
+constructor step where it scales final position sizes.
 """
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from src.regime.templates import BOOKS
 
 
+# ---------------------------------------------------------------------------
+# Signal normalization
+# ---------------------------------------------------------------------------
+
+def normalize_book_signals(
+    book_scores: dict[str, pd.DataFrame],
+    target_scale: float = 0.20,
+    vol_window: int = 63,
+    min_periods: int = 21,
+) -> dict[str, pd.DataFrame]:
+    """Normalize each book's signals to a common target scale.
+
+    Uses rolling mean absolute value (vol-of-signal) as the scaling factor.
+    This is Carver's forecast scaling applied at the book level: each book
+    should "speak at the same volume" so regime weights control the mix.
+
+    Parameters
+    ----------
+    book_scores:
+        Raw book outputs, each DataFrame (dates × symbols) in [-1, +1].
+    target_scale:
+        Target mean |signal| after normalization. Default 0.20.
+    vol_window:
+        Rolling window for computing signal volatility. Default 63 days.
+    min_periods:
+        Minimum observations before normalization begins. Default 21.
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        Normalized book scores, same structure. Values still clipped to [-1, +1].
+    """
+    normalized = {}
+    for book_name, scores in book_scores.items():
+        # Rolling mean absolute signal per asset
+        rolling_abs_mean = scores.abs().rolling(
+            vol_window, min_periods=min_periods
+        ).mean()
+
+        # Scale factor: target / rolling_abs_mean (clamped to avoid explosion)
+        scale = target_scale / (rolling_abs_mean + 1e-8)
+        # Cap the scale factor to prevent tiny signals from being blown up
+        scale = scale.clip(upper=5.0)
+
+        normalized[book_name] = (scores * scale).clip(-1, 1)
+
+    return normalized
+
+
+# ---------------------------------------------------------------------------
+# Net forecast
+# ---------------------------------------------------------------------------
+
 def compute_net_forecast(
     book_scores: dict[str, pd.DataFrame],
     regime_weights: pd.DataFrame,
+    normalize: bool = True,
+    target_scale: float = 0.20,
 ) -> pd.DataFrame:
     """Compute the net signed forecast per asset per date.
 
@@ -29,25 +95,33 @@ def compute_net_forecast(
     regime_weights:
         Output of :class:`~src.regime.blender.RegimeBlender`, with columns
         ``["tfl", "tfs", "ctl", "cts", "exposure_scalar"]``.
+    normalize:
+        If True (default), normalize book signals to common scale before
+        combining. This makes regime weights effective regardless of raw
+        signal magnitude differences between books.
+    target_scale:
+        Target mean |signal| for normalization. Default 0.20.
 
     Returns
     -------
     pd.DataFrame
         Shape ``(dates × symbols)``.  Values are the regime-weighted sum
-        of the four book scores.  Can exceed [-1, +1] in principle (the
-        blend is a weighted average, but NaN fill introduces asymmetry).
+        of the (optionally normalized) four book scores.
     """
+    if normalize:
+        scores = normalize_book_signals(book_scores, target_scale=target_scale)
+    else:
+        scores = book_scores
+
     # Get the common date index from regime weights
     dates = regime_weights.index
-    # Determine symbols from first available book
-    symbols = next(iter(book_scores.values())).columns.tolist()
+    symbols = next(iter(scores.values())).columns.tolist()
 
     result = pd.DataFrame(0.0, index=dates, columns=symbols)
 
     for book in BOOKS:
-        scores = book_scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
+        book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
         weights = regime_weights[book]  # Series indexed by date
-        # Multiply each row of scores by the corresponding book weight
-        result += scores.mul(weights, axis=0)
+        result += book_df.mul(weights, axis=0)
 
     return result
