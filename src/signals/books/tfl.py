@@ -1,0 +1,144 @@
+"""Book 1: Trend-Follow Long (TFL).
+
+Captures sustained uptrends across the full universe.
+
+Signal budget
+-------------
+40%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
+25%  TFL-2  Cross-sectional momentum, size-conditioned (XSMOM)
+20%  TFL-3  OI delta confirmation
+15%  TFL-4  Breadth (% universe above 50d MA)
+
+No multi-confirm gate — TFL fires on any non-zero blend.
+Applies to all universe assets.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.data.features import FeatureStore, cross_sectional_rank, z_score_normalize
+from src.signals.base import BaseBook
+
+
+class TFLBook(BaseBook):
+    """Trend-Follow Long signal book."""
+
+    name: str = "tfl"
+
+    def compute(self, fs: FeatureStore) -> pd.DataFrame:
+        """Return TFL scores for all symbols in *fs*.
+
+        Parameters
+        ----------
+        fs:
+            FeatureStore loaded for the desired date range.
+
+        Returns
+        -------
+        pd.DataFrame
+            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
+        """
+        price_panel = fs.price_panel()
+        log_ret_panel = fs.log_returns_panel(horizon=1)
+
+        # Panel-level signals (computed once)
+        xsmom_panel = _tfl_xsmom(log_ret_panel, price_panel, fs)
+        breadth_signal = _tfl_breadth(price_panel)
+
+        scores: dict[str, pd.Series] = {}
+        for sym in fs._symbols:
+            log_ret = fs.log_returns(sym, horizon=1)
+            oi = fs.open_interest(sym)
+            close = fs.close(sym)
+
+            tsmom = _tfl_tsmom(log_ret)
+            xsmom = xsmom_panel[sym] if sym in xsmom_panel.columns else pd.Series(
+                dtype=float, index=tsmom.index
+            )
+            oi_confirm = _tfl_oi_confirm(oi, close)
+            # Reindex onto tsmom's index (handles both empty and aligned series)
+            oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
+
+            scores[sym] = (
+                0.40 * tsmom
+                + 0.25 * xsmom
+                + 0.20 * oi_c
+                + 0.15 * breadth_signal
+            ).clip(-1, 1)
+
+        return pd.DataFrame(scores)
+
+
+# ---------------------------------------------------------------------------
+# Signal component functions (spec §4 / TFL-1 through TFL-4)
+# ---------------------------------------------------------------------------
+
+def _tfl_tsmom(log_returns: pd.Series) -> pd.Series:
+    """TFL-1: Multi-speed TSMOM (weight 0.40).
+
+    Blend of 7d, 14d, 28d cumulative return signals, each normalized via
+    rolling z-score + tanh.  Weights: 0.25 / 0.35 / 0.40 (longer = more weight).
+    Han, Kang & Ryu (2024): optimal crypto TSMOM at 28d; blending reduces variance.
+    """
+    r7 = log_returns.rolling(7, min_periods=4).sum()
+    r14 = log_returns.rolling(14, min_periods=7).sum()
+    r28 = log_returns.rolling(28, min_periods=14).sum()
+    s7 = z_score_normalize(r7, window=63)
+    s14 = z_score_normalize(r14, window=63)
+    s28 = z_score_normalize(r28, window=63)
+    return 0.25 * s7 + 0.35 * s14 + 0.40 * s28
+
+
+def _tfl_xsmom(
+    log_ret_panel: pd.DataFrame,
+    price_panel: pd.DataFrame,
+    fs: FeatureStore,
+) -> pd.DataFrame:
+    """TFL-2: Cross-sectional momentum, size-conditioned (weight 0.25).
+
+    Ranks 21d cumulative returns cross-sectionally, weighted by inverse
+    market-cap rank (smaller-cap assets get higher weight).
+    Liu, Tsyvinski & Wu (2022): CMOM strongest in smaller-cap assets.
+
+    Market cap proxy: close × volume (best available without subscription data).
+    """
+    r21 = log_ret_panel.rolling(21, min_periods=11).sum()
+    xs = cross_sectional_rank(r21)
+
+    # Market-cap proxy panel: close × volume
+    mcap_panel = pd.DataFrame({
+        sym: fs.close(sym) * fs.ohlcv(sym).get("volume", pd.Series(dtype=float))
+        for sym in fs._symbols
+    })
+
+    mc_rank = mcap_panel.rank(axis=1, pct=True, na_option="keep")
+    inv_weight = (1 - mc_rank)
+    row_sums = inv_weight.sum(axis=1).replace(0, np.nan)
+    inv_weight = inv_weight.div(row_sums, axis=0)
+    n = inv_weight.shape[1]
+    return (xs * inv_weight * n).clip(-1, 1)
+
+
+def _tfl_oi_confirm(oi_usd: pd.Series, close: pd.Series) -> pd.Series:
+    """TFL-3: OI delta confirmation (weight 0.20).
+
+    Rising OI + rising price = new capital entering = trend confirmation.
+    OI declining during price rise = potential exhaustion → signal weakens.
+    """
+    if oi_usd.empty:
+        return pd.Series(dtype=float)
+    oi_delta = z_score_normalize(oi_usd.pct_change(7), window=30)
+    price_dir = np.sign(close.pct_change(7))
+    return (oi_delta * price_dir).clip(-1, 1)
+
+
+def _tfl_breadth(prices_wide: pd.DataFrame) -> pd.Series:
+    """TFL-4: Breadth (weight 0.15).
+
+    Fraction of universe assets above their 50d MA, z-score normalized.
+    Market-wide signal — same value applied to all assets.
+    """
+    above_50 = (prices_wide > prices_wide.rolling(50, min_periods=25).mean()).mean(axis=1)
+    return z_score_normalize(above_50, window=63)

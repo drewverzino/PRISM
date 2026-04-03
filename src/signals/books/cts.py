@@ -1,0 +1,186 @@
+"""Book 4: Contrarian Short (CTS).
+
+Identifies overextension / extreme overvaluation to short against a
+late-stage uptrend. Captures cycle tops and FOMO blow-offs.
+
+Signal budget
+-------------
+30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
+30%  CTS-2  Sustained elevated funding
+25%  CTS-3  Leverage crowding index             (CoinGlass, stub if no key)
+15%  CTS-4  Google Trends FOMO detector
+
+Activation gate
+---------------
+Same ≥2/4 logic as CTL: fires at full strength when ≥2 components are
+in their extreme range (|value| > ACTIVATION_THRESHOLD ≈ 0.46).
+With only 1 active: 30% size.
+
+Applies to BTC and ETH only (CFM nano perp constraint).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.data.features import FeatureStore, z_score_normalize
+from src.signals.base import ACTIVATION_THRESHOLD, BaseBook
+from src.signals.books.tfl import _tfl_tsmom
+
+# Assets this book applies to (CFM nano perp constraint)
+_CTS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
+
+
+class CTSBook(BaseBook):
+    """Contrarian Short signal book."""
+
+    name: str = "cts"
+
+    def compute(self, fs: FeatureStore) -> pd.DataFrame:
+        """Return CTS scores for BTC and ETH only.
+
+        Assets not in ``_CTS_SYMBOLS`` are returned as all-NaN columns.
+
+        Parameters
+        ----------
+        fs:
+            FeatureStore loaded for the desired date range.
+
+        Returns
+        -------
+        pd.DataFrame
+            Shape ``(dates × symbols)``, values in ``[-1, 0]`` for
+            eligible assets.  All NaN for ineligible assets.
+        """
+        google_svi = fs.google_trends()
+
+        scores: dict[str, pd.Series] = {}
+        for sym in fs._symbols:
+            if sym not in _CTS_SYMBOLS:
+                close = fs.close(sym)
+                scores[sym] = pd.Series(np.nan, index=close.index)
+                continue
+
+            close = fs.close(sym)
+            funding_ann = fs.funding_rate(sym) * 3 * 365
+            leverage = fs.long_short_ratio(sym)   # proxy; CoinGlass key optional
+            mvrv = fs.mvrv(sym)
+            nupl = fs.nupl(sym)
+
+            # BTC trend signal used for FOMO condition in CTS-4
+            btc_trend = _tfl_tsmom(fs.log_returns("BTC", horizon=1))
+
+            c1 = _cts_cycle_top(mvrv, nupl)
+            c2 = _cts_sustained_funding(funding_ann)
+            c3 = _cts_leverage_crowding(leverage)
+            c4 = _cts_attention_fomo(google_svi, btc_trend)
+
+            # Activation gate
+            components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
+            n_active = (components.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
+            scale = n_active.apply(lambda n: 1.0 if n >= 2 else (0.30 if n == 1 else 0.0))
+
+            # Weighted blend (NaN components replaced with 0)
+            blend = (
+                0.30 * c1.reindex(close.index).fillna(0)
+                + 0.30 * c2.reindex(close.index).fillna(0)
+                + 0.25 * c3.reindex(close.index).fillna(0)
+                + 0.15 * c4.reindex(close.index).fillna(0)
+            ).clip(-1, 0)  # CTS is short-only — cap at 0
+
+            scores[sym] = (blend * scale).clip(-1, 0)
+
+        return pd.DataFrame(scores)
+
+
+# ---------------------------------------------------------------------------
+# Signal component functions (spec §4 / CTS-1 through CTS-4)
+# ---------------------------------------------------------------------------
+
+def _cts_cycle_top(mvrv: pd.Series, nupl: pd.Series) -> pd.Series:
+    """CTS-1: MVRV/NUPL overvaluation composite (weight 0.30).
+
+    MVRV > 3.5 historically precedes major cycle tops. NUPL > 0.75 = Extreme
+    Greed territory. Structural dampening from ETF ownership means successive
+    peaks occur at lower MVRV — do not anchor on historical extremes.
+    """
+    if mvrv.empty or nupl.empty:
+        return pd.Series(dtype=float)
+    mvrv_sig = z_score_normalize(mvrv, window=252)    # high MVRV = negative signal
+    nupl_sig = z_score_normalize(nupl, window=252)    # high NUPL = negative signal
+    return (-0.5 * mvrv_sig - 0.5 * nupl_sig).clip(-1, 1)
+
+
+def _cts_sustained_funding(
+    funding_8h_ann: pd.Series,
+    threshold_ann: float = 0.15,
+    persistence_days: int = 14,
+) -> pd.Series:
+    """CTS-2: Sustained elevated funding (weight 0.30).
+
+    Funding above 15% APR for 14+ consecutive days = structurally crowded longs.
+    Combines persistence (rolling fraction above threshold) with level magnitude.
+
+    Parameters
+    ----------
+    funding_8h_ann:
+        Daily funding rate annualized (rate × 3 × 365).
+    threshold_ann:
+        Annualized threshold for "elevated" funding (default 15% APR).
+    persistence_days:
+        Rolling window for persistence fraction (default 14 days).
+    """
+    if funding_8h_ann.empty:
+        return pd.Series(dtype=float)
+    above_threshold = (funding_8h_ann > threshold_ann)
+    persistence = above_threshold.rolling(
+        persistence_days, min_periods=persistence_days // 2
+    ).mean()
+    magnitude = z_score_normalize(
+        funding_8h_ann.clip(lower=threshold_ann), window=30
+    )
+    return (-z_score_normalize(persistence * magnitude, window=30)).clip(-1, 0)
+
+
+def _cts_leverage_crowding(leverage_ratio: pd.Series) -> pd.Series:
+    """CTS-3: Leverage crowding index (weight 0.25).
+
+    High estimated leverage = fragile, crowded system = short setup.
+    Source: CoinGlass Hobbyist API (long/short ratio used as proxy when
+    leverage_ratio table is empty).
+    """
+    if leverage_ratio.empty:
+        return pd.Series(dtype=float)
+    return (-z_score_normalize(leverage_ratio, window=63)).clip(-1, 0)
+
+
+def _cts_attention_fomo(
+    google_svi_btc: pd.Series,
+    trend_signal: pd.Series,
+) -> pd.Series:
+    """CTS-4: Google Trends FOMO detector (weight 0.15).
+
+    Attention spike during uptrend = FOMO = contrarian short.
+    Only fires when the trend signal is also positive (FOMO at top, not
+    fear-driven recovery search at bottom).
+
+    Liu & Tsyvinski (2021): attention forecasts returns; direction is
+    regime-dependent.
+
+    Parameters
+    ----------
+    google_svi_btc:
+        Weekly Google Trends SVI for "Bitcoin" (0–100). Sparse series.
+    trend_signal:
+        BTC TSMOM signal used to confirm uptrend condition (> 0.3 = uptrend).
+    """
+    if google_svi_btc.empty:
+        return pd.Series(dtype=float)
+    attn_spike = z_score_normalize(
+        google_svi_btc.pct_change(4), window=52
+    )
+    # Reindex trend to same dates as attn_spike (Google Trends is weekly)
+    trend_aligned = trend_signal.reindex(attn_spike.index, method="ffill")
+    in_uptrend = (trend_aligned > 0.3).astype(float)
+    return (-attn_spike * in_uptrend).clip(-1, 0)
