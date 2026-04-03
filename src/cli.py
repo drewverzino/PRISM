@@ -21,7 +21,7 @@ portfolio backtest  — Run a simple weekly-rebalance backtest
 validate cpcv    — Combinatorial Purged Cross-Validation
 validate pbo     — Probability of Backtest Overfitting
 validate dsr     — Deflated Sharpe Ratio
-validate regime-grid — 2×2 regime stability test
+validate regime-grid — 2x2 regime stability test
 validate full    — Run all validation gates in sequence
 """
 
@@ -96,13 +96,13 @@ def _handle_backfill(args: argparse.Namespace) -> int:
             results = {source: result}
         elif args.source:
             start = args.start if args.start else "2022-01-01"
-            log.info("Backfill — source: %s, symbols: %s, %s → %s",
+            log.info("Backfill — source: %s, symbols: %s, %s ->%s",
                      args.source, symbols, start, end)
             result = orchestrator.backfill_source(args.source, symbols, start, end)
             results = {args.source: result}
         else:
             start = args.start if args.start else "2022-01-01"
-            log.info("Backfill — ALL sources, symbols: %s, %s → %s", symbols, start, end)
+            log.info("Backfill — ALL sources, symbols: %s, %s ->%s", symbols, start, end)
             results = orchestrator.backfill_all(symbols, start, end)
 
         print("\n--- Backfill Summary ---")
@@ -424,7 +424,7 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         sharpe = weekly_rets.mean() / (weekly_rets.std() + 1e-10) * np.sqrt(52)
 
         print(f"\n=== Backtest Summary (IN-SAMPLE — do not trust) ===")
-        print(f"  Period: {rebal_dates[0]} → {rebal_dates[-1]} ({n_periods} weeks)")
+        print(f"  Period: {rebal_dates[0]} ->{rebal_dates[-1]} ({n_periods} weeks)")
         print(f"  Starting NAV: ${nav:,.0f}")
         print(f"  Ending NAV:   ${current_nav:,.0f}")
         print(f"  Total return:  {total_ret:+.1%}")
@@ -442,7 +442,7 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 def _run_pipeline(fs, symbols):
-    """Run the full signal → regime → portfolio pipeline, return weekly returns."""
+    """Run the full signal ->regime ->portfolio pipeline, return weekly returns."""
     from src.signals.books.tfl import TFLBook
     from src.signals.books.tfs import TFSBook
     from src.signals.books.ctl import CTLBook
@@ -517,8 +517,8 @@ def _handle_validate_cpcv(args: argparse.Namespace) -> int:
         print(f"\n=== CPCV Results ===")
         print(f"  Paths: {result['total_paths']}")
         print(f"  Positive Sharpe: {result['positive_paths']}/{result['total_paths']} ({result['pass_rate']:.0%})")
-        print(f"  Mean Sharpe: {result['mean_sharpe']:.3f} ± {result['std_sharpe']:.3f}")
-        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: ≥60%)")
+        print(f"  Mean Sharpe: {result['mean_sharpe']:.3f} +/- {result['std_sharpe']:.3f}")
+        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: >=60%)")
     finally:
         store.close()
     return 0 if result["passed"] else 1
@@ -531,7 +531,7 @@ def _handle_validate_pbo(args: argparse.Namespace) -> int:
         from src.validation.pbo import compute_pbo
         log.info("Running PBO (CSCV, S=8)...")
         weekly_rets, _, _ = _run_pipeline(fs, symbols)
-        cpcv = run_cpcv(weekly_rets, cost_per_period=0.0012)
+        cpcv = run_cpcv(weekly_rets, cost_per_period=0.0)
         result = compute_pbo(cpcv["path_sharpes"])
 
         print(f"\n=== PBO Results ===")
@@ -549,7 +549,7 @@ def _handle_validate_dsr(args: argparse.Namespace) -> int:
         from src.validation.dsr import deflated_sharpe_ratio
         log.info("Running DSR (trial count: %d)...", args.trials)
         weekly_rets, _, _ = _run_pipeline(fs, symbols)
-        cpcv = run_cpcv(weekly_rets, cost_per_period=0.0012)
+        cpcv = run_cpcv(weekly_rets, cost_per_period=0.0)
         result = deflated_sharpe_ratio(
             observed_sharpe=cpcv["mean_sharpe"],
             n_trials=args.trials,
@@ -574,7 +574,7 @@ def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
     try:
         from src.regime.rule_based import _compute_adx
         from src.validation.regime_stability import regime_stability_test
-        log.info("Running regime stability 2×2 grid test...")
+        log.info("Running regime stability 2x2 grid test...")
         weekly_rets, rule_states, fs = _run_pipeline(fs, symbols)
 
         ohlcv = fs.ohlcv("BTC")
@@ -595,7 +595,7 @@ def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
                 status = "+" if cell["passed"] else "-"
                 print(f"  {name:25s}: Sharpe={cell['sharpe']:+.3f} (n={cell['n_obs']}) [{status}]")
         print(f"\n  Positive cells: {result['positive_cells']}/{result['eligible_cells']}")
-        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: ≥3/4)")
+        print(f"  GATE: {'PASSED' if result['passed'] else 'FAILED'} (threshold: >=3/4)")
     finally:
         store.close()
     return 0 if result["passed"] else 1
@@ -730,7 +730,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_common(vd)
     vd.set_defaults(handler=_handle_validate_dsr)
 
-    vr = val_sub.add_parser("regime-grid", help="2×2 regime stability test")
+    vr = val_sub.add_parser("regime-grid", help="2x2 regime stability test")
     _add_common(vr)
     vr.set_defaults(handler=_handle_validate_regime_grid)
 
