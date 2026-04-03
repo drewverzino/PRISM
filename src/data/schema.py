@@ -1,0 +1,199 @@
+"""SQLite schema definitions for all PRISM data tables.
+
+Tables with a symbol column (composite PK on symbol + date):
+    ohlcv_spot, funding_rate, open_interest, liquidations, long_short_ratio,
+    leverage_ratio, mvrv, nupl, dvol
+
+Market-wide tables (date-only PK, no symbol column):
+    fear_greed, google_trends, cme_basis, vix, dxy, tips_10y, recession_prob
+
+Plus:
+    backfill_log — audit log for all data ingestion runs
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+ALL_TABLES: list[str] = [
+    "ohlcv_spot",
+    "funding_rate",
+    "open_interest",
+    "liquidations",
+    "long_short_ratio",
+    "leverage_ratio",
+    "mvrv",
+    "nupl",
+    "fear_greed",
+    "google_trends",
+    "dvol",
+    "cme_basis",
+    "vix",
+    "dxy",
+    "tips_10y",
+    "recession_prob",
+]
+
+_SCHEMA_SQL: str = """
+-- ---------------------------------------------------------------------------
+-- Symbol tables (composite PK: symbol + date)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS ohlcv_spot (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    open    REAL    NOT NULL,
+    high    REAL    NOT NULL,
+    low     REAL    NOT NULL,
+    close   REAL    NOT NULL,
+    volume  REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'yfinance',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS funding_rate (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    rate    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'gate',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS open_interest (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    oi      REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'gate',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS liquidations (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    liq_long        REAL,
+    liq_short       REAL,
+    liq_total       REAL,
+    source          TEXT    NOT NULL DEFAULT 'gate',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS long_short_ratio (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    ratio   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'gate',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS leverage_ratio (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    ratio   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'coinglass',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS mvrv (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    mvrv    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'coinmetrics',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS nupl (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    nupl    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'coinmetrics',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS dvol (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    dvol    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'deribit',
+    PRIMARY KEY (symbol, date)
+);
+
+-- ---------------------------------------------------------------------------
+-- Market-wide tables (date-only PK, no symbol column)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS fear_greed (
+    date            TEXT    NOT NULL PRIMARY KEY,
+    value           INTEGER NOT NULL,
+    classification  TEXT,
+    source          TEXT    NOT NULL DEFAULT 'alternative.me'
+);
+
+CREATE TABLE IF NOT EXISTS google_trends (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    svi     INTEGER NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'pytrends'
+);
+
+CREATE TABLE IF NOT EXISTS cme_basis (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    basis   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'yfinance'
+);
+
+CREATE TABLE IF NOT EXISTS vix (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    close   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'yfinance'
+);
+
+CREATE TABLE IF NOT EXISTS dxy (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    close   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'yfinance'
+);
+
+CREATE TABLE IF NOT EXISTS tips_10y (
+    date        TEXT    NOT NULL PRIMARY KEY,
+    yield_value REAL    NOT NULL,
+    source      TEXT    NOT NULL DEFAULT 'fred'
+);
+
+CREATE TABLE IF NOT EXISTS recession_prob (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    prob    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'fred'
+);
+
+-- ---------------------------------------------------------------------------
+-- Backfill audit log
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS backfill_log (
+    id              INTEGER PRIMARY KEY,
+    table_name      TEXT    NOT NULL,
+    symbol          TEXT,
+    source          TEXT    NOT NULL,
+    start_date      TEXT    NOT NULL,
+    end_date        TEXT    NOT NULL,
+    rows_upserted   INTEGER NOT NULL DEFAULT 0,
+    duration_sec    REAL    NOT NULL DEFAULT 0.0,
+    status          TEXT    NOT NULL DEFAULT 'ok',
+    error_msg       TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+"""
+
+
+def create_all_tables(conn: sqlite3.Connection) -> None:
+    """Execute all CREATE TABLE IF NOT EXISTS statements against *conn*.
+
+    Safe to call multiple times (idempotent).
+
+    Parameters
+    ----------
+    conn:
+        An open :class:`sqlite3.Connection`.  The caller retains ownership and
+        is responsible for closing it.
+    """
+    conn.executescript(_SCHEMA_SQL)
+    conn.commit()
