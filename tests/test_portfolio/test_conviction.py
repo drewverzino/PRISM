@@ -37,30 +37,24 @@ class TestVolStability:
 
 
 class TestFallbackConvictionScalar:
-    def test_zero_forecast_gives_zero(self):
-        assert fallback_conviction_scalar(0.0, 1.0, 1.0) == 0.0
-
     def test_perfect_inputs_give_one(self):
-        assert abs(fallback_conviction_scalar(1.0, 1.0, 1.0) - 1.0) < 1e-9
+        assert abs(fallback_conviction_scalar(1.0, 1.0) - 1.0) < 1e-9
 
     def test_result_in_zero_one(self):
-        for f in [0.0, 0.1, 0.5, 1.0, 2.0]:
-            for a in [0.4, 0.7, 1.0]:
-                for v in [0.0, 0.5, 1.0]:
-                    c = fallback_conviction_scalar(f, a, v)
-                    assert 0.0 <= c <= 1.0, f"c={c} for f={f}, a={a}, v={v}"
+        for a in [0.4, 0.7, 1.0]:
+            for v in [0.0, 0.5, 1.0]:
+                c = fallback_conviction_scalar(a, v)
+                assert 0.0 <= c <= 1.0, f"c={c} for a={a}, v={v}"
 
-    def test_monotonic_in_forecast(self):
-        """Higher forecast magnitude → higher conviction."""
-        c1 = fallback_conviction_scalar(0.2, 0.7, 0.8)
-        c2 = fallback_conviction_scalar(0.8, 0.7, 0.8)
+    def test_higher_alignment_higher_conviction(self):
+        c1 = fallback_conviction_scalar(0.4, 0.8)
+        c2 = fallback_conviction_scalar(1.0, 0.8)
         assert c2 > c1
 
-    def test_negative_forecast_same_as_positive(self):
-        """Conviction is based on abs(forecast)."""
-        c1 = fallback_conviction_scalar(0.5, 0.7, 0.8)
-        c2 = fallback_conviction_scalar(-0.5, 0.7, 0.8)
-        assert abs(c1 - c2) < 1e-9
+    def test_higher_vol_stability_higher_conviction(self):
+        c1 = fallback_conviction_scalar(0.7, 0.2)
+        c2 = fallback_conviction_scalar(0.7, 1.0)
+        assert c2 > c1
 
 
 class TestComputeConviction:

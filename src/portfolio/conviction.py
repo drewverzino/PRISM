@@ -5,9 +5,13 @@ Conviction scales position SIZE, not direction. A conviction of 0.8 means
 how confident the system is that the current forecast will be profitable,
 based on three factors:
 
-1. **Forecast strength** — stronger forecasts get larger positions (sqrt scaling)
-2. **Regime alignment** — exposure_scalar from blender (higher in trending regime)
-3. **Vol stability** — positions are larger when vol is stable (30d ≈ 90d)
+1. **Regime alignment** — exposure_scalar from blender (higher in trending regime)
+2. **Vol stability** — positions are larger when vol is stable (30d ≈ 90d)
+
+NOTE: Forecast magnitude is NOT included in conviction. The Carver sizing
+formula already scales weight linearly by forecast — including |f|^0.5 here
+created a quadratic penalty (weight ∝ f^1.5) that suppressed positions to
+near-zero when net forecasts are ~0.06 after regime-weighting.
 
 This scorer is the v1 baseline. The v2 spec replaces it with meta-labeling
 (logistic regression P(success)) if that model passes PBO < 0.30.
@@ -40,16 +44,18 @@ def compute_vol_stability(vol_30d: pd.Series, vol_90d: pd.Series) -> pd.Series:
 
 
 def fallback_conviction_scalar(
-    net_forecast: float,
     regime_alignment: float,
     vol_stability: float,
 ) -> float:
     """Compute conviction for a single asset on a single date.
 
+    Conviction captures ONLY regime quality and vol stability.
+    Forecast magnitude is NOT included — the Carver sizing formula already
+    scales weight linearly by forecast, so including |f|^0.5 here would
+    create a quadratic penalty.
+
     Parameters
     ----------
-    net_forecast:
-        Signed net forecast from combiner (any magnitude).
     regime_alignment:
         Exposure scalar from blender (0.4–1.0).
     vol_stability:
@@ -60,9 +66,8 @@ def fallback_conviction_scalar(
     float
         Conviction in [0, 1].
     """
-    strength = min(abs(net_forecast), 1.0)
     return float(np.clip(
-        (strength ** 0.5) * (regime_alignment ** 0.3) * (vol_stability ** 0.2),
+        (regime_alignment ** 0.3) * (vol_stability ** 0.2),
         0.0,
         1.0,
     ))
@@ -103,14 +108,17 @@ def compute_conviction(
 
     vol_stab_df = pd.DataFrame(vol_stab).reindex(net_forecast.index).fillna(0.5)
 
-    # Vectorised computation
-    strength = net_forecast.abs().clip(upper=1.0)
+    # Vectorised computation.
+    # NOTE: forecast magnitude is NOT included in conviction. The Carver sizing
+    # formula already scales weight linearly by forecast — including |f|^0.5 here
+    # created a quadratic penalty (weight ∝ f^1.5) that suppressed positions to
+    # near-zero when net forecasts are small (~0.06 after regime-weighting).
+    # Conviction captures ONLY regime quality and vol stability.
     alignment_2d = alignment.reindex(net_forecast.index).fillna(0.5)
 
-    # strength^0.5 × alignment^0.3 × vol_stab^0.2
+    # alignment^0.3 × vol_stab^0.2
     result = (
-        np.power(strength, 0.5)
-        * np.power(alignment_2d.values[:, np.newaxis], 0.3)
+        np.power(alignment_2d.values[:, np.newaxis], 0.3)
         * np.power(vol_stab_df.values, 0.2)
     )
     return pd.DataFrame(result, index=net_forecast.index, columns=symbols).clip(0.0, 1.0)

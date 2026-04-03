@@ -512,7 +512,7 @@ def _handle_validate_cpcv(args: argparse.Namespace) -> int:
         from src.validation.cpcv import run_cpcv
         log.info("Running CPCV (N=6, k=2, purge=1, embargo=1)...")
         weekly_rets, _, _ = _run_pipeline(fs, symbols)
-        result = run_cpcv(weekly_rets, cost_per_period=0.0012)
+        result = run_cpcv(weekly_rets, cost_per_period=0.0)  # costs already in _run_pipeline
 
         print(f"\n=== CPCV Results ===")
         print(f"  Paths: {result['total_paths']}")
