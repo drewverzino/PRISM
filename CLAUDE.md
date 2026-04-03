@@ -387,7 +387,7 @@ at each Friday rebalance.
 | Core-v1 | yfinance | OHLCV spot | Free | Required |
 | Core-v1 | CCXT + Binance | OHLCV backup | Free | Required |
 | Core-v1 | Gate.io public API | Funding rates, OI, liquidations, L/S | Free | Required |
-| Core-v1 | Coin Metrics Community | MVRV, NUPL (CapMrktEstUSD / CapRealUSD) | Free | Required |
+| Core-v1 | Coin Metrics Community | MVRV, NUPL (CapMVRVCur precomputed; NUPL derived as (MVRV-1)/MVRV) | Free | Required |
 | Core-v1 | Alternative.me | Fear & Greed Index | Free | Required |
 | Core-v1 | Deribit public API | DVOL (BTC/ETH 30d implied vol) | Free | Required |
 | Core-v1 | yfinance | CME basis (BTC=F), VIX, UUP | Free | Required |
@@ -503,10 +503,12 @@ nano perpetuals (BTC/ETH shorts). CFM nano BTC = 1/100 BTC (~$850 notional). No 
 required (5-year nominal expiry). Short leg is BTC/ETH only due to CFM contract
 availability. US-legal — CFTC-regulated via NFC designation.
 
-**MVRV computation (free):** Do NOT use Glassnode (paywalled for MVRV).
-Use Coin Metrics Community API: `MVRV = CapMrktEstUSD / CapRealUSD`.
+**MVRV computation (free):** Do NOT use Glassnode (paywalled for MVRV). Do NOT use
+`CapRealUSD` — paywalled on Coin Metrics Community tier (403 Forbidden as of 2026).
+Use `CapMVRVCur` instead — precomputed MVRV, free on Community tier, covers BTC and ETH.
+NUPL is derived as `(MVRV - 1) / MVRV`.
 Endpoint: `community-api.coinmetrics.io/v4/timeseries/asset-metrics`
-Required metrics: `CapMrktEstUSD`, `CapRealUSD`
+Required metric: `CapMVRVCur`
 
 **Gate.io pagination:** `contract_stats` (OI, L/S, liquidations) must be called with
 `from_ts=None, to_ts=end`. Passing both triggers oldest-first mode and refetches early

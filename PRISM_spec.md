@@ -120,7 +120,7 @@ For a $20K portfolio, 50/50 long-short, ~30% turnover weekly: approximately $26â
 | Gate.io public API | Funding rates, OI, liquidations, L/S ratio | Free | REST endpoints | 2020+ | Standard |
 | Binance public API | Funding rates (backup) | Free | `fapi.binance.com/fapi/v1/fundingRate` | 2019+ | 1200 weight/min |
 | **CoinGlass Hobbyist** | Agg OI, liquidations, L/S ratio, leverage ratio | **$29/month** | REST API | 2019+ | 30 req/min |
-| Coin Metrics Community | MVRV calculation: CapMrktEstUSD / CapRealUSD | Free | REST API | 2009+ | 10 req/6s |
+| Coin Metrics Community | MVRV (CapMVRVCur precomputed); NUPL derived as (MVRV-1)/MVRV. CapRealUSD is paywalled â€” do not use. | Free | REST API | 2009+ | 10 req/6s |
 | Alternative.me | Fear & Greed Index | Free | `api.alternative.me/fng/` | Feb 2018+ | 60 req/min |
 | Deribit public API | BTC/ETH DVOL (30-day implied vol) | Free | `deribit.com/api/v2/public/get_volatility_index_data` | 2021+ | IP-based |
 | yfinance | CME BTC futures basis: BTC=F vs BTC-USD | Free | `yf.download('BTC=F')` | 2017+ | Same |
