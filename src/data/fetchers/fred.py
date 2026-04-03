@@ -1,32 +1,66 @@
-"""FRED API fetcher stub — TIPS 10Y real yield and recession probability.
+"""FRED API fetcher — TIPS 10Y real yield and recession probability.
 
-This fetcher requires a FRED_API_KEY. When the key is absent it logs a warning
-and returns empty DataFrames. When the key is present it raises
-NotConfiguredError because the full implementation is not yet written.
+Series fetched
+--------------
+DFII10          — Market Yield on U.S. Treasury Securities at 10-Year Constant
+                  Maturity, Inflation-Indexed (daily). Stored as yield_value (%).
+RECPROUSM156N   — Smoothed U.S. Recession Probabilities, Chauvet & Hamilton
+                  (monthly). Forward-filled to daily. Stored as prob (0–100).
 """
 
 from __future__ import annotations
 
 import logging
 
+import httpx
 import pandas as pd
 
 from src.config import FRED_API_KEY
-from src.data.fetchers.base import BaseFetcher, NotConfiguredError
+from src.data.fetchers.base import BaseFetcher
 
 log = logging.getLogger(__name__)
+
+_BASE_URL = "https://api.stlouisfed.org/fred/series/observations"
+_TIPS_SERIES = "DFII10"
+_RECESSION_SERIES = "RECPROUSM156N"
+
+
+def _fetch_series(series_id: str, start: str, end: str) -> pd.Series:
+    """Fetch a FRED series and return a date-indexed Series of float values.
+
+    Missing values (FRED encodes as ``"."```) are dropped.
+    """
+    params = {
+        "series_id": series_id,
+        "api_key": FRED_API_KEY,
+        "file_type": "json",
+        "observation_start": start,
+        "observation_end": end,
+    }
+    resp = httpx.get(_BASE_URL, params=params, timeout=30)
+    resp.raise_for_status()
+    observations = resp.json().get("observations", [])
+
+    rows = {}
+    for obs in observations:
+        val = obs.get("value", ".")
+        if val == ".":
+            continue
+        rows[obs["date"]] = float(val)
+
+    return pd.Series(rows, name="value")
 
 
 class FredFetcher(BaseFetcher):
     """Fetch TIPS 10Y real yield and recession probability from FRED.
 
-    Status: **stub**. Returns empty DataFrames when API key is absent.
-    Raises :class:`~src.data.fetchers.base.NotConfiguredError` when the key
-    is present (implementation pending).
+    Both series are market-wide — the ``symbol`` parameter is ignored.
+    ``fetch_all()`` is overridden to make a single pair of API calls
+    regardless of the symbols list.
 
-    Tables produced (when implemented)
-    ------------------------------------
-    tips_10y       — date, yield, source
+    Tables produced
+    ---------------
+    tips_10y       — date, yield_value, source
     recession_prob — date, prob, source
     """
 
@@ -35,29 +69,23 @@ class FredFetcher(BaseFetcher):
     requires_api_key: bool = True
     rate_limit_delay: float = 0.0
 
-    # Market-wide: no symbol dimension.
-
     def fetch(self, symbol: str, start: str, end: str) -> dict[str, pd.DataFrame]:
-        """Stub: return empty DataFrames or raise NotConfiguredError.
+        """Fetch TIPS 10Y and recession probability from FRED.
 
         Parameters
         ----------
         symbol:
             Ignored — FRED series are market-wide.
         start:
-            ISO-8601 start date.
+            ISO-8601 start date (inclusive).
         end:
-            ISO-8601 end date.
+            ISO-8601 end date (inclusive).
 
         Returns
         -------
         dict
-            Empty DataFrames for all tables when FRED_API_KEY is absent.
-
-        Raises
-        ------
-        NotConfiguredError
-            When FRED_API_KEY is set but the implementation is not yet complete.
+            ``{"tips_10y": DataFrame, "recession_prob": DataFrame}``.
+            Both are empty when FRED_API_KEY is absent.
         """
         if not FRED_API_KEY:
             log.warning(
@@ -66,13 +94,56 @@ class FredFetcher(BaseFetcher):
             )
             return {t: pd.DataFrame() for t in self.tables}
 
-        raise NotConfiguredError(
-            "FredFetcher has an API key configured but is not yet implemented. "
-            "Full FRED integration is planned for a future sprint."
-        )
+        tips_df = self._fetch_tips(start, end)
+        recession_df = self._fetch_recession(start, end)
+
+        return {"tips_10y": tips_df, "recession_prob": recession_df}
 
     def fetch_all(
         self, symbols: list[str], start: str, end: str
     ) -> dict[str, pd.DataFrame]:
-        """Single fetch regardless of symbols — market-wide series."""
+        """Single fetch regardless of symbols list — market-wide series."""
         return self.fetch("", start, end)
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _fetch_tips(self, start: str, end: str) -> pd.DataFrame:
+        """Fetch DFII10 (10-year TIPS real yield, daily)."""
+        series = _fetch_series(_TIPS_SERIES, start, end)
+        if series.empty:
+            return pd.DataFrame()
+
+        df = series.reset_index()
+        df.columns = ["date", "yield_value"]
+        df = df[(df["date"] >= start) & (df["date"] <= end)].copy()
+        df["source"] = "fred"
+        return df[["date", "yield_value", "source"]].reset_index(drop=True)
+
+    def _fetch_recession(self, start: str, end: str) -> pd.DataFrame:
+        """Fetch RECPROUSM156N (monthly recession prob) and forward-fill to daily."""
+        # Pull one month before start to ensure we have a value to forward-fill from
+        extended_start = (
+            pd.Timestamp(start) - pd.DateOffset(months=1)
+        ).strftime("%Y-%m-%d")
+
+        series = _fetch_series(_RECESSION_SERIES, extended_start, end)
+        if series.empty:
+            return pd.DataFrame()
+
+        # Forward-fill monthly observations to a daily index
+        daily_index = pd.date_range(start=start, end=end, freq="D")
+        series.index = pd.to_datetime(series.index)
+        series = series.reindex(daily_index, method="ffill")
+        series = series.dropna()
+
+        if series.empty:
+            return pd.DataFrame()
+
+        df = series.reset_index()
+        df.columns = ["date", "prob"]
+        df["date"] = df["date"].dt.strftime("%Y-%m-%d")
+        df = df[(df["date"] >= start) & (df["date"] <= end)].copy()
+        df["source"] = "fred"
+        return df[["date", "prob", "source"]].reset_index(drop=True)
