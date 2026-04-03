@@ -562,8 +562,38 @@ override the data-driven intensity. Use `sklearn.covariance.LedoitWolf`.
 
 ## Research status
 
-**Latest state:** Architecture redesign from flat ensemble to 4-book system. No runs
-completed under new architecture. All notebooks are in initial development.
+**Latest state (as of 2026-04-03):** Three of four primary layers implemented and
+committed. 265 tests passing, all green.
+
+**Completed layers:**
+
+| Layer | Status | Files | Tests |
+|-------|--------|-------|-------|
+| Data — SQLite schema | ✅ Done | `src/data/schema.py`, `src/data/store.py` | ✅ |
+| Data — Fetchers (8 sources) | ✅ Done | `src/data/fetchers/` | ✅ |
+| Data — Backfill + QC + export | ✅ Done | `src/data/backfill.py`, `src/data/integrity.py` | ✅ |
+| Data — FeatureStore | ✅ Done | `src/data/features.py` | ✅ |
+| Signals — Base + validate | ✅ Done | `src/signals/base.py` | ✅ |
+| Signals — TFL book | ✅ Done | `src/signals/books/tfl.py` | ✅ |
+| Signals — TFS book | ✅ Done | `src/signals/books/tfs.py` | ✅ |
+| Signals — CTL book | ✅ Done | `src/signals/books/ctl.py` | ✅ |
+| Signals — CTS book | ✅ Done | `src/signals/books/cts.py` | ✅ |
+| Regime layer | 🔲 Next | `src/regime/` | — |
+| Portfolio layer | 🔲 Pending | `src/portfolio/` | — |
+| Validation layer | 🔲 Pending | `src/validation/` | — |
+| CLI wiring (signals/regime/portfolio) | 🔲 Pending | `src/cli.py` | — |
+
+**Regime layer (next):** `src/regime/rule_based.py`, `hmm.py`, `blender.py`,
+`templates.py`. Templates weights are locked from spec — do not optimize.
+
+**Key signal implementation notes:**
+- CTL-2 (`_ctl_funding_extreme`) uses absolute thresholding (not z-scoring) because
+  the signal is level-based (fires when funding < -40% APR). Z-scoring a persistent
+  extreme collapses to 0, which is wrong behavior for this signal.
+- TFS/CTS apply to BTC/ETH only (CFM nano perp constraint). Alts return all-NaN.
+- CTL/CTS activation gate: ≥2/4 components → 100%, 1 → 30%, 0 → 0%.
+- TFS multi-confirm: 3/3 → 100%, 2/3 → 50%, <2 → 0%. Structural constraint.
+- `stack(dropna=True)` is deprecated in pandas — use `.stack().dropna()` everywhere.
 
 **Prior architecture outcome (reference only):**
 The prior flat ensemble (v4, 14 assets) achieved 78% walk-forward pass rate (7/9 windows)
