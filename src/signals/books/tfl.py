@@ -4,10 +4,11 @@ Captures sustained uptrends across the full universe.
 
 Signal budget
 -------------
-40%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
+35%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
 25%  TFL-2  Cross-sectional momentum, size-conditioned (XSMOM)
-20%  TFL-3  OI delta confirmation
-15%  TFL-4  Breadth (% universe above 50d MA)
+15%  TFL-3  OI delta confirmation
+10%  TFL-4  Breadth (% universe above 50d MA)
+15%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
 
 No multi-confirm gate — TFL fires on any non-zero blend.
 Applies to all universe assets.
@@ -52,20 +53,24 @@ class TFLBook(BaseBook):
             log_ret = fs.log_returns(sym, horizon=1)
             oi = fs.open_interest(sym)
             close = fs.close(sym)
+            funding_ann = fs.funding_rate(sym) * 3 * 365
 
             tsmom = _tfl_tsmom(log_ret)
             xsmom = xsmom_panel[sym] if sym in xsmom_panel.columns else pd.Series(
                 dtype=float, index=tsmom.index
             )
             oi_confirm = _tfl_oi_confirm(oi, close)
+            carry = _tfl_funding_carry(funding_ann)
             # Reindex onto tsmom's index (handles both empty and aligned series)
             oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
+            carry_r = carry.reindex(tsmom.index).fillna(0)
 
             scores[sym] = (
-                0.40 * tsmom
+                0.35 * tsmom
                 + 0.25 * xsmom
-                + 0.20 * oi_c
-                + 0.15 * breadth_signal
+                + 0.15 * oi_c
+                + 0.10 * breadth_signal
+                + 0.15 * carry_r
             ).clip(-1, 1)
 
         return pd.DataFrame(scores)
@@ -132,6 +137,27 @@ def _tfl_oi_confirm(oi_usd: pd.Series, close: pd.Series) -> pd.Series:
     oi_delta = z_score_normalize(oi_usd.pct_change(7), window=30)
     price_dir = np.sign(close.pct_change(7))
     return (oi_delta * price_dir).clip(-1, 1)
+
+
+def _tfl_funding_carry(funding_8h_ann: pd.Series) -> pd.Series:
+    """TFL-5: Funding rate carry — trend health signal (weight 0.15).
+
+    Positive funding = longs pay shorts premium = demand-driven crowding.
+    Moderate positive funding confirms a healthy uptrend (crowd is long but not
+    yet over-extended). Extremely negative funding signals short crowding, which
+    is CTL territory (not TFL) — here it acts as a TFL suppressor.
+
+    This signal is anti-correlated with CTL-2 (extreme negative funding), which
+    reduces the TFL-CTL pairwise correlation: when CTL fires (negative funding),
+    TFL-5 is negative (below its norm), partially suppressing TFL output.
+    This also provides asset-specific carry information orthogonal to breadth.
+
+    No new parameters: uses existing zscore_window_63d=63.
+    Carry / momentum interaction literature: Asness, Moskowitz & Pedersen (2013).
+    """
+    if funding_8h_ann.empty:
+        return pd.Series(dtype=float)
+    return z_score_normalize(funding_8h_ann, window=63).clip(-1, 1)
 
 
 def _tfl_breadth(prices_wide: pd.DataFrame) -> pd.Series:
