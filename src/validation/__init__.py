@@ -1,0 +1,24 @@
+"""Validation framework for PRISM.
+
+Statistical gates that must pass sequentially before live deployment:
+1. CPCV — walk-forward consistency (≥60% of 15 paths positive Sharpe)
+2. PBO  — probability of backtest overfitting (< 0.30)
+3. DSR  — deflated Sharpe ratio (p < 0.05)
+4. Regime stability — 2×2 grid (positive Sharpe in ≥3/4 cells)
+5. Holdout — final OOS evaluation (touch exactly once)
+"""
+
+from src.validation.cpcv import generate_cpcv_splits, run_cpcv
+from src.validation.dsr import deflated_sharpe_ratio
+from src.validation.holdout import evaluate_holdout
+from src.validation.pbo import compute_pbo
+from src.validation.regime_stability import regime_stability_test
+
+__all__ = [
+    "generate_cpcv_splits",
+    "run_cpcv",
+    "compute_pbo",
+    "deflated_sharpe_ratio",
+    "regime_stability_test",
+    "evaluate_holdout",
+]
