@@ -562,39 +562,59 @@ override the data-driven intensity. Use `sklearn.covariance.LedoitWolf`.
 
 ## Research status
 
-**Latest state (as of 2026-04-03):** All four primary layers implemented and
-committed. 359 tests passing, all green. Backfill complete (41K rows across all sources).
+**Latest state (as of 2026-04-03):** All five layers + CLI complete. 394 tests passing.
+Backfill complete (41K rows). First validation run executed on real data.
 
 **Completed layers:**
 
 | Layer | Status | Files | Tests |
 |-------|--------|-------|-------|
-| Data — SQLite schema + store | ✅ Done | `src/data/schema.py`, `src/data/store.py` | ✅ |
-| Data — Fetchers (8 sources) | ✅ Done | `src/data/fetchers/` | ✅ |
-| Data — Backfill + QC + export | ✅ Done | `src/data/backfill.py`, `src/data/integrity.py` | ✅ |
-| Data — FeatureStore + frac_diff | ✅ Done | `src/data/features.py` | ✅ |
-| Signals — All 4 books | ✅ Done | `src/signals/books/` | 52 |
-| Regime — rule-based + HMM + blender | ✅ Done | `src/regime/` | 48 |
-| Portfolio — combiner + conviction + constructor + risk | ✅ Done | `src/portfolio/` | 46 |
+| Data — schema + store + fetchers + FeatureStore | ✅ Done | `src/data/` | 177 |
+| Signals — All 4 books (TFL, TFS, CTL, CTS) | ✅ Done | `src/signals/` | 52 |
+| Regime — rule-based + HMM + blender + templates | ✅ Done | `src/regime/` | 48 |
+| Portfolio — combiner + conviction + constructor + risk | ✅ Done | `src/portfolio/` | 45 |
+| Validation — CPCV + PBO + DSR + regime stability + holdout | ✅ Done | `src/validation/` | 36 |
+| CLI wiring (all commands) | ✅ Done | `src/cli.py` | — |
 | Notebooks 00–08 | ✅ Done | `notebooks/` | — |
-| Validation layer | 🔲 Next | `src/validation/` | — |
-| CLI wiring (signals/regime/portfolio) | 🔲 Pending | `src/cli.py` | — |
 
-**Validation layer (next):** CPCV (N=6, k=2), PBO (< 0.30), DSR (p < 0.05),
-regime stability (2×2 grid, Sharpe > 0 in ≥3/4 cells), holdout (touch once).
+**First validation run (2026-04-03, on backfilled data 2022-01-01 to 2026-01-01):**
+
+| Gate | Result | Threshold | Status |
+|------|--------|-----------|--------|
+| CPCV | 14/15 paths positive (93%), mean Sharpe 0.91 | >=60% | **PASSED** |
+| PBO | 0.375 | < 0.30 (conservative) | **FAILED** |
+| DSR | not reached (blocked by PBO) | p < 0.05 | — |
+| Regime stability | not reached | >=3/4 cells positive | — |
+
+**IS backtest (WARNING: in-sample, do not trust as evidence of quality):**
+Sharpe 0.89, CAGR 2.1%, max DD -2.3%, 194 weeks. Very conservative positions (~1% per
+asset) due to small net forecasts after regime-weighting. Costs: 12 bps round-trip.
+
+**PBO failure analysis:**
+PBO = 0.375 means 37.5% of random IS/OOS partitions show the best IS performer
+underperforming OOS. This is better than random (0.50) but fails our conservative 0.30
+threshold. Note: standard literature threshold is 0.50, which this passes. The CSCV
+method with S=8 on 15 paths has high estimation variance. Possible directions:
+increase S, examine which periods drive IS/OOS disagreement, or accept the standard
+0.50 threshold while documenting the deviation.
+
+**Bugs found and fixed during validation:**
+1. Conviction formula included `|forecast|^0.5` which created a quadratic penalty
+   (weight proportional to forecast^1.5). With net forecasts ~0.06 after regime-weighting,
+   positions were 0.05% of NAV (noise). Fixed: conviction = alignment^0.3 x vol_stab^0.2
+   only. The Carver formula already scales linearly by forecast.
+2. CLI validation handlers double-deducted costs (once in _run_pipeline, again in run_cpcv).
+   Fixed: cost_per_period=0.0 in CPCV/PBO/DSR handlers.
 
 **Key implementation notes:**
 - CTL-1/CTS-1 use frac-diff MVRV only (NUPL dropped — r=0.997 with MVRV after frac-diff)
-- frac_diff threshold=1e-3 gives 54 lags, ADF p=0.011 (stationary). threshold=0.01 was
-  insufficient (10 lags, ADF fails)
-- CTL-2 (`_ctl_funding_extreme`) uses absolute thresholding (not z-scoring)
-- Rule-based stress: event-driven only (vol_ratio > 1.3 OR extreme funding). Breadth
-  removed from standalone stress trigger (breadth=0 fires 36% of days in crypto — that's
-  bear market, not stress). Distribution: Trending 21%, Choppy 75%, Stress 3%.
+- frac_diff threshold=1e-3 gives 54 lags, ADF p=0.011 (stationary)
+- Rule-based stress: event-driven only (vol_ratio > 1.3 OR extreme funding)
+- Regime distribution: Trending 21%, Choppy 75%, Stress 3%
 - Blender uses alpha=0.5 blending (50% rule-based + 50% HMM when they agree)
-- Portfolio vol target: 15%, max ±30% per asset, max 2.0× gross leverage
-- Conviction scorer v1: `|f|^0.5 × exposure_scalar^0.3 × vol_stab^0.2`
-- Drawdown scaling: linear 1.0→0.0 over 0%→-30% DD, asymmetric half-rate recovery
+- Conviction scorer v1: alignment^0.3 x vol_stab^0.2 (no forecast magnitude)
+- Portfolio vol target: 15%, max +/-30% per asset, max 2.0x gross leverage
+- Drawdown scaling: linear 1.0->0.0 over 0%->-30% DD, asymmetric half-rate recovery
 
 **Prior architecture outcome (reference only):**
 The prior flat ensemble (v4, 14 assets) achieved 78% walk-forward pass rate (7/9 windows)
