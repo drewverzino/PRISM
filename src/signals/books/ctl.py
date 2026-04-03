@@ -57,12 +57,11 @@ class CTLBook(BaseBook):
             funding_ann = fs.funding_rate(sym) * 3 * 365
             liq = fs.liquidations(sym)
             mvrv_fd = fs.mvrv_fd(sym)
-            nupl_fd = fs.nupl_fd(sym)
             dvol = fs.dvol(sym)
             park_vol_30 = fs.parkinson_vol(sym, window=30)
 
             # Component signals (NaN when data unavailable)
-            c1 = _ctl_cycle_position(mvrv_fd, nupl_fd)  # BTC/ETH only, frac-diff input
+            c1 = _ctl_cycle_position(mvrv_fd)  # BTC/ETH only, frac-diff input
             c2 = _ctl_funding_extreme(funding_ann)
             c3 = _ctl_liquidation_cascade(
                 liq.get("liq_long", pd.Series(dtype=float)),
@@ -93,23 +92,23 @@ class CTLBook(BaseBook):
 # Signal component functions (spec §4 / CTL-1 through CTL-4)
 # ---------------------------------------------------------------------------
 
-def _ctl_cycle_position(mvrv_fd: pd.Series, nupl_fd: pd.Series) -> pd.Series:
-    """CTL-1: MVRV/NUPL undervaluation composite (weight 0.35).
+def _ctl_cycle_position(mvrv_fd: pd.Series) -> pd.Series:
+    """CTL-1: MVRV undervaluation signal (weight 0.35).
 
-    CHANGED FROM v1: Input series are fractionally-differenced (d=0.4)
-    before normalization. Normalization window reduced from 252 → 63 days
-    because frac-diff preserves the long-run memory the 252d window was
-    attempting to capture.
+    CHANGED FROM v1: Input is fractionally-differenced MVRV (d=0.4).
+    Normalization window reduced from 252 → 63 days because frac-diff
+    preserves the long-run memory the 252d window was attempting to capture.
+
+    NUPL removed: r=0.997 with MVRV after frac-diff (NUPL = (MVRV-1)/MVRV,
+    mathematically linked). The 50/50 blend was cosmetically two signals
+    but functionally one. Using MVRV alone is cleaner and avoids
+    double-counting in the activation gate.
 
     Low frac-diff MVRV = realized market cap well below cost basis = bullish.
-    Low frac-diff NUPL = holders in accumulated loss = capitulation territory.
-    For ETH: outputs 0 when MVRV/NUPL unavailable (Coin Metrics covers both).
     """
-    if mvrv_fd.empty or nupl_fd.empty:
+    if mvrv_fd.empty:
         return pd.Series(dtype=float)
-    mvrv_sig = z_score_normalize(-mvrv_fd, window=63)   # low MVRV = positive signal
-    nupl_sig = z_score_normalize(-nupl_fd, window=63)   # low NUPL = positive signal
-    return (0.5 * mvrv_sig + 0.5 * nupl_sig).clip(-1, 1)
+    return z_score_normalize(-mvrv_fd, window=63).clip(-1, 1)
 
 
 def _ctl_funding_extreme(

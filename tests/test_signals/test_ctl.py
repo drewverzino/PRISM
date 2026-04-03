@@ -57,13 +57,12 @@ class TestCTLBookOutput:
 class TestCTLComponents:
     def test_cycle_position_in_range(self, fs):
         mvrv_fd = fs.mvrv_fd("BTC")
-        nupl_fd = fs.nupl_fd("BTC")
-        signal = _ctl_cycle_position(mvrv_fd, nupl_fd)
+        signal = _ctl_cycle_position(mvrv_fd)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
     def test_cycle_position_empty_when_no_mvrv(self, fs):
-        signal = _ctl_cycle_position(pd.Series(dtype=float), pd.Series(dtype=float))
+        signal = _ctl_cycle_position(pd.Series(dtype=float))
         assert signal.empty
 
     def test_funding_extreme_in_range(self, fs):

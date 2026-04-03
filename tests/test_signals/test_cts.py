@@ -57,21 +57,19 @@ class TestCTSBookOutput:
 class TestCTSComponents:
     def test_cycle_top_in_range(self, fs):
         mvrv_fd = fs.mvrv_fd("BTC")
-        nupl_fd = fs.nupl_fd("BTC")
-        signal = _cts_cycle_top(mvrv_fd, nupl_fd)
+        signal = _cts_cycle_top(mvrv_fd)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
     def test_cycle_top_empty_when_no_data(self):
-        signal = _cts_cycle_top(pd.Series(dtype=float), pd.Series(dtype=float))
+        signal = _cts_cycle_top(pd.Series(dtype=float))
         assert signal.empty
 
     def test_cycle_top_fires_negative_when_mvrv_high(self):
         """Sustained high MVRV should produce a negative (short) signal."""
         idx = pd.date_range("2020-01-01", periods=400, freq="D").strftime("%Y-%m-%d")
         mvrv = pd.Series(4.5, index=idx)   # above historic top range
-        nupl = pd.Series(0.8, index=idx)   # extreme greed
-        signal = _cts_cycle_top(mvrv, nupl)
+        signal = _cts_cycle_top(mvrv)
         valid = signal.dropna()
         assert (valid <= 0).all()
 

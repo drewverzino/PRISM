@@ -194,10 +194,13 @@ def _classify(
     Trending requires:
     - ADX > threshold AND vol_ratio < threshold AND breadth > breadth_threshold
     """
-    # Stress: vol spike OR severe breadth collapse OR extreme funding
+    # Stress: vol spike OR extreme funding (event-driven conditions only).
+    # Breadth is NOT a standalone stress trigger because with 5 correlated crypto
+    # assets, breadth=0 (0/5 above 50d MA) fires ~36% of the time — that's just
+    # the bear market, not a sudden stress event. Breadth is used in the trending
+    # condition instead (breadth > threshold required for trending).
     is_stress = (
         (vol_ratio > vol_ratio_threshold)
-        | (breadth < 0.25)
         | (funding_ann < funding_neg_threshold)
         | (funding_ann > funding_pos_threshold)
     )

@@ -75,13 +75,15 @@ def cross_sectional_rank(df_wide: pd.DataFrame) -> pd.DataFrame:
     return 2 * df_wide.rank(axis=1, pct=True, na_option="keep") - 1
 
 
-def frac_diff_weights(d: float, threshold: float = 0.01) -> np.ndarray:
+def frac_diff_weights(d: float, threshold: float = 1e-3) -> np.ndarray:
     """Compute weights for the fractional differentiation operator.
 
     ``w_k = product_{j=1}^{k} (d - j + 1) / j``, with sign alternating.
     Truncate when ``|w_k| < threshold``.
 
-    At d=0.4, threshold=0.01: generates ~120–150 lags before truncation.
+    At d=0.4, threshold=1e-3: generates ~54 lags, achieves stationarity
+    (ADF p < 0.05 on real MVRV data), loses ~54 observations to warmup.
+    (threshold=0.01 only gives ~10 lags and fails ADF — insufficient.)
 
     Source: López de Prado, *Advances in Financial Machine Learning*, Ch. 5.
     """
@@ -99,12 +101,12 @@ def frac_diff_weights(d: float, threshold: float = 0.01) -> np.ndarray:
 def frac_diff(
     series: pd.Series,
     d: float = 0.4,
-    threshold: float = 0.01,
+    threshold: float = 1e-3,
 ) -> pd.Series:
     """Apply fractional differentiation to a time series.
 
     Returns a stationary series preserving long-run memory.
-    First ~150 observations are NaN (warmup cost).
+    First ~54 observations are NaN (warmup cost at d=0.4, threshold=1e-3).
 
     Use ONLY on: mvrv, nupl (on-chain cycle indicators).
     Do NOT use on: price returns, funding rates, OI, or any other signal.
