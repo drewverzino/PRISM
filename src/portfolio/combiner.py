@@ -159,6 +159,19 @@ def compute_net_forecast(
         cts_mod = 1.0 - 0.6 * disagree
         scores["cts"] = cts_s * cts_mod
 
+        # Same modulation for TFS: suppress short signals when others are long.
+        # TFS marginal Sharpe is -0.025 (near zero), same mechanism as CTS.
+        other_net_tfs = pd.DataFrame(0.0, index=dates, columns=symbols)
+        for book in ["tfl", "ctl", "cts"]:
+            book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
+            other_net_tfs += book_df.mul(regime_weights[book], axis=0)
+
+        tfs_sign = (tfs_s < -1e-6).astype(float)
+        other_pos_tfs = (other_net_tfs > 1e-6).astype(float)
+        tfs_disagree = tfs_sign * other_pos_tfs
+        tfs_mod = 1.0 - 0.6 * tfs_disagree
+        scores["tfs"] = tfs_s * tfs_mod
+
     result = pd.DataFrame(0.0, index=dates, columns=symbols)
 
     # Compute per-date active weight: when CUSUM zeros CTL/CTS, redistribute
