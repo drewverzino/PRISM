@@ -99,7 +99,20 @@ class TFSBook(BaseBook):
                 + 0.15 * s4.reindex(s1.index).fillna(0)
             ).clip(-1, 0)
             vd = vol_disp_scale.reindex(blend.index).fillna(1.0)
-            scores[sym] = (blend * scale * vd).clip(-1, 0)
+
+            # Mean-reversion autocorrelation scaling (same pattern as CTS).
+            # TFS fires at trend breaks — negative autocorr = mean-reverting
+            # = trend breaks are genuine, not noise. Positive autocorr =
+            # trending = trend breaks are temporary pullbacks (suppress).
+            # No new parameters — reuses 20d from TFL/CTS/HMM.
+            autocorr = log_ret.rolling(20, min_periods=10).apply(
+                lambda x: x.autocorr(lag=1) if len(x) >= 10 else 0.0,
+                raw=False,
+            ).fillna(0)
+            tfs_regime_scale = (1.0 - 0.5 * autocorr).clip(0.5, 1.5)
+            rs = tfs_regime_scale.reindex(blend.index).fillna(1.0)
+
+            scores[sym] = (blend * scale * vd * rs).clip(-1, 0)
 
         return pd.DataFrame(scores)
 
