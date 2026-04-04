@@ -10,7 +10,7 @@ from src.signals.books.cts import (
     CTSBook,
     _cts_cycle_top,
     _cts_sustained_funding,
-    _cts_leverage_crowding,
+    _cts_oi_exhaustion,
     _cts_attention_fomo,
 )
 from src.signals.base import validate_forecast
@@ -87,13 +87,16 @@ class TestCTSComponents:
         valid = signal.dropna()
         assert (valid <= 0).all()
 
-    def test_leverage_crowding_empty_when_no_data(self):
-        signal = _cts_leverage_crowding(pd.Series(dtype=float))
+    def test_oi_exhaustion_empty_when_no_data(self):
+        signal = _cts_oi_exhaustion(pd.Series(dtype=float), pd.Series(dtype=float))
         assert signal.empty
 
-    def test_leverage_crowding_in_range(self, fs):
-        lsr = fs.long_short_ratio("BTC")
-        signal = _cts_leverage_crowding(lsr)
+    def test_oi_exhaustion_in_range(self, fs):
+        oi = fs.open_interest("BTC")
+        close = fs.close("BTC")
+        if oi.empty or close.empty:
+            pytest.skip("No OI or close data in fixture")
+        signal = _cts_oi_exhaustion(oi, close)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
 
