@@ -46,10 +46,11 @@ class TestFallbackConvictionScalar:
                 c = fallback_conviction_scalar(a, v)
                 assert 0.0 <= c <= 1.0, f"c={c} for a={a}, v={v}"
 
-    def test_higher_alignment_higher_conviction(self):
+    def test_alignment_not_used_in_conviction(self):
+        """Regime alignment is applied in constructor, not in conviction."""
         c1 = fallback_conviction_scalar(0.4, 0.8)
         c2 = fallback_conviction_scalar(1.0, 0.8)
-        assert c2 > c1
+        assert c1 == c2  # alignment param kept for API compat but not used
 
     def test_higher_vol_stability_higher_conviction(self):
         c1 = fallback_conviction_scalar(0.7, 0.2)

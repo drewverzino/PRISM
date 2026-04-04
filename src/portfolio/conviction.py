@@ -49,28 +49,23 @@ def fallback_conviction_scalar(
 ) -> float:
     """Compute conviction for a single asset on a single date.
 
-    Conviction captures ONLY regime quality and vol stability.
-    Forecast magnitude is NOT included — the Carver sizing formula already
-    scales weight linearly by forecast, so including |f|^0.5 here would
-    create a quadratic penalty.
+    v1 baseline uses vol_stability only. Regime alignment is applied
+    separately in compute_target_weights as exposure_scalar.
 
     Parameters
     ----------
     regime_alignment:
-        Exposure scalar from blender (0.4–1.0).
+        Exposure scalar from blender (0.4-1.0). Kept in signature for
+        compatibility but NOT used — regime scaling is in constructor.
     vol_stability:
-        Vol stability score (0–1).
+        Vol stability score (0-1).
 
     Returns
     -------
     float
         Conviction in [0, 1].
     """
-    return float(np.clip(
-        (regime_alignment ** 0.3) * (vol_stability ** 0.2),
-        0.0,
-        1.0,
-    ))
+    return float(np.clip(vol_stability ** 0.2, 0.0, 1.0))
 
 
 def compute_conviction(
@@ -108,17 +103,15 @@ def compute_conviction(
 
     vol_stab_df = pd.DataFrame(vol_stab).reindex(net_forecast.index).fillna(0.5)
 
-    # Vectorised computation.
-    # NOTE: forecast magnitude is NOT included in conviction. The Carver sizing
-    # formula already scales weight linearly by forecast — including |f|^0.5 here
-    # created a quadratic penalty (weight ∝ f^1.5) that suppressed positions to
-    # near-zero when net forecasts are small (~0.06 after regime-weighting).
-    # Conviction captures ONLY regime quality and vol stability.
-    alignment_2d = alignment.reindex(net_forecast.index).fillna(0.5)
-
-    # alignment^0.3 × vol_stab^0.2
-    result = (
-        np.power(alignment_2d.values[:, np.newaxis], 0.3)
-        * np.power(vol_stab_df.values, 0.2)
-    )
+    # Conviction v1 baseline: vol_stability only.
+    #
+    # Regime alignment (exposure_scalar) is NOT included here because it is
+    # already applied in compute_target_weights as a regime-level exposure
+    # multiplier. Including it here created a double-application bug where
+    # exposure_scalar^1.3 was the effective regime penalty instead of the
+    # intended exposure_scalar^1.0.
+    #
+    # This v1 scorer will be replaced by de Prado bet sizing (meta-labeling)
+    # which provides data-driven trade-level conviction from P(success).
+    result = np.power(vol_stab_df.values, 0.2)
     return pd.DataFrame(result, index=net_forecast.index, columns=symbols).clip(0.0, 1.0)

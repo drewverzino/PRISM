@@ -123,10 +123,10 @@ class TestLedoitWolfCorrelationAdjust:
 
 class TestGranularityFilter:
     def test_small_positions_zeroed(self):
-        weights = pd.Series({"BTC": 0.10, "ETH": 0.005, "SOL": 0.20})
-        result = apply_granularity_filter(weights, nav=10000, min_position_usd=150)
+        weights = pd.Series({"BTC": 0.10, "ETH": 0.001, "SOL": 0.20})
+        result = apply_granularity_filter(weights, nav=10000, min_position_usd=50)
         # BTC: 10000 * 0.10 = $1000 → keep
-        # ETH: 10000 * 0.005 = $50 → zero
+        # ETH: 10000 * 0.001 = $10 → zero
         # SOL: 10000 * 0.20 = $2000 → keep
         assert result["ETH"] == 0.0
         assert result["BTC"] == 0.10
@@ -138,9 +138,9 @@ class TestGranularityFilter:
         pd.testing.assert_series_equal(result, weights)
 
     def test_negative_weights_checked_by_absolute_value(self):
-        weights = pd.Series({"BTC": -0.02, "ETH": -0.001})
-        result = apply_granularity_filter(weights, nav=10000, min_position_usd=150)
+        weights = pd.Series({"BTC": -0.02, "ETH": -0.0001})
+        result = apply_granularity_filter(weights, nav=10000, min_position_usd=50)
         # BTC: |−0.02| * 10000 = $200 → keep
-        # ETH: |−0.001| * 10000 = $10 → zero
+        # ETH: |−0.0001| * 10000 = $1 → zero
         assert result["BTC"] == -0.02
         assert result["ETH"] == 0.0

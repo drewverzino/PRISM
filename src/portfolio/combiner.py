@@ -131,9 +131,29 @@ def compute_net_forecast(
 
     result = pd.DataFrame(0.0, index=dates, columns=symbols)
 
+    # Compute per-date active weight: when CUSUM zeros CTL/CTS, redistribute
+    # their regime weight to the trend books (TFL/TFS) so the net forecast
+    # reflects the signal strength of ACTIVE books, not the theoretical allocation.
+    # Without this, Choppy regime (TFL=0.15, CTL=0.45) with CTL zeroed produces
+    # net forecast = 0.25 × 0.15 = 0.04 — using 15% of signal capacity.
     for book in BOOKS:
         book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
         weights = regime_weights[book]  # Series indexed by date
         result += book_df.mul(weights, axis=0)
+
+    # Renormalize: scale up by 1/sum(active_weights) to preserve signal magnitude.
+    # Active weight = regime weight of books that have non-zero signal.
+    if cusum_events is not None:
+        is_event = pd.Series(0.0, index=dates)
+        is_event[is_event.index.isin(cusum_events)] = 1.0
+
+        # On non-event days, CTL/CTS weights are wasted (signal = 0)
+        ctl_w = regime_weights["ctl"]
+        cts_w = regime_weights["cts"]
+        wasted = (ctl_w + cts_w) * (1.0 - is_event)
+        active_frac = 1.0 - wasted  # fraction of regime weight that's active
+        # Scale up to compensate: divide by active fraction (min 0.20 to avoid explosion)
+        scale = 1.0 / active_frac.clip(lower=0.20)
+        result = result.mul(scale, axis=0)
 
     return result
