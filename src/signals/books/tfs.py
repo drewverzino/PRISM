@@ -98,20 +98,36 @@ class TFSBook(BaseBook):
 # ---------------------------------------------------------------------------
 
 def _tfs_tsmom(log_returns: pd.Series) -> pd.Series:
-    """TFS-1: Short-term negative momentum (weight 0.35).
+    """TFS-1: Momentum reversal — positive→negative transition (weight 0.35).
 
-    Uses 7-day cumulative return only (not the 7/14/28 blend used by TFL).
-    This makes TFS respond faster to recent declines and recover faster
-    during bounces, temporally separating TFS from TFL's smoothed multi-speed
-    TSMOM.  The 7d window is optimal for crypto short momentum: short-side
-    mean reversion happens faster than long-side trends (Dobrynskaya 2021).
+    CHANGED: Apply reversal gating. Instead of "momentum is negative"
+    (persistent during bear markets), fires when 7d momentum has just
+    turned negative from positive — the actual trend break.
 
-    Clips to upper=0 — only passes through when momentum is negative.
+    Uses 7d cumulative return z-scored, gated by 14d return being positive
+    (market was recently trending up). The combination captures the
+    TRANSITION from uptrend to downtrend, which is more event-driven and
+    better timed than persistent negative momentum.
 
-    Reuses tsmom_7d_weight window (7d) and zscore_window_63d — no new params.
+    This also temporally separates TFS-1 from TFL-1 more effectively:
+    TFL fires throughout uptrends, TFS fires at the exact moment the
+    trend breaks — reducing TFL-TFS pairwise correlation.
+
+    Reuses tsmom_7d_weight (7d), tfs_funding_window (14d), and
+    zscore_window_63d — no new params.
     """
     r7 = log_returns.rolling(7, min_periods=4).sum()
-    return z_score_normalize(r7, window=63).clip(upper=0)
+    mom_z = z_score_normalize(r7, window=63)
+    # Gate: 7d momentum negative AND 14d momentum was positive
+    # This captures the transition, not the steady-state
+    r14 = log_returns.rolling(14, min_periods=7).sum()
+    short_neg = (mom_z < 0).astype(float)
+    medium_was_pos = (r14 > 0).astype(float)
+    # Transition: short-term turned negative but medium-term still positive
+    transition = short_neg * medium_was_pos
+    # Scale by momentum magnitude (more negative = stronger short)
+    raw = transition * (-mom_z).clip(lower=0)
+    return (-z_score_normalize(raw, window=63)).clip(-1, 0)
 
 
 def _tfs_funding_decline(funding_8h_ann: pd.Series) -> pd.Series:

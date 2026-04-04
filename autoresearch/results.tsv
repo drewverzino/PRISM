@@ -23,6 +23,14 @@ c1e1f40	0.004593	0.063270	-0.009414	0.027383	-0.062868	0.346310	-0.168562	426/42
 2bf4318	0.011878	0.061014	0.015084	0.030254	-0.058839	0.213034	-0.094639	430/430	13	5	2	keep	TFS-4 DXY momentum + 4/4 gate: avg_corr 0.250->0.213 (-0.037), TFS IC 0.048->0.015 (diluted by stricter gate), net composite +0.010
 -------	0.004601	0.061014	0.015084	0.030254	-0.087948	0.200662	-0.095730	430/430	13	5	1	discard	CTS gate 2/4->0: CTS IC -0.059->-0.088 (selecting for strongest=most wrong signals), avg_corr improved but mean_ic collapsed
 -------	0.019419	0.061705	0.014743	0.025004	-0.023773	0.208834	-0.084997	429/429	13	5	1	discard	CTL max() combination: NO EFFECT — max and weighted sum produce same rank order for non-negative components (Spearman invariance)
--------	0.022613	0.061705	0.014743	0.025004	-0.011000	0.196660	-0.075717	428/430	13	5	2	discard	CTS min()->weighted avg combination: CTS IC -0.011 (unchanged), avg_corr 0.196 (unchanged). min() and weighted avg produce similar rank orderings due to activation gate zeroing most days
-8df2eb2	0.030815	0.061705	0.014743	0.025004	0.021808	0.192635	-0.065503	428/430	13	5	2	keep	CTS-1 MVRV decline gating: elevated AND declining over 14d. CTS IC flips -0.011->+0.022 (first time positive\!), avg_corr 0.196->0.193, composite +0.010
-a5b193a	0.043891	0.061705	0.014743	0.025004	0.074111	0.187384	-0.049801	428/430	13	5	2	keep	CTS-2 funding decline gating: elevated AND declining 14d. CTS IC 0.022->0.074, avg_corr 0.193->0.187, composite +0.016
+523aa49	0.022692	0.061705	0.014743	0.025004	-0.010683	0.196164	-0.075390	428/430	13	5	2	keep	CTS-4 recession prob momentum replaces DVOL complacency: CTS IC -0.059->-0.011, avg_corr 0.213->0.196
+-------	0.021795	0.061705	0.014743	0.025004	-0.014273	0.209451	-0.082931	427/430	13	5	2	discard	CTS-2 TIPS yield momentum replaces sustained funding: TIPS correlates with DXY, avg_corr increased
+-------	0.023917	0.061705	0.014743	0.029902	-0.010683	0.257350	-0.104758	428/430	13	5	2	discard	CTL-3 F&G sentiment velocity (all assets): market-wide common factor, avg_corr 0.196->0.257
+-------	0.020834	0.061705	0.014743	0.017573	-0.010683	0.235958	-0.097144	428/430	13	5	2	discard	CTL-3 F&G sentiment velocity (BTC/ETH only): still correlates with price momentum
+-------	0.022613	0.061705	0.014743	0.025004	-0.011000	0.196660	-0.075717	428/430	13	5	2	discard	CTS min()->weighted avg combination: similar rank orderings due to activation gate
+8df2eb2	0.030815	0.061705	0.014743	0.025004	0.021808	0.192635	-0.065503	428/430	13	5	2	keep	CTS-1 MVRV decline gating: CTS IC -0.011->+0.022, avg_corr 0.196->0.193
+a5b193a	0.043891	0.061705	0.014743	0.025004	0.074111	0.187384	-0.049801	428/430	13	5	2	keep	CTS-2 funding decline gating: CTS IC 0.022->0.074, avg_corr 0.193->0.187
+72f1564	0.043612	0.061705	0.014743	0.023891	0.074111	0.112162	-0.012469	428/430	13	5	2	keep	CTL-1 MVRV recovery gating: avg_corr 0.187->0.112, LARGE_IMPROVEMENT investigated
+-------	0.044359	0.061705	0.014743	0.026876	0.074111	0.114843	-0.013063	427/430	13	5	2	discard	CTL-2 z-score recovery gating: CTL IC +0.003 but avg_corr +0.003, net -0.001
+
+-------	0.051890	0.061705	0.047851	0.023891	0.074111	0.086611	0.008584	428/430	13	5	2	keep	TFS-1 momentum reversal gating (pos->neg transition): TFS IC 0.015->0.048, avg_corr 0.112->0.087, COMPOSITE POSITIVE +0.009! LARGE_IMPROVEMENT investigated: reversal gating pattern.
