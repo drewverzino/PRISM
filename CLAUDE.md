@@ -558,10 +558,9 @@ Scale back up at half the rate: when NAV recovers 2% from the trough, scale up b
 observations, expected shrinkage intensity is high (0.4-0.7). This is correct -- do not
 override the data-driven intensity. Use `sklearn.covariance.LedoitWolf`.
 
-**Bear regime (4th state):** ADX > 28 AND breadth < 0.25 = sustained downtrend.
-TFS-dominant weights (45%). Previously misclassified as Choppy with CTL 45% (contrarian
-long -- exactly wrong in a bear). Regime distribution: Trending 21%, Choppy 61%,
-Bear 15%, Stress 3.5%.
+**Regime states (3 total):** Trending (ADX > 28, breadth > 0.55, vol_ratio < 1.3),
+Stress (vol_ratio > 1.3 or extreme funding), Choppy (everything else).
+Distribution: Trending ~21%, Choppy ~75%, Stress ~3%.
 
 **CUSUM gating (active in pipeline):** symmetric_cusum_filter on BTC daily returns
 with threshold=0.05. CTL/CTS signals zeroed on non-event days. Fires ~15-25 events/year
@@ -585,7 +584,7 @@ CTS-1 window 252d. Combined: avg book correlation 0.357->0.249, composite -0.174
 |-------|--------|-------|-------|
 | Data — schema + store + fetchers + FeatureStore | Done | `src/data/` | 177 |
 | Signals — All 4 books with autoresearch improvements | Done | `src/signals/` | 52 |
-| Regime — rule-based (4 states) + HMM + blender + templates | Done | `src/regime/` | 48 |
+| Regime — rule-based (3 states) + HMM + blender + templates | Done | `src/regime/` | 48 |
 | Portfolio — combiner + conviction + constructor + risk + CUSUM + labels | Done | `src/portfolio/` | 46 |
 | Validation — CPCV + PBO + DSR + regime stability + holdout | Done | `src/validation/` | 36 |
 | CLI wiring (all commands, CUSUM in all pipeline call sites) | Done | `src/cli.py` | -- |
