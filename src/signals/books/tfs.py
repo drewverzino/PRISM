@@ -61,6 +61,15 @@ class TFSBook(BaseBook):
         # DXY is market-wide — load once outside the loop
         dxy = fs.dxy()
 
+        # Track 5: Cross-asset vol dispersion (same metric as TFL/CTL).
+        vol_panel = pd.DataFrame({
+            sym: fs.parkinson_vol(sym, window=21)
+            for sym in fs._symbols
+        })
+        vol_dispersion = vol_panel.std(axis=1) / (vol_panel.mean(axis=1) + 1e-8)
+        vol_disp_z = z_score_normalize(vol_dispersion, window=63)
+        vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             if sym not in _TFS_SYMBOLS:
@@ -88,7 +97,8 @@ class TFSBook(BaseBook):
                 + 0.25 * s3
                 + 0.15 * s4.reindex(s1.index).fillna(0)
             ).clip(-1, 0)
-            scores[sym] = (blend * scale).clip(-1, 0)
+            vd = vol_disp_scale.reindex(blend.index).fillna(1.0)
+            scores[sym] = (blend * scale * vd).clip(-1, 0)
 
         return pd.DataFrame(scores)
 
