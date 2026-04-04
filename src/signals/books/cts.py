@@ -89,8 +89,8 @@ class CTSBook(BaseBook):
             components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
             n_active = (components.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
             n_available = 4 if sym in _MVRV_SYMBOLS else 3
-            full_threshold = n_available - 1    # 3/4 or 2/3
-            partial_threshold = n_available - 2  # 2/4 or 1/3
+            full_threshold = n_available - 2    # 2/4 or 1/3 (relaxed)
+            partial_threshold = max(n_available - 3, 0)  # 1/4 or 0/3
             scale = n_active.apply(
                 lambda n, ft=full_threshold, pt=partial_threshold: (
                     1.0 if n >= ft else (0.30 if n >= pt else 0.0)

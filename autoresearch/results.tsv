@@ -82,3 +82,5 @@ f1aaf4f	0.056561	0.069803	0.048590	0.024928	0.082922	0.079135	0.032820	449/449	1
 -------	0.056578	0.069803	0.048590	0.024996	0.082922	0.079212	0.032814	449/449	13	5	11	discard	CTL ETH/BTC relative value scaling: CTL IC +0.00007, avg_corr +0.00008, net -0.000006	single	A
 -------	0.050795	0.069803	0.025529	0.024928	0.082922	0.110066	0.017776	449/449	13	5	1	discard	TFS 2/4 gate at 25%: TFS IC halved (noise), avg_corr +0.031 (persistent overlap with TFL)	single	A
 -------	0.056136	0.068104	0.048590	0.024928	0.082922	0.078402	0.032615	449/449	13	5	12	discard	TFL OI-funding agreement scaling: TFL IC -0.0017, disagreement suppression costs more than agreement amplification	single	A
+-------	0.056561	0.069803	0.048590	0.024928	0.082922	0.079135	0.032820	449/449	13	5	4	discard	target_scale 0.50->0.40: Sharpe -0.013, strategy benefits from above-target vol	single	B	Extra leverage justified by signal edge
+-------	0.056561	0.069803	0.048590	0.024928	0.082922	0.079135	0.032820	449/449	13	5	10	discard	dd_full_exit -0.30->-0.20: NO EFFECT -- _pipeline.py doesn't use RiskManager	single	B	Eval pipeline has no risk layer; changes only visible in CLI backtest
