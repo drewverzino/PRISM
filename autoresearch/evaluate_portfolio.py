@@ -301,7 +301,7 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
 # Main evaluation
 # ---------------------------------------------------------------------------
 
-def evaluate() -> None:
+def evaluate_portfolio() -> None:
     """Run Tier 3 portfolio evaluation and print results to stdout."""
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -441,4 +441,4 @@ def evaluate() -> None:
 
 
 if __name__ == "__main__":
-    evaluate()
+    evaluate_portfolio()

@@ -338,7 +338,7 @@ def _detect_flags(
 # Main evaluation
 # ---------------------------------------------------------------------------
 
-def evaluate() -> None:
+def evaluate_robustness() -> None:
     """Run the Tier 2 robustness evaluation and print results to stdout."""
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -445,4 +445,4 @@ def evaluate() -> None:
 
 
 if __name__ == "__main__":
-    evaluate()
+    evaluate_robustness()
