@@ -68,13 +68,26 @@ class TFLBook(BaseBook):
             else:
                 trend_confirm = _tfl_volume_trend(ohlcv, close)
             carry = _tfl_funding_carry(funding_ann)
+
+            # Track 5: Autocorrelation trend confirmation.
+            # Scale TSMOM weight by 20d return autocorrelation.
+            # Positive autocorr = trending = TSMOM reliable.
+            # Negative autocorr = mean-reverting = TSMOM unreliable.
+            # No new parameters — 20d matches HMM autocorr feature.
+            autocorr = log_ret.rolling(20, min_periods=10).apply(
+                lambda x: x.autocorr(lag=1) if len(x) >= 10 else 0.0,
+                raw=False,
+            ).fillna(0)
+            tsmom_scale = (1.0 + 0.5 * autocorr).clip(0.5, 1.5)
+
             # Reindex onto tsmom's index (handles both empty and aligned series)
             oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
             vol_t = trend_confirm.reindex(tsmom.index).fillna(0)
             carry_r = carry.reindex(tsmom.index).fillna(0)
+            ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
 
             scores[sym] = (
-                0.35 * tsmom
+                0.35 * tsmom * ac
                 + 0.25 * xsmom
                 + 0.15 * oi_c
                 + 0.10 * vol_t
