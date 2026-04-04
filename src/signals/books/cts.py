@@ -8,7 +8,7 @@ Signal budget
 30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
 30%  CTS-2  Sustained elevated funding
 25%  CTS-3  OI exhaustion at price highs (event-driven distribution signal)
-15%  CTS-4  DVOL complacency at price highs     (BTC/ETH only)
+15%  CTS-4  Recession probability momentum       (BTC/ETH only)
 
 Activation gate
 ---------------
@@ -64,12 +64,11 @@ class CTSBook(BaseBook):
             funding_ann = fs.funding_rate(sym) * 3 * 365
             oi = fs.open_interest(sym)
             mvrv_fd = fs.mvrv_fd(sym)
-            dvol = fs.dvol(sym)
 
             c1 = _cts_cycle_top(mvrv_fd)
             c2 = _cts_sustained_funding(funding_ann)
             c3 = _cts_oi_exhaustion(oi, close)
-            c4 = _cts_dvol_complacency(dvol, close)
+            c4 = _cts_recession_momentum(fs.recession_prob(), close)
 
             # Activation gate — tighter than CTL: requires ≥3/4 for full strength.
             # In a persistent bull market, 2/4 conditions (MVRV + funding) often coexist
@@ -78,13 +77,14 @@ class CTSBook(BaseBook):
             n_active = (components.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
             scale = n_active.apply(lambda n: 1.0 if n >= 3 else (0.30 if n >= 2 else 0.0))
 
-            # Weighted blend (NaN components replaced with 0)
-            blend = (
-                0.30 * c1.reindex(close.index).fillna(0)
-                + 0.30 * c2.reindex(close.index).fillna(0)
-                + 0.25 * c3.reindex(close.index).fillna(0)
-                + 0.15 * c4.reindex(close.index).fillna(0)
-            ).clip(-1, 0)  # CTS is short-only — cap at 0
+            # Min-of-components blend: for short-only books, the most extreme
+            # single short signal should dominate.  min() on [−1,0] components
+            # selects the strongest short conviction on each day.
+            c1_r = c1.reindex(close.index).fillna(0).clip(upper=0)
+            c2_r = c2.reindex(close.index).fillna(0).clip(upper=0)
+            c3_r = c3.reindex(close.index).fillna(0).clip(upper=0)
+            c4_r = c4.reindex(close.index).fillna(0).clip(upper=0)
+            blend = pd.concat([c1_r, c2_r, c3_r, c4_r], axis=1).min(axis=1).clip(-1, 0)
 
             scores[sym] = (blend * scale).clip(-1, 0)
 
@@ -184,49 +184,52 @@ def _cts_oi_exhaustion(oi: pd.Series, close: pd.Series) -> pd.Series:
     return (-z_score_normalize(exhaustion, window=63)).clip(-1, 0)
 
 
-def _cts_dvol_complacency(dvol: pd.Series, close: pd.Series) -> pd.Series:
-    """CTS-4: DVOL complacency at price highs (weight 0.15).
+def _cts_recession_momentum(
+    recession_prob: pd.Series,
+    close: pd.Series,
+) -> pd.Series:
+    """CTS-4: Recession probability momentum (weight 0.15).
 
-    Low implied volatility at elevated prices = market complacency.
-    Option participants underpricing tail risk while prices are elevated
-    → mean-reversion of vol will coincide with price decline.
+    Rising recession probability = deteriorating macro conditions.
+    When recession risk is accelerating while crypto prices are still
+    elevated, the bull market's macro support is eroding.
 
-    Unlike the prior DVOL VRP signal (which measured implied-realized gap),
-    this measures complacency: DVOL low relative to its own history while
-    prices are near highs.  The interaction term ensures the signal is
-    event-driven: low DVOL alone (during bearish periods) doesn't fire;
-    high prices alone (with elevated DVOL) doesn't fire.
+    Different risk factor from other CTS components:
+    - CTS-1 (MVRV) = on-chain cycle position
+    - CTS-2 (funding) = derivatives positioning
+    - CTS-3 (OI exhaustion) = microstructure distribution
+    - CTS-4 (this) = macro economic regime deterioration
 
-    Asset-specific: BTC uses BTC DVOL, ETH uses ETH DVOL.  No cross-asset
-    common factor since each asset has its own DVOL series.
+    Recession probability (FRED RECPROUSM156N) is smoothed monthly
+    data. The 30-day pct_change captures the monthly direction change.
+    Gated by price being above its 63d mean — only fires when macro
+    deterioration coincides with still-elevated prices (not during
+    already-crashed markets).
 
-    Theoretical basis: Bates (2000): implied vol levels predict future
-    realized vol and returns; low IV regimes precede vol spikes.
+    Theoretical basis: macro-finance linkage — tightening financial
+    conditions (rising recession risk) precede crypto drawdowns because
+    risk budgets contract before prices adjust (Adrian & Shin 2014).
 
-    Parameters: reuses zscore_window_63d=63 for normalization and
-    tsmom_28d_weight=28 for high-price lookback — no new parameters.
+    Reuses zscore_window_63d=63. 30-day lookback matches the monthly
+    reporting frequency of the underlying FRED series — not optimized.
 
     Parameters
     ----------
-    dvol:
-        Deribit 30-day implied volatility for the asset.
+    recession_prob:
+        Smoothed US recession probability (0–100 scale), daily.
     close:
         Daily close price of the crypto asset.
     """
-    if dvol.empty or close.empty:
+    if recession_prob.empty or close.empty:
         return pd.Series(dtype=float)
-    # Low DVOL relative to recent history: invert z-score so LOW dvol = positive
-    dvol_low = -z_score_normalize(dvol, window=63)
-    dvol_low = dvol_low.clip(lower=0)  # only care about below-average DVOL
-
-    # Price near 28-day highs
-    rolling_high = close.rolling(28, min_periods=14).max()
-    rolling_low = close.rolling(28, min_periods=14).min()
-    high_pct = (close - rolling_low) / (rolling_high - rolling_low + 1e-8)
-
-    # Complacency = low DVOL × price at highs
-    complacency = dvol_low * high_pct
-    # Align DVOL index to close index
-    complacency_aligned = complacency.reindex(close.index, method="ffill")
-
-    return (-z_score_normalize(complacency_aligned, window=63)).clip(-1, 0)
+    # 30-day change in recession probability (monthly natural frequency)
+    rec_momentum = recession_prob.pct_change(30)
+    rec_z = z_score_normalize(rec_momentum, window=63)
+    # Gate: only fire when crypto price is above its 63d mean
+    # (elevated prices + rising recession risk = vulnerable)
+    price_above_mean = (close > close.rolling(63, min_periods=32).mean()).astype(float)
+    # Align recession prob (daily FRED) to crypto daily index
+    rec_aligned = rec_z.reindex(close.index, method="ffill")
+    # Rising recession prob + elevated price = bearish for CTS
+    raw = rec_aligned * price_above_mean
+    return (-raw).clip(-1, 0)

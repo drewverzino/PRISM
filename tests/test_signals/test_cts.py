@@ -11,7 +11,7 @@ from src.signals.books.cts import (
     _cts_cycle_top,
     _cts_sustained_funding,
     _cts_oi_exhaustion,
-    _cts_dvol_complacency,
+    _cts_recession_momentum,
 )
 from src.signals.base import validate_forecast
 
@@ -100,16 +100,16 @@ class TestCTSComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
 
-    def test_dvol_complacency_empty_when_no_data(self):
-        """When DVOL is empty, CTS-4 should return empty Series."""
-        signal = _cts_dvol_complacency(pd.Series(dtype=float), pd.Series(dtype=float))
+    def test_recession_momentum_empty_when_no_data(self):
+        """When recession_prob is empty, CTS-4 should return empty Series."""
+        signal = _cts_recession_momentum(pd.Series(dtype=float), pd.Series(dtype=float))
         assert signal.empty
 
-    def test_dvol_complacency_in_range(self, fs):
-        dvol = fs.dvol("BTC")
+    def test_recession_momentum_in_range(self, fs):
+        rec_prob = fs.recession_prob()
         close = fs.close("BTC")
-        if dvol.empty:
-            pytest.skip("No DVOL data in fixture")
-        signal = _cts_dvol_complacency(dvol, close)
+        if rec_prob.empty:
+            pytest.skip("No recession probability data in fixture")
+        signal = _cts_recession_momentum(rec_prob, close)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
