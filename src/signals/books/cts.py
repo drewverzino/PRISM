@@ -7,7 +7,7 @@ Signal budget
 -------------
 30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
 30%  CTS-2  Sustained elevated funding
-25%  CTS-3  Leverage crowding index             (CoinGlass, stub if no key)
+25%  CTS-3  OI exhaustion at price highs (event-driven distribution signal)
 15%  CTS-4  Google Trends FOMO detector
 
 Activation gate
@@ -64,7 +64,7 @@ class CTSBook(BaseBook):
 
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
-            leverage = fs.long_short_ratio(sym)   # proxy; CoinGlass key optional
+            oi = fs.open_interest(sym)
             mvrv_fd = fs.mvrv_fd(sym)
 
             # BTC trend signal used for FOMO condition in CTS-4
@@ -72,7 +72,7 @@ class CTSBook(BaseBook):
 
             c1 = _cts_cycle_top(mvrv_fd)
             c2 = _cts_sustained_funding(funding_ann)
-            c3 = _cts_leverage_crowding(leverage)
+            c3 = _cts_oi_exhaustion(oi, close)
             c4 = _cts_attention_fomo(google_svi, btc_trend)
 
             # Activation gate — tighter than CTL: requires ≥3/4 for full strength.
@@ -146,16 +146,42 @@ def _cts_sustained_funding(
     return (-z_score_normalize(persistence * magnitude, window=30)).clip(-1, 0)
 
 
-def _cts_leverage_crowding(leverage_ratio: pd.Series) -> pd.Series:
-    """CTS-3: Leverage crowding index (weight 0.25).
+def _cts_oi_exhaustion(oi: pd.Series, close: pd.Series) -> pd.Series:
+    """CTS-3: OI exhaustion at price highs (weight 0.25).
 
-    High estimated leverage = fragile, crowded system = short setup.
-    Source: CoinGlass Hobbyist API (long/short ratio used as proxy when
-    leverage_ratio table is empty).
+    Price near a 28-day high while OI is declining = distribution.
+    Smart money reduces exposure while price is still elevated — a genuine
+    top setup rather than a persistent-state indicator.
+
+    Event-driven: fires only when BOTH conditions hold simultaneously,
+    returning near-zero otherwise. This sparsity reduces correlation with
+    TFL's continuous trend signal and avoids the persistent-bull-market
+    false-positive problem of the prior L/S leverage proxy.
+
+    Parameters: reuses oi_confirm_window=7 (OI delta, no new param) and
+    tsmom_28d_weight window=28 (new-high lookback, no new param).
     """
-    if leverage_ratio.empty:
+    if oi.empty or close.empty:
         return pd.Series(dtype=float)
-    return (-z_score_normalize(leverage_ratio, window=63)).clip(-1, 0)
+
+    idx = close.index.intersection(oi.index)
+    if len(idx) < 28:
+        return pd.Series(dtype=float)
+    c = close.reindex(idx)
+    o = oi.reindex(idx)
+
+    # Continuous high-percentile: 1.0 = at 28d high, 0.0 = at 28d low
+    rolling_high = c.rolling(28, min_periods=14).max()
+    rolling_low = c.rolling(28, min_periods=14).min()
+    high_pct = (c - rolling_low) / (rolling_high - rolling_low + 1e-8)
+
+    # OI declining over 7 days (positive value when OI falls)
+    oi_decline = (-o.pct_change(7)).clip(lower=0)
+
+    # Combined: high price percentile × OI declining = exhaustion
+    exhaustion = high_pct * oi_decline
+
+    return (-z_score_normalize(exhaustion, window=63)).clip(-1, 0)
 
 
 def _cts_attention_fomo(
