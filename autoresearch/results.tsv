@@ -37,3 +37,4 @@ a5b193a	0.043891	0.061705	0.014743	0.025004	0.074111	0.187384	-0.049801	428/430	
 -------	0.048097	0.061705	0.047851	0.023891	0.058942	0.085399	0.005398	428/430	13	5	2	discard	CTS-3 OI exhaustion + price reversal gate: CTS IC 0.074->0.059 (too restrictive on already-event-driven signal)
 -------	0.044592	0.061705	0.018659	0.023891	0.074111	0.074367	0.007408	428/430	13	5	2	discard	TFS-3 cross-under MA transition: TFS IC 0.048->0.019 (transition too restrictive for trend-follow book, persistent is correct)
 -------	0.055705	0.061705	0.063113	0.023891	0.074111	0.095082	0.008164	428/430	13	5	2	discard	TFS-4 DXY remove crypto decline gate: TFS IC 0.048->0.063 but avg_corr 0.087->0.095, net -0.0004
+-------	0.051949	0.061705	0.047851	0.024128	0.074111	0.086961	0.008468	428/430	13	5	5	discard	CTL vol-regime scaling (30d/90d Parkinson): CTL IC +0.0002 but avg_corr +0.0004, net composite -0.001 (vol ratio creates minor common factor)
