@@ -70,6 +70,12 @@ class CTLBook(BaseBook):
         # most valuable when assets are diverging (high dispersion).
         vol_disp_scale = (1.0 + 0.8 * vol_disp_z).clip(0.3, 1.8)
 
+        # Vol term structure inversion scaling: when short-term vol (7d) > long-term
+        # vol (30d), the vol curve is inverted = stress/dislocation.  This is exactly
+        # when contrarian long signals are most valuable (capitulation).
+        # Computed per-asset (not market-wide) to avoid common factor inflation.
+        # No new parameters — uses existing Parkinson vol windows.
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             close = fs.close(sym)
@@ -106,7 +112,19 @@ class CTLBook(BaseBook):
 
             # Apply vol dispersion scaling
             vd = vol_disp_scale.reindex(close.index).fillna(1.0)
-            scores[sym] = (blend * scale * vd).clip(0, 1)
+
+            # Vol term structure inversion: 7d Parkinson vol / 30d Parkinson vol.
+            # Ratio > 1 = inverted = stress/dislocation = amplify CTL.
+            # Ratio < 1 = normal = no additional amplification.
+            # Per-asset, so doesn't inflate cross-book correlation.
+            vol_7d = fs.parkinson_vol(sym, window=7)
+            vol_30d = fs.parkinson_vol(sym, window=30)
+            vol_ratio = (vol_7d / (vol_30d + 1e-8)).reindex(close.index).fillna(1.0)
+            # Z-score the ratio, then sigmoid to [0.8, 1.5] — amplify during inversion
+            vol_ratio_z = z_score_normalize(vol_ratio, window=63).reindex(close.index).fillna(0.0)
+            vol_ts_scale = (1.0 + 0.3 * vol_ratio_z).clip(0.8, 1.5)
+
+            scores[sym] = (blend * scale * vd * vol_ts_scale).clip(0, 1)
 
         return pd.DataFrame(scores)
 
