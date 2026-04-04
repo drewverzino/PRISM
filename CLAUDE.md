@@ -545,9 +545,15 @@ Warm-start from previous parameters: pass `init_params=""` and set `startprob_`,
 agree: 50% size. If ≤2: return 0. This is not a parameter — it is a structural
 constraint due to crypto's asymmetric short-side mean reversion (Dobrynskaya 2021).
 
-**CTL/CTS activation logic:** Require ≥2 of 4 book components to be in their active
+**CTL activation logic:** Require ≥2 of 4 book components to be in their active
 range (|z-score| > 1.0) before firing at full strength. With only 1 component active:
 reduce signal by 70%. This prevents false fires on single-signal noise.
+
+**CTS activation logic (session 6 relaxation):** Require ≥2 of 4 (BTC/ETH) or ≥1 of 3
+(alts) components for full strength. Relaxed from >=3/4 because signal-agreement
+modulation in the combiner protects against false positives (CTS suppressed to 40%
+when opposing other books). This synergy enabled Sharpe +0.231 and PBO improvement
+(0.375→0.250). Zero parameters added.
 
 **Granularity filter:** Only take positions where `|weight| × NAV ≥ $50`.
 Only rebalance if `|target_weight - current_weight| ≥ 0.02` (2% of NAV).
