@@ -59,6 +59,14 @@ class TFLBook(BaseBook):
         vol_disp_z = z_score_normalize(vol_dispersion, window=63)
         vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
 
+        # Track 11: BTC lead-lag for alt signals.
+        # BTC momentum changes lead alt price moves by 1-3 days because BTC
+        # is the market bellwether.  Use BTC 7d TSMOM as a confirmation
+        # scaler for non-BTC assets.  No new parameters.
+        btc_ret = fs.log_returns("BTC", horizon=1)
+        btc_mom_7d = btc_ret.rolling(7, min_periods=4).sum()
+        btc_mom_z = z_score_normalize(btc_mom_7d, window=63)
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             log_ret = fs.log_returns(sym, horizon=1)
@@ -97,12 +105,23 @@ class TFLBook(BaseBook):
             ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
 
             vd = vol_disp_scale.reindex(tsmom.index).fillna(1.0)
+
+            # BTC lead-lag: for non-BTC assets, scale by BTC momentum direction.
+            # When BTC momentum is positive, alts tend to follow → amplify.
+            # When BTC momentum is negative, alts face headwinds → suppress.
+            # For BTC itself, no scaling (would just double-count own momentum).
+            if sym != "BTC":
+                btc_lead = btc_mom_z.reindex(tsmom.index).fillna(0)
+                btc_scale = (1.0 + 0.3 * btc_lead).clip(0.5, 1.5)
+            else:
+                btc_scale = pd.Series(1.0, index=tsmom.index)
+
             scores[sym] = (
                 (0.35 * tsmom * ac
                 + 0.25 * xsmom
                 + 0.15 * oi_c
                 + 0.10 * vol_t
-                + 0.15 * carry_r) * vd
+                + 0.15 * carry_r) * vd * btc_scale
             ).clip(-1, 1)
 
         return pd.DataFrame(scores)
