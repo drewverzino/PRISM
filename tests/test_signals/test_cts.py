@@ -11,7 +11,7 @@ from src.signals.books.cts import (
     _cts_cycle_top,
     _cts_sustained_funding,
     _cts_oi_exhaustion,
-    _cts_attention_fomo,
+    _cts_dvol_complacency,
 )
 from src.signals.base import validate_forecast
 
@@ -100,17 +100,16 @@ class TestCTSComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
 
-    def test_attention_fomo_empty_when_no_trends(self, fs):
-        """When google_svi is empty, CTS-4 should return empty Series."""
-        trend = fs.log_returns("BTC", horizon=1)  # reuse as proxy
-        signal = _cts_attention_fomo(pd.Series(dtype=float), trend)
+    def test_dvol_complacency_empty_when_no_data(self):
+        """When DVOL is empty, CTS-4 should return empty Series."""
+        signal = _cts_dvol_complacency(pd.Series(dtype=float), pd.Series(dtype=float))
         assert signal.empty
 
-    def test_attention_fomo_in_range(self, fs):
-        svi = fs.google_trends()
-        if svi.empty:
-            pytest.skip("No google_trends data in fixture")
-        trend = fs.log_returns("BTC", horizon=1)
-        signal = _cts_attention_fomo(svi, trend)
+    def test_dvol_complacency_in_range(self, fs):
+        dvol = fs.dvol("BTC")
+        close = fs.close("BTC")
+        if dvol.empty:
+            pytest.skip("No DVOL data in fixture")
+        signal = _cts_dvol_complacency(dvol, close)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()

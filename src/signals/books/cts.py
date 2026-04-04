@@ -8,7 +8,7 @@ Signal budget
 30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
 30%  CTS-2  Sustained elevated funding
 25%  CTS-3  OI exhaustion at price highs (event-driven distribution signal)
-15%  CTS-4  Google Trends FOMO detector
+15%  CTS-4  DVOL complacency at price highs     (BTC/ETH only)
 
 Activation gate
 ---------------
@@ -53,8 +53,6 @@ class CTSBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``[-1, 0]`` for
             eligible assets.  All NaN for ineligible assets.
         """
-        google_svi = fs.google_trends()
-
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             if sym not in _CTS_SYMBOLS:
@@ -66,14 +64,12 @@ class CTSBook(BaseBook):
             funding_ann = fs.funding_rate(sym) * 3 * 365
             oi = fs.open_interest(sym)
             mvrv_fd = fs.mvrv_fd(sym)
-
-            # BTC trend signal used for FOMO condition in CTS-4
-            btc_trend = _tfl_tsmom(fs.log_returns("BTC", horizon=1))
+            dvol = fs.dvol(sym)
 
             c1 = _cts_cycle_top(mvrv_fd)
             c2 = _cts_sustained_funding(funding_ann)
             c3 = _cts_oi_exhaustion(oi, close)
-            c4 = _cts_attention_fomo(google_svi, btc_trend)
+            c4 = _cts_dvol_complacency(dvol, close)
 
             # Activation gate — tighter than CTL: requires ≥3/4 for full strength.
             # In a persistent bull market, 2/4 conditions (MVRV + funding) often coexist
@@ -188,32 +184,49 @@ def _cts_oi_exhaustion(oi: pd.Series, close: pd.Series) -> pd.Series:
     return (-z_score_normalize(exhaustion, window=63)).clip(-1, 0)
 
 
-def _cts_attention_fomo(
-    google_svi_btc: pd.Series,
-    trend_signal: pd.Series,
-) -> pd.Series:
-    """CTS-4: Google Trends FOMO detector (weight 0.15).
+def _cts_dvol_complacency(dvol: pd.Series, close: pd.Series) -> pd.Series:
+    """CTS-4: DVOL complacency at price highs (weight 0.15).
 
-    Attention spike during uptrend = FOMO = contrarian short.
-    Only fires when the trend signal is also positive (FOMO at top, not
-    fear-driven recovery search at bottom).
+    Low implied volatility at elevated prices = market complacency.
+    Option participants underpricing tail risk while prices are elevated
+    → mean-reversion of vol will coincide with price decline.
 
-    Liu & Tsyvinski (2021): attention forecasts returns; direction is
-    regime-dependent.
+    Unlike the prior DVOL VRP signal (which measured implied-realized gap),
+    this measures complacency: DVOL low relative to its own history while
+    prices are near highs.  The interaction term ensures the signal is
+    event-driven: low DVOL alone (during bearish periods) doesn't fire;
+    high prices alone (with elevated DVOL) doesn't fire.
+
+    Asset-specific: BTC uses BTC DVOL, ETH uses ETH DVOL.  No cross-asset
+    common factor since each asset has its own DVOL series.
+
+    Theoretical basis: Bates (2000): implied vol levels predict future
+    realized vol and returns; low IV regimes precede vol spikes.
+
+    Parameters: reuses zscore_window_63d=63 for normalization and
+    tsmom_28d_weight=28 for high-price lookback — no new parameters.
 
     Parameters
     ----------
-    google_svi_btc:
-        Weekly Google Trends SVI for "Bitcoin" (0–100). Sparse series.
-    trend_signal:
-        BTC TSMOM signal used to confirm uptrend condition (> 0.3 = uptrend).
+    dvol:
+        Deribit 30-day implied volatility for the asset.
+    close:
+        Daily close price of the crypto asset.
     """
-    if google_svi_btc.empty:
+    if dvol.empty or close.empty:
         return pd.Series(dtype=float)
-    attn_spike = z_score_normalize(
-        google_svi_btc.pct_change(4), window=52
-    )
-    # Reindex trend to same dates as attn_spike (Google Trends is weekly)
-    trend_aligned = trend_signal.reindex(attn_spike.index, method="ffill")
-    in_uptrend = (trend_aligned > 0.3).astype(float)
-    return (-attn_spike * in_uptrend).clip(-1, 0)
+    # Low DVOL relative to recent history: invert z-score so LOW dvol = positive
+    dvol_low = -z_score_normalize(dvol, window=63)
+    dvol_low = dvol_low.clip(lower=0)  # only care about below-average DVOL
+
+    # Price near 28-day highs
+    rolling_high = close.rolling(28, min_periods=14).max()
+    rolling_low = close.rolling(28, min_periods=14).min()
+    high_pct = (close - rolling_low) / (rolling_high - rolling_low + 1e-8)
+
+    # Complacency = low DVOL × price at highs
+    complacency = dvol_low * high_pct
+    # Align DVOL index to close index
+    complacency_aligned = complacency.reindex(close.index, method="ffill")
+
+    return (-z_score_normalize(complacency_aligned, window=63)).clip(-1, 0)
