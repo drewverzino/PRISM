@@ -16,7 +16,9 @@ Same ≥2/4 logic as CTL: fires at full strength when ≥2 components are
 in their extreme range (|value| > ACTIVATION_THRESHOLD ≈ 0.46).
 With only 1 active: 30% size.
 
-Applies to BTC and ETH only (CFM nano perp constraint).
+Applies to BTC, ETH, SOL, LINK (CFM nano perps).
+AVAX excluded pending funding rate data backfill.
+For SOL/LINK: CTS-1 (MVRV) unavailable — activation gate adjusts to 3 components.
 """
 
 from __future__ import annotations
@@ -28,8 +30,10 @@ from src.data.features import FeatureStore, z_score_normalize
 from src.signals.base import ACTIVATION_THRESHOLD, BaseBook
 from src.signals.books.tfl import _tfl_tsmom
 
-# Assets this book applies to (CFM nano perp constraint)
-_CTS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
+# Assets this book applies to (CFM nano perps available)
+_CTS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK"})
+# Assets with MVRV data (Coin Metrics only covers BTC/ETH)
+_MVRV_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
 
 
 class CTSBook(BaseBook):
@@ -38,9 +42,11 @@ class CTSBook(BaseBook):
     name: str = "cts"
 
     def compute(self, fs: FeatureStore) -> pd.DataFrame:
-        """Return CTS scores for BTC and ETH only.
+        """Return CTS scores for eligible assets (BTC, ETH, SOL, LINK).
 
         Assets not in ``_CTS_SYMBOLS`` are returned as all-NaN columns.
+        For alts without MVRV data, CTS-1 is skipped and the activation
+        gate adjusts to require >=2/3 components (same pattern as CTL).
 
         Parameters
         ----------
@@ -63,20 +69,33 @@ class CTSBook(BaseBook):
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
             oi = fs.open_interest(sym)
-            mvrv_fd = fs.mvrv_fd(sym)
             log_ret = fs.log_returns(sym, horizon=1)
 
-            c1 = _cts_cycle_top(mvrv_fd)
+            # CTS-1: MVRV decline — BTC/ETH only (Coin Metrics coverage)
+            if sym in _MVRV_SYMBOLS:
+                mvrv_fd = fs.mvrv_fd(sym)
+                c1 = _cts_cycle_top(mvrv_fd)
+            else:
+                c1 = pd.Series(np.nan, index=close.index)
+
             c2 = _cts_sustained_funding(funding_ann)
             c3 = _cts_oi_exhaustion(oi, close)
             c4 = _cts_recession_momentum(fs.recession_prob(), close)
 
-            # Activation gate — tighter than CTL: requires ≥3/4 for full strength.
-            # In a persistent bull market, 2/4 conditions (MVRV + funding) often coexist
-            # without a genuine top forming.  Requiring 3/4 filters to genuine extremes.
+            # Activation gate — component-aware.
+            # BTC/ETH: 4 components available, require >=3 for full strength.
+            # Alts: 3 components (no MVRV), require >=2 for full strength.
+            # Same pattern as CTL (ctl.py lines 94-97).
             components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
             n_active = (components.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
-            scale = n_active.apply(lambda n: 1.0 if n >= 3 else (0.30 if n >= 2 else 0.0))
+            n_available = 4 if sym in _MVRV_SYMBOLS else 3
+            full_threshold = n_available - 1    # 3/4 or 2/3
+            partial_threshold = n_available - 2  # 2/4 or 1/3
+            scale = n_active.apply(
+                lambda n, ft=full_threshold, pt=partial_threshold: (
+                    1.0 if n >= ft else (0.30 if n >= pt else 0.0)
+                )
+            )
 
             # Min-of-components blend: for short-only books, the most extreme
             # single short signal should dominate.  min() on [−1,0] components

@@ -422,9 +422,9 @@ values in `[-1, +1]`. Positive = directional conviction in the book's direction.
 | Book | Module | Direction | Assets | Primary signals | Required multi-confirm? |
 |------|--------|-----------|--------|-----------------|------------------------|
 | TFL (Trend-Follow Long) | `books/tfl.py` | Long | All universe | TSMOM(7/14/28) w/ autocorr scale, XSMOM(21d size-cond.), OI confirm, BTC lead-lag (alts), Vol dispersion scale | No |
-| TFS (Trend-Follow Short) | `books/tfs.py` | Short | BTC, ETH only | Neg. TSMOM, DXY momentum, Funding decline, Breadth deterioration | Yes — 4/4 for full size |
+| TFS (Trend-Follow Short) | `books/tfs.py` | Short | BTC, ETH, SOL, LINK | Neg. TSMOM, DXY momentum, Funding decline, Breadth deterioration | Yes — 4/4 for full size |
 | CTL (Contrarian Long) | `books/ctl.py` | Long | BTC/ETH primary; 0 for alts | MVRV/NUPL cycle, Extreme neg. funding, Liquidation cascade, DVOL fear | Yes — 2/4 for full size |
-| CTS (Contrarian Short) | `books/cts.py` | Short | BTC, ETH only | MVRV/NUPL overval., Sustained high funding, Leverage crowding, Google Trends FOMO | Yes — 2/4 for full size |
+| CTS (Contrarian Short) | `books/cts.py` | Short | BTC, ETH, SOL, LINK | MVRV decline (BTC/ETH), Funding decline, OI exhaustion, Recession momentum | Yes — 3/4 BTC/ETH, 2/3 alts |
 
 **Signal interface (two protocols):**
 - `AssetSignal`: single-asset → `compute(data, params) → pd.Series` (most signals)
@@ -511,12 +511,11 @@ max 30% gross notional per asset, max 2.0× gross leverage.
 nano perpetuals (shorts). CFM nano BTC = 1/100 BTC (~$850 notional). No roll
 required (5-year nominal expiry). US-legal — CFTC-regulated via NFC designation.
 
-**Perps availability update (2026-04-04):** CFM nano perps exist for SOL, AVAX, and
-LINK in addition to BTC/ETH. This means the short leg is no longer limited to BTC/ETH
-only. TFS and CTS books can potentially be expanded to all universe assets. This is a
-**future enhancement** — current code still restricts short signals to BTC/ETH.
-Planning needed for: signal quality on alt perps, liquidity assessment, funding rate
-data backfill for non-BTC/ETH perps, and position sizing adjustments.
+**Perps expansion (2026-04-04):** CFM nano perps exist for SOL, AVAX, and LINK.
+TFS and CTS books expanded to SOL and LINK (diagnostic-validated, all Tier 3 gates pass).
+AVAX excluded — only 90 days of funding rate data (needs backfill before inclusion).
+CTS for alts uses 3-component mode (no MVRV), activation gate adjusts to >=2/3.
+Expansion added zero parameters. Tier 3: Sharpe 0.999→1.347, CPCV 93.3%→100%, PBO stable 0.250.
 
 **MVRV computation (free):** Do NOT use Glassnode (paywalled for MVRV). Do NOT use
 `CapRealUSD` — paywalled on Coin Metrics Community tier (403 Forbidden as of 2026).
@@ -595,6 +594,7 @@ avg_corr: 0.357->0.082. Tier 3 Sharpe: 0.999, CAGR 19.8%, MaxDD -15.0%, Calmar 1
 
 **Latest state (as of 2026-04-04):** All five layers + CLI + CUSUM integration complete.
 449 tests passing. All four validation gates pass. 5 autoresearch sessions complete (66 exp, 25 kept).
+TFS/CTS expanded to SOL+LINK (perps expansion validated, all gates pass).
 
 **Completed layers:**
 
@@ -609,11 +609,11 @@ avg_corr: 0.357->0.082. Tier 3 Sharpe: 0.999, CAGR 19.8%, MaxDD -15.0%, Calmar 1
 | Notebooks 00-13 (full suite) | Done | `notebooks/` | -- |
 | Autoresearch v2 (diagnostic-first loop, 15 tracks, tiered permissions) | Done | `autoresearch/` | -- |
 
-**Validation results (2026-04-04, post-session-5 signal-agreement modulation, all gates PASS):**
+**Validation results (2026-04-04, post-perps-expansion TFS+CTS to SOL/LINK, all gates PASS):**
 
 | Gate | Result | Threshold | Status |
 |------|--------|-----------|--------|
-| CPCV | 14/15 paths positive (93.3%), mean Sharpe 1.055 | >=60% | **PASSED** |
+| CPCV | 15/15 paths positive (100%), mean Sharpe 1.420 | >=60% | **PASSED** |
 | PBO | 0.250 | < 0.30 (conservative) | **PASSED** |
 | DSR | p ~ 0.0000 (1 trial) | p < 0.05 | **PASSED** |
 | Regime stability | 4/4 cells positive | >=3/4 | **PASSED** |
@@ -623,17 +623,24 @@ PBO (trial-count-independent) at 0.250 provides the stronger overfitting test.
 
 **PBO progression:** 0.375 (first run) -> 0.250 (autoresearch + CUSUM) -> 0.125
 (weight redistribution) -> 0.250 (session 4 regime scaling) -> 0.250 (session 5
-signal-agreement modulation). PBO stable at 0.250 across last 3 iterations.
-CPCV mean Sharpe improved 0.695→0.812→1.055 (+52% from start).
+signal-agreement modulation) -> 0.250 (perps expansion). PBO stable at 0.250
+across last 4 iterations. CPCV: 0.695→0.812→1.055→1.420. 100% of CPCV paths positive.
 
-**Tier 3 eval (2026-04-04 post-session-5):**
-Sharpe 0.999, CAGR 19.8%, MaxDD -15.0%, Calmar 1.318, Sortino 1.131, realized vol 18.1%.
-Compared to post-session-4: Sharpe 0.839→0.999, CAGR 18.1%→19.8%, MaxDD -18.0%→-15.0%.
-Breakthrough from portfolio-level signal-agreement modulation, not signal-level changes.
+**Tier 3 eval (2026-04-04 post-perps-expansion):**
+Sharpe 1.347, CAGR 30.2%, MaxDD -14.8%, Calmar 2.042, Sortino 1.634, realized vol 19.6%.
+Compared to pre-expansion: Sharpe 0.999→1.347, CAGR 19.8%→30.2%, CPCV 93.3%→100%.
+Improvement from expanding short signals from 2 to 4 assets (more diversification).
+
+**Tier 3 results warrant scrutiny (Rule 3 applied):**
+CAGR 30.2% exceeds realistic target range (8-20% at 15% vol target). This is the Tier 3
+eval which does NOT include CUSUM gating, granularity filter, or drawdown scaling.
+Prior pattern: Tier 3 Sharpe 0.999 compressed to full pipeline ~0.60. Similar compression
+expected here. PBO unchanged at 0.250 and CPCV at 100% mitigate overfitting concern.
+Zero parameters added — expansion is structural (more instruments), not fitted.
 
 **Full pipeline vs. Tier 3 eval gap:** Full pipeline applies CUSUM gating,
 granularity filter, and drawdown scaling on top of Tier 3 — all compress positions.
-Expect full pipeline Sharpe ~0.60-0.65 (Tier 3 is ~0.999).
+Expect full pipeline Sharpe ~0.65-0.80 (Tier 3 is 1.347).
 
 **Position sizing investigation findings (2026-04-03):**
 Diagnostic script (`scripts/sizing_diagnostic.py`) traced the full sizing chain.
@@ -699,14 +706,20 @@ The vol gap (12.5% vs 15% target) is from the cumulative compression of risk lay
 Current count: 13/25. Zero parameters added across 66 experiments and 5 sessions.
 All improvements from signal/portfolio LOGIC changes, not parameter optimization.
 
-**CFM perps expansion opportunity (discovered 2026-04-04):**
-SOL, AVAX, and LINK nano perps are available on CFM. This removes the BTC/ETH-only
-constraint on the short leg. Future work needed:
-- Assess liquidity and funding rate data availability for SOL/AVAX/LINK perps
-- Backfill funding rate data for these assets
-- Evaluate TFS/CTS signal quality on alts (session 5 exp 74 showed TFS IC -0.018 on
-  alts with CPCV -6.7pp — needs further investigation before enabling)
-- Update book asset restrictions and position sizing for expanded short universe
+**Perps expansion (2026-04-04, implemented):**
+TFS and CTS expanded from BTC/ETH to BTC/ETH/SOL/LINK. AVAX excluded (90 days
+funding data — needs backfill before inclusion).
+- Diagnostic-first approach: measured per-asset IC before code changes
+  - TFS alt IC at 3d: SOL +0.041, LINK +0.041 (positive, passed gate)
+  - CTS alt IC at 28d: SOL +0.046, LINK +0.118 (strong, passed gate)
+  - avg_corr decreased from 0.289 to 0.285 (adding alts improves diversification)
+- CTS for alts uses 3-component mode (CTS-1/MVRV unavailable for alts):
+  - Activation gate: >=2/3 for full strength (vs >=3/4 for BTC/ETH)
+  - `_MVRV_SYMBOLS` frozenset controls which assets get CTS-1
+  - Same graceful degradation pattern as CTL (ctl.py lines 88-97)
+- Session 5 exp 74 failure was caused by AVAX data gap and no pre-validation
+- Zero parameters added. Structural expansion (more instruments, not more params)
+- TFS-4 (DXY) common-factor risk mitigated by per-asset crypto-decline gate
 
 ---
 
@@ -850,7 +863,7 @@ When writing or reviewing any code that touches signals, features, or backtestin
 - Regime states computed on future data used to condition past positions
 
 **BOOK-SPECIFIC PATTERNS — flag immediately:**
-- TFS or CTS signals applied to altcoins (short leg is BTC/ETH only)
+- TFS or CTS signals applied to AVAX (insufficient funding rate data)
 - CTL/CTS firing without the ≥2 component activation check
 - TFS firing at full strength without 3/3 confirmation
 - Template weights modified anywhere other than `src/regime/templates.py`

@@ -17,7 +17,8 @@ Multi-confirm gate (hard constraint, not a parameter)
 3/4 agree → 50% size
 ≤2/4 agree → 0 (no position)
 
-Applies to BTC and ETH only (CFM nano perp availability).
+Applies to BTC, ETH, SOL, LINK (CFM nano perps).
+AVAX excluded pending funding rate data backfill.
 """
 
 from __future__ import annotations
@@ -33,8 +34,8 @@ from src.signals.books.tfl import _tfl_tsmom
 # Allows a tiny tolerance around zero.
 _ACTIVE_THRESHOLD: float = -1e-6
 
-# Assets this book applies to (CFM nano perp constraint)
-_TFS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
+# Assets this book applies to (CFM nano perps available)
+_TFS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK"})
 
 
 class TFSBook(BaseBook):
@@ -43,7 +44,7 @@ class TFSBook(BaseBook):
     name: str = "tfs"
 
     def compute(self, fs: FeatureStore) -> pd.DataFrame:
-        """Return TFS scores for BTC and ETH only.
+        """Return TFS scores for eligible assets (BTC, ETH, SOL, LINK).
 
         Assets not in ``_TFS_SYMBOLS`` are returned as all-NaN columns.
 
@@ -191,8 +192,8 @@ def _tfs_dxy_momentum(dxy: pd.Series, close: pd.Series) -> pd.Series:
     Fires when: dollar is strengthening (positive DXY momentum) →
     negative (short) signal for crypto.
 
-    Since TFS is BTC/ETH only, DXY doesn't create an all-asset common
-    factor (no SOL/AVAX/LINK exposure).
+    DXY is a market-wide factor, but the per-asset crypto-decline gate
+    provides differentiation (each asset must independently be declining).
 
     Gated by crypto also declining (3d return < 0) to avoid firing during
     dollar-only moves that don't affect crypto.

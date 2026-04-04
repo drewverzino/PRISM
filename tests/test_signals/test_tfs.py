@@ -21,32 +21,32 @@ class TestTFSBookOutput:
         result = book.compute(fs)
         assert set(result.columns) == set(fs._symbols)
 
-    def test_btc_eth_values_leq_zero(self, fs):
+    def test_eligible_values_leq_zero(self, fs):
         """TFS is short-only — all non-NaN values must be <= 0."""
         book = TFSBook()
         result = book.compute(fs)
-        for sym in ["BTC", "ETH"]:
+        for sym in ["BTC", "ETH", "SOL", "LINK"]:
             valid = result[sym].dropna()
             assert (valid <= 0).all(), f"{sym} has positive TFS values"
 
-    def test_alts_are_nan(self, fs):
-        """SOL, AVAX, LINK must be all NaN (CFM constraint)."""
+    def test_avax_is_nan(self, fs):
+        """AVAX must be all NaN (insufficient funding rate data)."""
         book = TFSBook()
         result = book.compute(fs)
-        for sym in ["SOL", "AVAX", "LINK"]:
-            assert result[sym].isna().all(), f"{sym} should be all NaN in TFS"
+        assert result["AVAX"].isna().all(), "AVAX should be all NaN in TFS"
 
     def test_values_in_range(self, fs):
         book = TFSBook()
         result = book.compute(fs)
-        valid = result[["BTC", "ETH"]].stack().dropna()
+        eligible = ["BTC", "ETH", "SOL", "LINK"]
+        valid = result[eligible].stack().dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
 
     def test_validate_forecast_passes(self, fs):
         book = TFSBook()
         result = book.compute(fs)
-        # Drop alt columns before validating (all-NaN columns skipped)
-        validate_forecast(result[["BTC", "ETH"]], book_name="tfs")
+        eligible = [c for c in result.columns if c != "AVAX"]
+        validate_forecast(result[eligible], book_name="tfs")
 
 
 class TestTFSMultiConfirm:
