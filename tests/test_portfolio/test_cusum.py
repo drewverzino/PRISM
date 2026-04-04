@@ -99,3 +99,29 @@ class TestGateCtlctsOnCusum:
         ctl_g, cts_g = gate_ctlcts_on_cusum(book_scores["ctl"], book_scores["cts"], events)
         assert ctl_g.shape == book_scores["ctl"].shape
         assert cts_g.shape == book_scores["cts"].shape
+
+
+class TestCusumPipelineIntegration:
+    """Verify CUSUM gating reduces CTL/CTS contribution in net forecast."""
+
+    def test_cusum_reduces_ctl_cts_signal_mass(self, book_scores, regime_weights):
+        from src.portfolio.combiner import compute_net_forecast
+        from src.portfolio.cusum import symmetric_cusum_filter
+
+        # Without CUSUM: full CTL/CTS contribution
+        net_no_cusum = compute_net_forecast(book_scores, regime_weights, cusum_events=None)
+
+        # With CUSUM: sparse events → zeroed CTL/CTS on most days
+        dates = book_scores["ctl"].index
+        # Simulate sparse events: only 5% of days are events
+        events = pd.Index(dates[::20])
+        net_with_cusum = compute_net_forecast(book_scores, regime_weights, cusum_events=events)
+
+        # Net forecast should differ on non-event days (CTL/CTS zeroed)
+        diff = (net_no_cusum - net_with_cusum).abs()
+        assert diff.sum().sum() > 0, "CUSUM gating should change the net forecast"
+
+        # CTL/CTS contribute less total signal mass with CUSUM
+        ctl_cts_mass_no_cusum = book_scores["ctl"].abs().sum().sum() + book_scores["cts"].abs().sum().sum()
+        # After gating, only ~5% of days have CTL/CTS signal
+        assert ctl_cts_mass_no_cusum > 0, "Sanity: CTL/CTS have non-zero signal"

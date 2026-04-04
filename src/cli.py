@@ -300,12 +300,14 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
             "cts": CTSBook().compute(fs),
         }
 
+        cusum_events = _compute_cusum_events(fs)
+
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
         _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
         regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
 
-        net_forecast = compute_net_forecast(book_scores, regime_weights)
+        net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
         conviction = compute_conviction(net_forecast, regime_weights, fs)
 
         # Use last available date
@@ -363,12 +365,14 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
             "cts": CTSBook().compute(fs),
         }
 
+        cusum_events = _compute_cusum_events(fs)
+
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
         _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
         regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
 
-        net_forecast = compute_net_forecast(book_scores, regime_weights)
+        net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
         conviction = compute_conviction(net_forecast, regime_weights, fs)
 
         # Weekly rebalance dates (every 7th row after burn-in)
@@ -441,6 +445,13 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 # Validation handlers
 # ---------------------------------------------------------------------------
 
+def _compute_cusum_events(fs):
+    """Compute CUSUM filter events from BTC daily log returns."""
+    from src.portfolio.cusum import symmetric_cusum_filter
+    btc_returns = fs.log_returns("BTC", 1)
+    return symmetric_cusum_filter(btc_returns, threshold=0.05)
+
+
 def _run_pipeline(fs, symbols):
     """Run the full signal ->regime ->portfolio pipeline, return weekly returns."""
     from src.signals.books.tfl import TFLBook
@@ -461,11 +472,13 @@ def _run_pipeline(fs, symbols):
         "cts": CTSBook().compute(fs),
     }
 
+    cusum_events = _compute_cusum_events(fs)
+
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
     _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
     regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
-    net_forecast = compute_net_forecast(book_scores, regime_weights)
+    net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
     conviction = compute_conviction(net_forecast, regime_weights, fs)
 
     # Compute weekly portfolio returns
