@@ -59,6 +59,17 @@ class TFLBook(BaseBook):
         vol_disp_z = z_score_normalize(vol_dispersion, window=63)
         vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
 
+        # Breadth confirmation scaling: fraction of universe above 50d MA.
+        # High breadth = broad-based trend = TFL more reliable (amplify).
+        # Low breadth = narrow market = TFL less reliable (suppress).
+        # Market-wide, but used as a SCALER (not a component) to avoid
+        # adding a directional common factor to book output.
+        # Z-score then sigmoid to [0.7, 1.3] — moderate range.
+        # No new parameters (reuses breadth_ma_window=50 from param registry).
+        breadth = fs.breadth(ma_window=50)
+        breadth_z = z_score_normalize(breadth, window=63)
+        breadth_scale = (1.0 + 0.3 * breadth_z).clip(0.7, 1.3)
+
         # Track 11: BTC lead-lag for alt signals.
         # BTC momentum changes lead alt price moves by 1-3 days because BTC
         # is the market bellwether.  Use BTC 7d TSMOM as a confirmation
@@ -116,12 +127,14 @@ class TFLBook(BaseBook):
             else:
                 btc_scale = pd.Series(1.0, index=tsmom.index)
 
+            bs = breadth_scale.reindex(tsmom.index).fillna(1.0)
+
             scores[sym] = (
                 (0.35 * tsmom * ac
                 + 0.25 * xsmom
                 + 0.15 * oi_c
                 + 0.10 * vol_t
-                + 0.15 * carry_r) * vd * btc_scale
+                + 0.15 * carry_r) * vd * btc_scale * bs
             ).clip(-1, 1)
 
         return pd.DataFrame(scores)
