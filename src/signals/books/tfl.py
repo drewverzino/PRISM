@@ -49,6 +49,16 @@ class TFLBook(BaseBook):
         # CME basis (BTC only) — loaded once outside the loop
         cme_basis = fs.cme_basis()
 
+        # Track 5: Cross-asset vol dispersion (same as CTL).
+        # When assets diverge, TFL's asset-specific signals are more differentiated.
+        vol_panel = pd.DataFrame({
+            sym: fs.parkinson_vol(sym, window=21)
+            for sym in fs._symbols
+        })
+        vol_dispersion = vol_panel.std(axis=1) / (vol_panel.mean(axis=1) + 1e-8)
+        vol_disp_z = z_score_normalize(vol_dispersion, window=63)
+        vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             log_ret = fs.log_returns(sym, horizon=1)
@@ -86,12 +96,13 @@ class TFLBook(BaseBook):
             carry_r = carry.reindex(tsmom.index).fillna(0)
             ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
 
+            vd = vol_disp_scale.reindex(tsmom.index).fillna(1.0)
             scores[sym] = (
-                0.35 * tsmom * ac
+                (0.35 * tsmom * ac
                 + 0.25 * xsmom
                 + 0.15 * oi_c
                 + 0.10 * vol_t
-                + 0.15 * carry_r
+                + 0.15 * carry_r) * vd
             ).clip(-1, 1)
 
         return pd.DataFrame(scores)
