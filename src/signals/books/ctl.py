@@ -9,7 +9,7 @@ Signal budget
 35%  CTL-1  MVRV/NUPL undervaluation composite   (BTC/ETH only)
 30%  CTL-2  Extreme negative funding (crowded shorts)
 20%  CTL-3  Post-liquidation-cascade mean reversion
-15%  CTL-4  DVOL implied-vol fear spike           (BTC/ETH only)
+15%  CTL-4  VIX-spike risk-off fear              (BTC/ETH only)
 
 Activation gate
 ---------------
@@ -51,14 +51,15 @@ class CTLBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``[0, +1]``.
             (CTL is a long-only book; negative blend values are floored at 0.)
         """
+        # VIX is a market-wide signal — load once outside the loop
+        vix = fs.vix()
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
             liq = fs.liquidations(sym)
             mvrv_fd = fs.mvrv_fd(sym)
-            dvol = fs.dvol(sym)
-            park_vol_30 = fs.parkinson_vol(sym, window=30)
 
             # Component signals (NaN when data unavailable)
             c1 = _ctl_cycle_position(mvrv_fd)  # BTC/ETH only, frac-diff input
@@ -68,7 +69,11 @@ class CTLBook(BaseBook):
                 liq.get("liq_short", pd.Series(dtype=float)),
                 close,
             )
-            c4 = _ctl_dvol_fear(dvol, park_vol_30)    # BTC/ETH only
+            # CTL-4: VIX fear for BTC/ETH only (same scope as prior DVOL)
+            if sym in ("BTC", "ETH"):
+                c4 = _ctl_vix_fear(vix, close)
+            else:
+                c4 = pd.Series(np.nan, index=close.index)
 
             # Activation gate: count components in extreme range
             components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
@@ -162,24 +167,42 @@ def _ctl_liquidation_cascade(
     return z_score_normalize(raw.clip(lower=0), window=14).clip(-1, 1)
 
 
-def _ctl_dvol_fear(dvol: pd.Series, realized_vol_30: pd.Series) -> pd.Series:
-    """CTL-4: Implied vol spike / fear signal (weight 0.15).
+def _ctl_vix_fear(vix: pd.Series, close: pd.Series) -> pd.Series:
+    """CTL-4: VIX-spike risk-off fear signal (weight 0.15).
 
-    VRP spike (implied > realized) = peak fear = contrarian long entry.
-    VRP = DVOL - realized_vol_30 (both annualized percent).
-    Applied to BTC and ETH only (DVOL available only for these).
+    CHANGED: replaces DVOL VRP with VIX spike. Applied to BTC/ETH only
+    (same scope as prior DVOL) to avoid creating a market-wide common
+    factor across all 5 assets.
+
+    VIX above its 63d 2-sigma level indicates equity market panic.
+    Equity panic historically precedes crypto capitulation bottoms —
+    risk-off sells crypto indiscriminately, creating contrarian long
+    entry opportunities.
+
+    Gated by: crypto asset must also be declining (3d return < 0),
+    ensuring the signal fires during cross-asset risk-off events,
+    not during equity-only selloffs where crypto is unaffected.
+
+    Theoretical basis: Borri (2019): crypto returns are significantly
+    predicted by equity market tail risk measures.
+
+    Reuses zscore_window_63d=63 — no new parameters.
 
     Parameters
     ----------
-    dvol:
-        Deribit 30-day implied vol index (annualized percent).
-    realized_vol_30:
-        30-day Parkinson realized vol (annualized, from FeatureStore).
+    vix:
+        VIX close (equity implied vol index). Weekday-frequency.
+    close:
+        Daily close price of the crypto asset.
     """
-    if dvol.empty or realized_vol_30.empty:
+    if vix.empty or close.empty:
         return pd.Series(dtype=float)
-    # Align on common index before subtracting
-    vrp = (dvol - realized_vol_30 * 100).dropna()  # DVOL is %, realized is decimal
-    if vrp.empty:
-        return pd.Series(dtype=float)
-    return z_score_normalize(vrp, window=63).clip(-1, 1)
+    # Z-score VIX: positive when VIX is elevated relative to recent history
+    vix_z = z_score_normalize(vix, window=63)
+    # Gate: crypto asset must be declining (risk-off is hitting crypto)
+    crypto_decline = (close.pct_change(3) < 0).astype(float)
+    # Align VIX (weekday) to crypto (daily) — ffill for weekends
+    vix_aligned = vix_z.reindex(close.index, method="ffill")
+    # Combined: high VIX during crypto decline = fear = contrarian long
+    raw = vix_aligned * crypto_decline
+    return z_score_normalize(raw, window=63).clip(-1, 1)

@@ -11,7 +11,7 @@ from src.signals.books.ctl import (
     _ctl_cycle_position,
     _ctl_funding_extreme,
     _ctl_liquidation_cascade,
-    _ctl_dvol_fear,
+    _ctl_vix_fear,
 )
 from src.signals.base import validate_forecast
 
@@ -86,14 +86,16 @@ class TestCTLComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
-    def test_dvol_fear_empty_when_no_dvol(self, fs):
-        signal = _ctl_dvol_fear(pd.Series(dtype=float), pd.Series(dtype=float))
+    def test_vix_fear_empty_when_no_data(self):
+        signal = _ctl_vix_fear(pd.Series(dtype=float), pd.Series(dtype=float))
         assert signal.empty
 
-    def test_dvol_fear_in_range(self, fs):
-        dvol = fs.dvol("BTC")
-        park_vol = fs.parkinson_vol("BTC", window=30)
-        signal = _ctl_dvol_fear(dvol, park_vol)
+    def test_vix_fear_in_range(self, fs):
+        vix = fs.vix()
+        close = fs.close("BTC")
+        if vix.empty or close.empty:
+            pytest.skip("No VIX or close data in fixture")
+        signal = _ctl_vix_fear(vix, close)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
