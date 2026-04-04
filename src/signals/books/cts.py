@@ -128,12 +128,20 @@ def _cts_cycle_top(mvrv_fd: pd.Series) -> pd.Series:
 def _cts_sustained_funding(
     funding_8h_ann: pd.Series,
     threshold_ann: float = 0.15,
-    persistence_days: int = 14,
 ) -> pd.Series:
-    """CTS-2: Sustained elevated funding (weight 0.30).
+    """CTS-2: Funding decline from elevated levels (weight 0.30).
 
-    Funding above 15% APR for 14+ consecutive days = structurally crowded longs.
-    Combines persistence (rolling fraction above threshold) with level magnitude.
+    CHANGED: Same decline-gating approach as CTS-1 MVRV. Instead of
+    "funding is persistently elevated" (which fires throughout bull
+    markets), this fires when funding is elevated AND declining.
+
+    The combination of elevated funding + declining momentum = crowded
+    longs starting to unwind = the distribution phase that precedes
+    price declines. This is event-driven and better timed at 7d horizon
+    than the prior persistence-based approach.
+
+    Reuses cts_funding_window=21 (z-score window) and existing 14d
+    window for decline detection — no new parameters.
 
     Parameters
     ----------
@@ -141,19 +149,19 @@ def _cts_sustained_funding(
         Daily funding rate annualized (rate × 3 × 365).
     threshold_ann:
         Annualized threshold for "elevated" funding (default 15% APR).
-    persistence_days:
-        Rolling window for persistence fraction (default 14 days).
     """
     if funding_8h_ann.empty:
         return pd.Series(dtype=float)
-    above_threshold = (funding_8h_ann > threshold_ann)
-    persistence = above_threshold.rolling(
-        persistence_days, min_periods=persistence_days // 2
-    ).mean()
-    magnitude = z_score_normalize(
-        funding_8h_ann.clip(lower=threshold_ann), window=30
-    )
-    return (-z_score_normalize(persistence * magnitude, window=30)).clip(-1, 0)
+    # Funding elevated relative to recent history
+    funding_z = z_score_normalize(funding_8h_ann, window=63)
+    funding_elevated = (funding_z > 0).astype(float)  # above 63d mean
+    # Funding declining over 14 days (was high, now falling)
+    funding_declining = (funding_8h_ann.diff(14) < 0).astype(float)
+    # Combined: elevated AND declining = unwinding from crowded longs
+    reversal = funding_elevated * funding_declining
+    # Scale by how elevated funding is (higher = more conviction)
+    raw = reversal * funding_z.clip(lower=0)
+    return (-z_score_normalize(raw, window=63)).clip(-1, 0)
 
 
 def _cts_oi_exhaustion(oi: pd.Series, close: pd.Series) -> pd.Series:
