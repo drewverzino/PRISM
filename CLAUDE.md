@@ -631,16 +631,20 @@ Sharpe 1.347, CAGR 30.2%, MaxDD -14.8%, Calmar 2.042, Sortino 1.634, realized vo
 Compared to pre-expansion: Sharpe 0.999→1.347, CAGR 19.8%→30.2%, CPCV 93.3%→100%.
 Improvement from expanding short signals from 2 to 4 assets (more diversification).
 
-**Tier 3 results warrant scrutiny (Rule 3 applied):**
-CAGR 30.2% exceeds realistic target range (8-20% at 15% vol target). This is the Tier 3
-eval which does NOT include CUSUM gating, granularity filter, or drawdown scaling.
-Prior pattern: Tier 3 Sharpe 0.999 compressed to full pipeline ~0.60. Similar compression
-expected here. PBO unchanged at 0.250 and CPCV at 100% mitigate overfitting concern.
-Zero parameters added — expansion is structural (more instruments), not fitted.
+**Full pipeline IS backtest (2026-04-04 post-perps-expansion):**
+Sharpe 0.96, CAGR 15.8%, MaxDD -14.0%, 194 weeks, $20K→$34.5K.
+Compared to pre-expansion full pipeline: Sharpe 0.60→0.96, CAGR 8.4%→15.8%,
+MaxDD -18.2%→-14.0%. All metrics within realistic target ranges.
 
-**Full pipeline vs. Tier 3 eval gap:** Full pipeline applies CUSUM gating,
-granularity filter, and drawdown scaling on top of Tier 3 — all compress positions.
-Expect full pipeline Sharpe ~0.65-0.80 (Tier 3 is 1.347).
+**Tier 3 → full pipeline compression improved:** Pre-expansion pass-through was ~40%
+(Tier 3 0.999 → pipeline 0.60). Post-expansion pass-through is ~71% (Tier 3 1.347 →
+pipeline 0.96). More instruments means fewer positions killed by CUSUM/granularity
+filters. The risk layers compress less when there's more signal diversity.
+
+**Full pipeline IS is within realistic targets:**
+Sharpe 0.96 (target: 0.6-1.2), CAGR 15.8% (target: 8-20%), MaxDD -14.0% (target: 20-35%).
+PBO stable at 0.250 and CPCV at 100% mitigate overfitting concern.
+Zero parameters added — expansion is structural (more instruments), not fitted.
 
 **Position sizing investigation findings (2026-04-03):**
 Diagnostic script (`scripts/sizing_diagnostic.py`) traced the full sizing chain.
