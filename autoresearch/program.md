@@ -110,13 +110,32 @@ git commit -m "autoresearch: [track] [brief description]
 Hypothesis: [what you expected]
 Result: composite [old] -> [new] ([+/- change])
 IC: tfl=[x] tfs=[x] ctl=[x] cts=[x]
-Params: [count]/15"
+Params: [count]/25"
 ```
+
+Then run **Tier 2** evaluation:
+```bash
+uv run python autoresearch/evaluate_robustness.py
+```
+Parse the output and log it alongside the keep in `results_detail.jsonl`.
+Review any Tier 2 flags — they are advisory but persistent flags across
+multiple keeps warrant investigation.
+
+Track your session keep count. On every **5th keep** in this session,
+also run **Tier 3**:
+```bash
+uv run python autoresearch/evaluate_portfolio.py
+```
+Log Tier 3 results to `results_detail.jsonl`. If Tier 3 flags fire
+(portfolio degradation vs. previous run), investigate before continuing.
 
 **DISCARD** if any of the keep conditions fail:
 ```bash
 git checkout -- .
 ```
+Increment the track's consecutive discard counter. Check stopping criteria
+(see Stopping Criteria section). If the track has reached 5 consecutive
+discards, mark it as exhausted and rotate to the next active track.
 
 **HOLD FOR REVIEW** if:
 - `composite` improved but flags were raised
@@ -157,6 +176,261 @@ After every 10 experiments, write a brief research summary to
 ### Step 8: Repeat
 
 Go back to Step 1.
+
+---
+
+## Context Management Protocol
+
+Overnight sessions can run dozens of experiments. To prevent context window
+exhaustion, follow these rules to manage what you read and write.
+
+### Checkpoint File
+
+Every 5 experiments, write (overwrite) `autoresearch/notes/checkpoint.md`
+with this exact format:
+
+```
+# Autoresearch Checkpoint
+**Updated:** YYYY-MM-DD HH:MM (after experiment N)
+**Branch:** autoresearch/YYYYMMDD-HHMM
+
+## Current State
+- Best composite: [value] (experiment [N])
+- IC breakdown: TFL=[x] TFS=[x] CTL=[x] CTS=[x]
+- Avg pairwise corr: [x]
+- Param count: [x]/25
+- Experiments this session: [x] run, [x] kept, [x] discarded
+
+## Last 5 Experiments
+| # | Track | Status | Composite | Description |
+|---|-------|--------|-----------|-------------|
+| N | ... | keep/discard | ... | ... |
+
+## Failure Patterns (do NOT repeat)
+- [Pattern 1]: [why it failed]
+- [Pattern 2]: [why it failed]
+
+## Track Status
+| Track | Experiments | Consecutive Discards | Status |
+|-------|-------------|---------------------|--------|
+| 1 | ... | .../5 | active/exhausted |
+| 2 | ... | .../5 | active/exhausted |
+| 3 | ... | .../5 | active/exhausted |
+| 4 | ... | .../5 | active/exhausted |
+| 5 | ... | .../5 | active/exhausted |
+| 6 | ... | .../5 | active/exhausted |
+
+## Next Hypotheses (ranked)
+1. [Hypothesis]: [expected mechanism], [target book], [expected IC impact]
+2. [Hypothesis]: ...
+3. [Hypothesis]: ...
+```
+
+### What To Read Each Iteration
+
+To conserve context, follow these selective re-reading rules:
+
+1. **Always read:** `autoresearch/notes/checkpoint.md` (after it exists)
+2. **Always read:** The specific signal book file you plan to modify (1 of 4)
+3. **Only if unsure about a constraint:** Full `program.md` reference sections
+4. **Only if checkpoint seems stale or contradictory:** Full `results.tsv`
+
+Do NOT re-read the full `program.md`, `evaluate.py`, or `CLAUDE.md` every
+iteration. You read them once in Step 0. The checkpoint carries forward
+everything you need.
+
+### What Goes Where
+
+| Information | Goes in... |
+|---|---|
+| Raw Tier 1 metrics per experiment | `results.tsv` (append) |
+| All tier metrics (structured) | `results_detail.jsonl` (append) |
+| Compressed running state | `checkpoint.md` (overwrite every 5) |
+| Archival research narrative | `notes/summary_NNN.md` (every 10 experiments) |
+| Session-end report | `notes/morning_report_YYYYMMDD.md` (once) |
+
+---
+
+## Tiered Evaluation Protocol
+
+Three evaluation tiers. Higher tiers run less frequently and provide deeper
+validation. Tier 1 is the existing `evaluate.py`. Tiers 2 and 3 are new.
+
+### Tier 1: Signal Quality (every experiment)
+
+```bash
+uv run python autoresearch/evaluate.py
+```
+
+**Gate:** Hard. Must pass (composite improves, flags NONE) to keep.
+This is the existing evaluation — no changes.
+
+### Tier 2: Signal Robustness (every "keep")
+
+```bash
+uv run python autoresearch/evaluate_robustness.py
+```
+
+**Metrics:** IC decay curve [1d/3d/7d/14d/28d], rolling IC stability
+(63d window), signal turnover.
+
+**Gate:** Advisory. Log results to `results_detail.jsonl`. Flags include:
+- `IC_HORIZON_CONCENTRATED`: 7d IC is >3x average of other horizons
+- `IC_UNSTABLE`: rolling IC std > 2x mean IC
+- `IC_RARELY_POSITIVE`: <40% of rolling windows have positive IC
+- `HIGH_TURNOVER`: annualized turnover > 500%
+
+Tier 2 flags do NOT auto-discard. Review them. If the same flag persists
+across 3+ consecutive keeps, investigate before continuing.
+
+### Tier 3: Portfolio Validation (every 5th "keep" in the session)
+
+```bash
+uv run python autoresearch/evaluate_portfolio.py
+```
+
+**Metrics:** Full IS backtest (Sharpe, CAGR, max DD, realized vol, Calmar),
+CPCV snapshot (% positive paths, mean OOS Sharpe, PBO).
+
+**Gate:** Advisory with red flags. Flags fire if ANY of these degrade vs.
+the previous Tier 3 run:
+- Sharpe drops by >0.15
+- PBO increases by >0.10
+- Max drawdown worsens by >5 percentage points
+- CPCV % positive paths drops by >10 percentage points
+
+If Tier 3 flags fire, investigate before continuing signal modifications.
+
+### Results Detail Log
+
+After every experiment, append one JSON line to `autoresearch/results_detail.jsonl`:
+
+```json
+{
+  "experiment": N,
+  "timestamp": "YYYY-MM-DDTHH:MM:SS",
+  "commit": "abc1234",
+  "tier1": { "mean_ic": ..., "tfl_ic": ..., ... "flags": "NONE" },
+  "status": "keep|discard",
+  "track": N,
+  "description": "...",
+  "tier2": { ... } or null,
+  "tier3": { ... } or null
+}
+```
+
+Tier 2 and Tier 3 fields are `null` when those tiers were not run.
+
+---
+
+## Stopping Criteria
+
+The session stops gracefully when further research is unlikely to yield
+improvements. Three criteria — any one triggers a graceful exit.
+
+### Criterion 1: Per-Track Exhaustion (All Tracks Dead)
+
+Each research track has an independent "consecutive discard" counter.
+After **5 consecutive discards** on a single track, that track is marked
+**exhausted**. You may also explicitly mark a track as exhausted if you
+determine (with documented reasoning) that no viable hypotheses remain.
+
+Track discard counters **reset to 0** when a "keep" occurs on that track.
+
+**Session stops when ALL 6 tracks are exhausted.** 5 discards on one track
+does NOT stop the session — rotate to the next active track.
+
+### Criterion 2: Parameter Budget Hard Cap
+
+- **15 parameters:** Baseline budget (current state: 13/15).
+- **15-20 parameters:** Soft cap. You can add parameters but MUST document
+  the justification in the experiment log and checkpoint.
+- **20-25 parameters:** 1-in-1-out zone. Adding a new parameter requires
+  removing an existing one. Log both the addition and removal with rationale.
+- **25 parameters:** Hard cap. No new parameters. If the next hypothesis
+  requires a new parameter and no removal candidate exists, stop.
+
+### Criterion 3: Full Rotation Failure
+
+If you complete a full rotation through all 6 tracks (at least one experiment
+per active track) with **zero keeps**, the session stops. This catches global
+stagnation even when no individual track has hit 5 discards.
+
+### Graceful Exit Procedure
+
+When any stopping criterion fires:
+
+1. Write final checkpoint (`autoresearch/notes/checkpoint.md`)
+2. Generate morning report (see below)
+3. Commit all changes: `git add -A && git commit -m "autoresearch: overnight session complete — [N] experiments, [K] kept"`
+4. Stop cleanly. Do not attempt further experiments.
+
+---
+
+## Morning Report
+
+When stopping criteria fire, generate `autoresearch/notes/morning_report_YYYYMMDD.md`:
+
+```
+# Overnight Autoresearch Report — YYYY-MM-DD
+
+## Session Summary
+- **Branch:** autoresearch/YYYYMMDD-HHMM
+- **Experiments:** [total] run, [kept] kept, [discarded] discarded
+- **Stop reason:** [which criterion fired and why]
+
+## Composite Progression
+- Start: [value] (experiment [N])
+- End: [value] (experiment [M])
+- Net change: [+/- value] ([%])
+
+## IC Breakdown (start vs. end)
+| Book | Start IC | End IC | Delta |
+|------|----------|--------|-------|
+| TFL | ... | ... | ... |
+| TFS | ... | ... | ... |
+| CTL | ... | ... | ... |
+| CTS | ... | ... | ... |
+
+## Experiments Summary
+| # | Track | Status | Composite | Description |
+|---|-------|--------|-----------|-------------|
+| ... | ... | ... | ... | ... |
+
+## Track Status
+| Track | Experiments | Keeps | Status |
+|-------|-------------|-------|--------|
+| 1 | ... | ... | active/exhausted |
+| 2 | ... | ... | active/exhausted |
+| 3 | ... | ... | active/exhausted |
+| 4 | ... | ... | active/exhausted |
+| 5 | ... | ... | active/exhausted |
+| 6 | ... | ... | active/exhausted |
+
+## Tier 2 Highlights
+[Any robustness flags across kept experiments]
+
+## Tier 3 Results (if run)
+[Portfolio validation metrics, deltas vs. previous]
+
+## Key Findings
+1. [Finding 1]
+2. [Finding 2]
+
+## Failure Patterns
+1. [Pattern 1]: [why it fails, what to avoid]
+2. [Pattern 2]: ...
+
+## Recommended Next Actions
+1. [Priority 1]
+2. [Priority 2]
+3. [Priority 3]
+
+## Parameter Budget
+[current]/25 used. [List any parameters added/removed this session.]
+```
+
+After writing the morning report, commit and exit.
 
 ---
 
@@ -210,9 +484,9 @@ IC correlation with ALL existing signals in the target book. Reject if
 |r| > 0.70. Log the correlation even if accepted.
 
 **Parameter budget:** Adding a signal with a new window parameter or threshold
-costs 1 from the budget (currently 13/15). If budget is full, either:
-1. Remove an underperforming parameter, or
-2. Use the same window as an existing signal (no new parameter)
+costs 1 from the budget (currently 13/25, hard cap). If above 20, you must
+remove an underperforming parameter for each one added (1-in-1-out zone).
+Below 20, document the justification for the addition.
 
 ### Track 3: Portfolio Construction
 Build the portfolio layer: `src/portfolio/combiner.py`, `constructor.py`,
@@ -285,6 +559,8 @@ Build the validation framework: `src/validation/`.
 ## Immutable Files (NEVER modify these)
 
 - `autoresearch/evaluate.py` — evaluation harness
+- `autoresearch/evaluate_robustness.py` — Tier 2 robustness evaluation
+- `autoresearch/evaluate_portfolio.py` — Tier 3 portfolio validation
 - `autoresearch/program.md` — this file
 - `src/regime/templates.py` — locked regime template weights
 - `src/data/store.py` — DataStore (stable data layer)
@@ -317,9 +593,12 @@ metrics), note it in your research summary and let the user decide.
 These are structural constraints, not parameters. Violating them
 invalidates the experiment.
 
-1. **Parameter budget:** 15 maximum. Currently 13 (see PARAM_REGISTRY in
-   evaluate.py). Adding a parameter requires either removing one or using
-   an existing shared parameter.
+1. **Parameter budget:** 25 hard cap. Currently 13 used (see PARAM_REGISTRY
+   in evaluate.py). Budget tiers:
+   - **15 baseline:** Original budget from spec.
+   - **15-20 soft cap:** Can add parameters with documented justification.
+   - **20-25 one-in-one-out:** Adding requires removing. Log both.
+   - **25 hard cap:** No new parameters without removal.
 
 2. **Template weights:** LOCKED in `src/regime/templates.py`. NEVER change
    these values. If a backtest shows better performance with different
