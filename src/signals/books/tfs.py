@@ -6,16 +6,16 @@ of the capital budget allocated to TFL.
 
 Signal budget
 -------------
-40%  TFS-1  Negative TSMOM (clipped to short direction only)
-30%  TFS-2  Funding decline from elevated levels
-30%  TFS-3  Asset-specific price-vs-63d-MA deviation (clipped to short)
+35%  TFS-1  Negative TSMOM (clipped to short direction only)
+25%  TFS-2  Funding decline from elevated levels
+25%  TFS-3  Asset-specific price-vs-63d-MA deviation (clipped to short)
+15%  TFS-4  DXY momentum (dollar strength as macro risk-off)
 
 Multi-confirm gate (hard constraint, not a parameter)
 -----------------------------------------------------
-ALL 3 signals must agree (be non-zero in the short direction):
-  3/3 agree → full strength
-  2/3 agree → 50% size
-  1/3 agree → 0 (no position)
+4/4 agree → full strength
+3/4 agree → 50% size
+≤2/4 agree → 0 (no position)
 
 Applies to BTC and ETH only (CFM nano perp availability).
 """
@@ -58,6 +58,9 @@ class TFSBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``(-1, 0]`` for
             eligible assets.  All NaN for ineligible assets.
         """
+        # DXY is market-wide — load once outside the loop
+        dxy = fs.dxy()
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             if sym not in _TFS_SYMBOLS:
@@ -72,13 +75,19 @@ class TFSBook(BaseBook):
             s1 = _tfs_tsmom(log_ret)
             s2 = _tfs_funding_decline(funding_ann)
             s3 = _tfs_price_vs_ma(close)
+            s4 = _tfs_dxy_momentum(dxy, close)
 
             # Multi-confirm scaling: count signals pointing short (< threshold)
-            active = pd.DataFrame({"s1": s1, "s2": s2, "s3": s3})
+            active = pd.DataFrame({"s1": s1, "s2": s2, "s3": s3, "s4": s4})
             n_active = (active < _ACTIVE_THRESHOLD).sum(axis=1)
-            scale = n_active.map({3: 1.0, 2: 0.5, 1: 0.0, 0: 0.0})
+            scale = n_active.map({4: 1.0, 3: 0.5, 2: 0.0, 1: 0.0, 0: 0.0})
 
-            blend = (0.40 * s1 + 0.30 * s2 + 0.30 * s3).clip(-1, 0)
+            blend = (
+                0.35 * s1
+                + 0.25 * s2
+                + 0.25 * s3
+                + 0.15 * s4.reindex(s1.index).fillna(0)
+            ).clip(-1, 0)
             scores[sym] = (blend * scale).clip(-1, 0)
 
         return pd.DataFrame(scores)
@@ -134,3 +143,48 @@ def _tfs_price_vs_ma(close: pd.Series) -> pd.Series:
     ma_63 = close.rolling(63, min_periods=32).mean()
     dev = z_score_normalize(close - ma_63, window=63)
     return dev.clip(upper=0)
+
+
+def _tfs_dxy_momentum(dxy: pd.Series, close: pd.Series) -> pd.Series:
+    """TFS-4: DXY momentum as macro risk-off confirmation (weight 0.15).
+
+    Rising USD (strengthening dollar) compresses global risk budgets and
+    reduces capital flows to crypto. DXY momentum captures a genuinely
+    different risk factor than crypto-native signals (funding, TSMOM,
+    price-MA).
+
+    Signal: z-score of 14-day DXY return, clipped to short direction.
+    Fires when: dollar is strengthening (positive DXY momentum) →
+    negative (short) signal for crypto.
+
+    Since TFS is BTC/ETH only, DXY doesn't create an all-asset common
+    factor (no SOL/AVAX/LINK exposure).
+
+    Gated by crypto also declining (3d return < 0) to avoid firing during
+    dollar-only moves that don't affect crypto.
+
+    Theoretical basis: Borri (2019): crypto returns have significant
+    negative beta to USD strength.
+
+    Reuses tfs_funding_window=14 for DXY momentum lookback and
+    zscore_window_63d=63 for normalization — no new parameters.
+
+    Parameters
+    ----------
+    dxy:
+        DXY close (US Dollar Index proxy via UUP ETF). Weekday-frequency.
+    close:
+        Daily close of the crypto asset.
+    """
+    if dxy.empty or close.empty:
+        return pd.Series(dtype=float)
+    # DXY 14-day return, z-scored: positive when dollar is strengthening
+    dxy_ret = dxy.pct_change(14)
+    dxy_z = z_score_normalize(dxy_ret, window=63)
+    # Gate: crypto must also be declining (not just dollar rising)
+    crypto_decline = (close.pct_change(3) < 0).astype(float)
+    # Align DXY (weekday) to crypto (daily) — ffill for weekends
+    dxy_aligned = dxy_z.reindex(close.index, method="ffill")
+    # Positive DXY momentum + crypto declining → negative (short) signal
+    raw = dxy_aligned * crypto_decline
+    return (-raw).clip(-1, 0)
