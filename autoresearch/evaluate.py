@@ -294,10 +294,13 @@ def evaluate() -> None:
             flags.append(f"PARAM_BUDGET_EXCEEDED:{param_count}/{PARAM_BUDGET}")
 
         prev_baseline = _read_previous_baseline()
-        if prev_baseline is not None and prev_baseline > 0 and composite > 0:
-            jump = composite / prev_baseline
-            if jump > MAX_IC_JUMP_RATIO:
-                flags.append(f"IC_JUMP:{jump:.2f}x")
+        if prev_baseline is not None:
+            delta = composite - prev_baseline
+            # Flag if improvement is suspiciously large (>50% of |previous|)
+            if abs(prev_baseline) > 1e-6 and delta > 0:
+                jump_ratio = delta / abs(prev_baseline)
+                if jump_ratio > 0.50:
+                    flags.append(f"LARGE_IMPROVEMENT:{jump_ratio:.0%}_vs_prev")
 
         for name, err in book_errors.items():
             flags.append(f"BOOK_ERROR:{name}={err[:80]}")
@@ -322,6 +325,7 @@ def evaluate() -> None:
     print(f"composite: {composite:.6f}")
     print(f"signal_count: {signal_count}")
     print(f"param_count: {param_count}")
+    print(f"previous_best: {prev_baseline:.6f}" if prev_baseline is not None else "previous_best: NONE")
     print(f"is_period: {is_start} to {is_end}")
     print(f"flags: {flag_str}")
     print("--- END EVAL ---")
