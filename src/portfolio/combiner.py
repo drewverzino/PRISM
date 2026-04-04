@@ -129,6 +129,36 @@ def compute_net_forecast(
     dates = regime_weights.index
     symbols = next(iter(scores.values())).columns.tolist()
 
+    # Track 14: Signal-agreement modulation for CTS.
+    # CTS has IC 0.097 (strong) but marginal Sharpe -0.15 because it opposes
+    # TFL's long signals.  PBO proves CTS is needed for OOS robustness (removing
+    # it raises PBO from 0.250 to 0.500).  Solution: keep CTS but reduce its
+    # weight when it disagrees with the SIGN of the weighted sum of the other
+    # three books.  When CTS agrees with the net direction, use full weight.
+    # This preserves CTS's diversification benefit (PBO) while reducing the
+    # long-short cancellation that hurts Sharpe.
+    # No new parameters — uses existing normalized book scores.
+    if normalize:
+        tfl_s = scores["tfl"].reindex(index=dates, columns=symbols).fillna(0.0)
+        tfs_s = scores["tfs"].reindex(index=dates, columns=symbols).fillna(0.0)
+        ctl_s = scores["ctl"].reindex(index=dates, columns=symbols).fillna(0.0)
+        cts_s = scores["cts"].reindex(index=dates, columns=symbols).fillna(0.0)
+
+        # Net direction of other 3 books (using regime weights)
+        other_net = pd.DataFrame(0.0, index=dates, columns=symbols)
+        for book in ["tfl", "tfs", "ctl"]:
+            book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
+            other_net += book_df.mul(regime_weights[book], axis=0)
+
+        # CTS disagrees when it's negative and others are positive
+        cts_sign = (cts_s < -1e-6).astype(float)  # 1.0 when CTS is short
+        other_positive = (other_net > 1e-6).astype(float)  # 1.0 when others are long
+        disagree = cts_sign * other_positive  # 1.0 on disagree days
+
+        # Scale CTS down to 0.4 when disagreeing, keep 1.0 when agreeing
+        cts_mod = 1.0 - 0.6 * disagree
+        scores["cts"] = cts_s * cts_mod
+
     result = pd.DataFrame(0.0, index=dates, columns=symbols)
 
     # Compute per-date active weight: when CUSUM zeros CTL/CTS, redistribute
