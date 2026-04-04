@@ -64,6 +64,7 @@ class CTSBook(BaseBook):
             funding_ann = fs.funding_rate(sym) * 3 * 365
             oi = fs.open_interest(sym)
             mvrv_fd = fs.mvrv_fd(sym)
+            log_ret = fs.log_returns(sym, horizon=1)
 
             c1 = _cts_cycle_top(mvrv_fd)
             c2 = _cts_sustained_funding(funding_ann)
@@ -86,7 +87,18 @@ class CTSBook(BaseBook):
             c4_r = c4.reindex(close.index).fillna(0).clip(upper=0)
             blend = pd.concat([c1_r, c2_r, c3_r, c4_r], axis=1).min(axis=1).clip(-1, 0)
 
-            scores[sym] = (blend * scale).clip(-1, 0)
+            # Track 5: Mean-reversion regime scaling.
+            # Negative autocorr = mean-reverting = contrarian shorts more reliable.
+            # Positive autocorr = trending = contrarian fires against trend (noise).
+            # No new parameters — reuses 20d from TFL autocorr and HMM.
+            autocorr = log_ret.rolling(20, min_periods=10).apply(
+                lambda x: x.autocorr(lag=1) if len(x) >= 10 else 0.0,
+                raw=False,
+            ).fillna(0)
+            cts_regime_scale = (1.0 - 0.5 * autocorr).clip(0.5, 1.5)
+            regime_s = cts_regime_scale.reindex(close.index).fillna(1.0)
+
+            scores[sym] = (blend * scale * regime_s).clip(-1, 0)
 
         return pd.DataFrame(scores)
 
