@@ -65,24 +65,48 @@ def gate_ctlcts_on_cusum(
     ctl_scores: pd.DataFrame,
     cts_scores: pd.DataFrame,
     cusum_events: pd.Index,
+    decay_days: int = 14,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Zero out CTL/CTS signals on non-event days.
+    """Scale CTL/CTS signals by a decaying weight after CUSUM events.
+
+    Instead of a binary gate (0 or 1), the signal decays linearly from 1.0
+    on the event day to 0.0 after ``decay_days``. This preserves the
+    event-driven philosophy while giving contrarian signals some persistence
+    after significant price moves, reducing wasted regime weight.
 
     Parameters
     ----------
     ctl_scores:
-        CTL book output (dates × symbols).
+        CTL book output (dates x symbols).
     cts_scores:
-        CTS book output (dates × symbols).
+        CTS book output (dates x symbols).
     cusum_events:
         Dates from :func:`symmetric_cusum_filter`.
+    decay_days:
+        Number of days over which the signal decays from 1.0 to 0.0.
+        Default 14 (two weeks of persistence).
 
     Returns
     -------
     tuple[pd.DataFrame, pd.DataFrame]
-        (ctl_gated, cts_gated) — same shape as inputs. Non-event days = 0.
+        (ctl_gated, cts_gated) -- same shape as inputs. Signal scaled by
+        decay weight: 1.0 on event day, 0.0 after decay_days.
     """
-    is_event = ctl_scores.index.isin(cusum_events).astype(float)
-    ctl_gated = ctl_scores.mul(is_event, axis=0)
-    cts_gated = cts_scores.mul(is_event, axis=0)
+    dates = ctl_scores.index
+    decay_weight = pd.Series(0.0, index=dates)
+
+    for event_date in cusum_events:
+        if event_date not in dates:
+            continue
+        idx = dates.get_loc(event_date)
+        for d in range(decay_days + 1):
+            pos = idx + d
+            if pos >= len(dates):
+                break
+            w = 1.0 - d / decay_days
+            # Take the max in case overlapping events create higher weight
+            decay_weight.iloc[pos] = max(decay_weight.iloc[pos], w)
+
+    ctl_gated = ctl_scores.mul(decay_weight, axis=0)
+    cts_gated = cts_scores.mul(decay_weight, axis=0)
     return ctl_gated, cts_gated

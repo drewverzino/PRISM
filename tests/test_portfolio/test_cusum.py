@@ -71,17 +71,36 @@ class TestSymmetricCusumFilter:
 
 
 class TestGateCtlctsOnCusum:
-    def test_non_event_days_zeroed(self):
-        dates = ["2024-01-01", "2024-01-02", "2024-01-03"]
-        ctl = pd.DataFrame({"BTC": [0.5, 0.3, 0.8]}, index=dates)
-        cts = pd.DataFrame({"BTC": [-0.2, -0.1, -0.4]}, index=dates)
-        events = pd.Index(["2024-01-02"])
+    def test_event_day_full_weight(self):
+        dates = [f"2024-01-{i+1:02d}" for i in range(16)]
+        ctl = pd.DataFrame({"BTC": [0.5] * 16}, index=dates)
+        cts = pd.DataFrame({"BTC": [-0.2] * 16}, index=dates)
+        events = pd.Index(["2024-01-03"])
 
-        ctl_g, cts_g = gate_ctlcts_on_cusum(ctl, cts, events)
-        assert ctl_g.loc["2024-01-01", "BTC"] == 0.0  # not an event
-        assert ctl_g.loc["2024-01-02", "BTC"] == 0.3   # event day: preserved
-        assert ctl_g.loc["2024-01-03", "BTC"] == 0.0   # not an event
-        assert cts_g.loc["2024-01-02", "BTC"] == -0.1
+        ctl_g, cts_g = gate_ctlcts_on_cusum(ctl, cts, events, decay_days=14)
+        assert ctl_g.loc["2024-01-03", "BTC"] == 0.5   # event day: full weight
+        assert cts_g.loc["2024-01-03", "BTC"] == -0.2
+
+    def test_decay_reduces_over_time(self):
+        dates = [f"2024-01-{i+1:02d}" for i in range(16)]
+        ctl = pd.DataFrame({"BTC": [1.0] * 16}, index=dates)
+        cts = pd.DataFrame({"BTC": [-1.0] * 16}, index=dates)
+        events = pd.Index(["2024-01-01"])
+
+        ctl_g, _ = gate_ctlcts_on_cusum(ctl, cts, events, decay_days=14)
+        assert ctl_g.loc["2024-01-01", "BTC"] == 1.0   # day 0: full
+        assert ctl_g.loc["2024-01-08", "BTC"] == 0.5    # day 7: half
+        assert ctl_g.loc["2024-01-15", "BTC"] == 0.0    # day 14: zero
+
+    def test_pre_event_is_zero(self):
+        dates = [f"2024-01-{i+1:02d}" for i in range(16)]
+        ctl = pd.DataFrame({"BTC": [0.5] * 16}, index=dates)
+        cts = pd.DataFrame({"BTC": [-0.2] * 16}, index=dates)
+        events = pd.Index(["2024-01-05"])
+
+        ctl_g, _ = gate_ctlcts_on_cusum(ctl, cts, events, decay_days=14)
+        assert ctl_g.loc["2024-01-01", "BTC"] == 0.0  # before event
+        assert ctl_g.loc["2024-01-04", "BTC"] == 0.0  # before event
 
     def test_no_events_all_zero(self):
         dates = ["2024-01-01", "2024-01-02"]
@@ -93,9 +112,20 @@ class TestGateCtlctsOnCusum:
         assert (ctl_g == 0.0).all().all()
         assert (cts_g == 0.0).all().all()
 
+    def test_overlapping_events_take_max(self):
+        dates = [f"2024-01-{i+1:02d}" for i in range(10)]
+        ctl = pd.DataFrame({"BTC": [1.0] * 10}, index=dates)
+        cts = pd.DataFrame({"BTC": [-1.0] * 10}, index=dates)
+        # Two events 3 days apart — overlap should take max weight
+        events = pd.Index(["2024-01-01", "2024-01-04"])
+
+        ctl_g, _ = gate_ctlcts_on_cusum(ctl, cts, events, decay_days=14)
+        # Day 4 is both: decay from event 1 (3/14 elapsed) AND fresh event 2 (full)
+        assert ctl_g.loc["2024-01-04", "BTC"] == 1.0  # max of fresh event
+
     def test_shape_preserved(self, book_scores):
         dates = book_scores["ctl"].index
-        events = pd.Index(dates[::20])  # every 20th day
+        events = pd.Index(dates[::20])
         ctl_g, cts_g = gate_ctlcts_on_cusum(book_scores["ctl"], book_scores["cts"], events)
         assert ctl_g.shape == book_scores["ctl"].shape
         assert cts_g.shape == book_scores["cts"].shape

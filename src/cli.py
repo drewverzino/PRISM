@@ -498,9 +498,24 @@ def _run_pipeline(fs, symbols):
         })
         exposure = regime_weights.loc[dt, "exposure_scalar"] if dt in regime_weights.index else 0.7
 
+        # Compute rolling avg pairwise correlation for diversification adjustment
+        dt_idx = returns_panel.index.searchsorted(dt)
+        if dt_idx >= 30:
+            tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+            if tail.shape[1] >= 2:
+                corr_matrix = tail.corr().values.copy()
+                np.fill_diagonal(corr_matrix, 0)
+                nn = corr_matrix.shape[0]
+                avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+            else:
+                avg_corr = 0.5
+        else:
+            avg_corr = 0.5
+
         weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=20000,
             exposure_scalar=exposure,
+            avg_correlation=avg_corr,
         )
         weights = apply_granularity_filter(weights, 20000)
 

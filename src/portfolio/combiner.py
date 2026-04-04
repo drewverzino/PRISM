@@ -32,7 +32,7 @@ from src.regime.templates import BOOKS
 
 def normalize_book_signals(
     book_scores: dict[str, pd.DataFrame],
-    target_scale: float = 0.20,
+    target_scale: float = 0.50,
     vol_window: int = 63,
     min_periods: int = 21,
 ) -> dict[str, pd.DataFrame]:
@@ -83,7 +83,7 @@ def compute_net_forecast(
     book_scores: dict[str, pd.DataFrame],
     regime_weights: pd.DataFrame,
     normalize: bool = True,
-    target_scale: float = 0.20,
+    target_scale: float = 0.50,
     cusum_events: pd.Index | None = None,
 ) -> pd.DataFrame:
     """Compute the net signed forecast per asset per date.
