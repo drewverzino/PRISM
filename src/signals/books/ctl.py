@@ -145,10 +145,18 @@ def _ctl_liquidation_cascade(
 
     Large long-liquidation events during price declines mark exhaustion.
     Signal fires 2 days after the event (mean reversion lag).
+
+    CHANGED: uses net long liquidations (liq_long - liq_short) clipped at 0.
+    When liq_long >> liq_short = one-sided long capitulation = genuine exhaustion.
+    When both liq_long and liq_short are large (mutual liquidation / volatility spike),
+    the net is near zero — signal correctly suppressed.  liq_short was passed but
+    previously unused.
     """
     if liq_long.empty:
         return pd.Series(dtype=float, index=close.index)
-    large_event = z_score_normalize(liq_long, window=14)
+    liq_s = liq_short.reindex(liq_long.index).fillna(0)
+    net_long_liq = (liq_long - liq_s).clip(lower=0)  # only one-sided long liquidation
+    large_event = z_score_normalize(net_long_liq, window=14)
     price_fall = (close.pct_change(3) < -0.05).astype(float)
     raw = (large_event * price_fall).shift(2)
     return z_score_normalize(raw.clip(lower=0), window=14).clip(-1, 1)

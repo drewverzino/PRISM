@@ -8,7 +8,7 @@ Signal budget
 -------------
 40%  TFS-1  Negative TSMOM (clipped to short direction only)
 30%  TFS-2  Funding decline from elevated levels
-30%  TFS-3  Breadth deterioration (% above 20d MA, clipped to short)
+30%  TFS-3  Asset-specific price-vs-63d-MA deviation (clipped to short)
 
 Multi-confirm gate (hard constraint, not a parameter)
 -----------------------------------------------------
@@ -58,9 +58,6 @@ class TFSBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``(-1, 0]`` for
             eligible assets.  All NaN for ineligible assets.
         """
-        price_panel = fs.price_panel()
-        breadth_det = _tfs_breadth_deterioration(price_panel)
-
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             if sym not in _TFS_SYMBOLS:
@@ -70,10 +67,11 @@ class TFSBook(BaseBook):
 
             log_ret = fs.log_returns(sym, horizon=1)
             funding_ann = fs.funding_rate(sym) * 3 * 365
+            close = fs.close(sym)
 
             s1 = _tfs_tsmom(log_ret)
             s2 = _tfs_funding_decline(funding_ann)
-            s3 = breadth_det
+            s3 = _tfs_price_vs_ma(close)
 
             # Multi-confirm scaling: count signals pointing short (< threshold)
             active = pd.DataFrame({"s1": s1, "s2": s2, "s3": s3})
@@ -119,12 +117,20 @@ def _tfs_funding_decline(funding_8h_ann: pd.Series) -> pd.Series:
     return (-signal).clip(-1, 0)  # invert: high-and-falling = negative
 
 
-def _tfs_breadth_deterioration(prices_wide: pd.DataFrame) -> pd.Series:
-    """TFS-3: Breadth deterioration (weight 0.30).
+def _tfs_price_vs_ma(close: pd.Series) -> pd.Series:
+    """TFS-3: Asset-specific price-vs-63d-MA deviation (weight 0.30).
 
-    Below 40% of universe above 20d MA = broad internal weakness.
-    Clipped to upper=0: only fires when breadth is weak (short direction).
+    Normalized price deviation below the 63d MA = specific asset in a sustained
+    downtrend. Asset-specific (unlike market-wide breadth) — BTC and ETH can
+    diverge, allowing position-level differentiation within the short book.
+
+    Fires only when negative (price below MA = short direction), maintaining
+    the 3/3 multi-confirm gate semantics.
+
+    Reuses zscore_window_63d=63 — no new parameters.
     """
-    above_20 = (prices_wide > prices_wide.rolling(20, min_periods=10).mean()).mean(axis=1)
-    signal = z_score_normalize(above_20, window=63)
-    return signal.clip(upper=0)
+    if close.empty:
+        return pd.Series(dtype=float)
+    ma_63 = close.rolling(63, min_periods=32).mean()
+    dev = z_score_normalize(close - ma_63, window=63)
+    return dev.clip(upper=0)

@@ -7,3 +7,5 @@ feature_store/
 .venv/
 *.db
 .ruff_cache/
+.pytest_cache/
+exports/

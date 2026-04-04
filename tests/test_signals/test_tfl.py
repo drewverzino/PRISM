@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.signals.books.tfl import TFLBook, _tfl_tsmom, _tfl_oi_confirm, _tfl_breadth
+from src.signals.books.tfl import TFLBook, _tfl_tsmom, _tfl_oi_confirm, _tfl_volume_trend
 from src.signals.base import validate_forecast
 
 
@@ -76,14 +76,20 @@ class TestTFLComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
-    def test_breadth_in_range(self, fs):
-        panel = fs.price_panel()
-        signal = _tfl_breadth(panel)
+    def test_volume_trend_in_range(self, fs):
+        ohlcv = fs.ohlcv("BTC")
+        close = fs.close("BTC")
+        signal = _tfl_volume_trend(ohlcv, close)
         valid = signal.dropna()
-        assert (valid > -1).all() and (valid < 1).all()
+        assert (valid >= -1).all() and (valid <= 1).all()
 
-    def test_breadth_is_market_wide(self, fs):
-        """Breadth returns a single Series (not per-asset)."""
-        panel = fs.price_panel()
-        signal = _tfl_breadth(panel)
-        assert isinstance(signal, pd.Series)
+    def test_volume_trend_is_per_asset(self, fs):
+        """Volume trend returns different values for different assets."""
+        ohlcv_btc = fs.ohlcv("BTC")
+        ohlcv_eth = fs.ohlcv("ETH")
+        close_btc = fs.close("BTC")
+        close_eth = fs.close("ETH")
+        sig_btc = _tfl_volume_trend(ohlcv_btc, close_btc).dropna()
+        sig_eth = _tfl_volume_trend(ohlcv_eth, close_eth).dropna()
+        common = sig_btc.index.intersection(sig_eth.index)
+        assert not (sig_btc.loc[common] == sig_eth.loc[common]).all()
