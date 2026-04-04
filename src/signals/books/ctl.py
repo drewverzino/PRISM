@@ -135,10 +135,17 @@ def _ctl_funding_extreme(
     if funding_8h_ann.empty:
         return pd.Series(dtype=float)
     # How far below the threshold (positive = more extreme short crowding).
-    # Uses absolute level (not z-scored) so a persistently low funding rate
-    # still produces a positive signal rather than collapsing to zero.
     excess = (threshold_ann - funding_8h_ann).clip(lower=0)
-    return (excess / abs(threshold_ann)).clip(0, 1)
+    magnitude = (excess / abs(threshold_ann)).clip(0, 1)
+    # Recovery filter: funding must be recovering (7d diff > 0) from extreme.
+    # This separates CTL-2 from TFS-2 temporally: TFS fires as funding declines,
+    # CTL-2 fires as funding starts recovering from extreme lows (short squeeze
+    # beginning). Without recovery: signal fires during entire distressed period
+    # and overlaps with TFS.
+    funding_recovering = (funding_8h_ann.diff(7) > 0).astype(float)
+    # When funding is extreme AND recovering = contrarian long (squeeze starting)
+    # When funding is extreme but still falling = TFS territory, not CTL
+    return (magnitude * funding_recovering).clip(0, 1)
 
 
 def _ctl_liquidation_cascade(
