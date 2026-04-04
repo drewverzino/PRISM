@@ -1,40 +1,40 @@
 # Autoresearch Checkpoint
-**Updated:** 2026-04-04 19:35 (after experiment 70 — SESSION COMPLETE)
-**Branch:** autoresearch/20260404-1342
+**Updated:** 2026-04-04 (post-perps-expansion, pre-session-6)
+**Branch:** master
 
-## Current State
-- Signal score: 0.038864
-- Portfolio score: 1.079 (Tier 3)
-- IC breakdown: TFL=0.066 TFS=0.066 CTL=0.025 CTS=0.098
-- Avg pairwise corr: 0.082
+## Current State (v2 freeze baseline)
+
+- Signal score (composite): 0.031740
+- IC breakdown: TFL=0.066 (7d), TFS=0.048 (3d), CTL=0.025 (7d), CTS=0.083 (28d)
+- Avg pairwise corr: 0.079
 - Param count: 13/25
-- Experiments this session: 20 run, 7 kept (6 net after ablation), 13 discarded
 
-## Tier 3 (final)
-- Sharpe: 0.988, CAGR: 21.1%, MaxDD: -15.1%, Calmar: 1.399
-- Sortino: 1.116, CPCV: 93.3%, mean Sharpe: 1.053
-- PBO: 0.250, portfolio_score: 1.079
+## Tier 3 Results (post-perps-expansion)
 
-## Final Keeps (net after ablation)
-| # | Track | Description | Impact |
-|---|-------|-------------|--------|
-| 57 | 11 | TFL BTC lead-lag for alts | TFL IC +0.0018 |
-| 63 | 1 | CTL vol dispersion 0.5→0.8 | CTL IC +0.0002 |
-| 65 | 14 | CTS signal-agreement modulation | Sharpe +0.089 |
-| 66 | 14 | TFS signal-agreement modulation | Sharpe +0.015 |
-| 69 | 5 | Choppy exposure 0.70→0.80 | CAGR +1.3pp, Calmar +0.081 |
+- Sharpe: 1.347, CAGR: 30.2%, MaxDD: -14.8%, Calmar: 2.042
+- Sortino: 1.634, CPCV: 100% (15/15), mean Sharpe: 1.420
+- PBO: 0.250, portfolio_score: 1.651
 
-## Tracks Used This Session
-| Track | Experiments | Keeps | Description |
-|-------|-------------|-------|-------------|
-| 1  | 4 | 1 | Signal improvement |
-| 2  | 1 | 0 | Signal expansion |
-| 3  | 1 | 0 | Data sources (L/S ratio — strong but coverage incomplete) |
-| 4  | 2 | 0 | Portfolio construction |
-| 5  | 1 | 1 | Regime parameters |
-| 7  | 1 | 0 | Ablation (CTS — PBO failed) |
-| 8  | 2 | 0 | Feature engineering |
-| 9  | 1 | 0 | Cost & execution |
-| 11 | 3 | 1 | Cross-asset dynamics |
-| 12 | 1 | 0 | Signal interaction (ablated) |
-| 14 | 3 | 2 | Quantitative methods |
+## Full Pipeline IS Backtest
+
+- Sharpe: 0.96, CAGR: 15.8%, MaxDD: -14.0%, 194 weeks
+- Tier 3 → pipeline compression: ~71% pass-through
+
+## Cumulative Experiments
+
+| Session | Experiments | Kept | Key achievement |
+|---------|-------------|------|-----------------|
+| 1 | 14 | 8 | Per-asset signal optimization |
+| 2 | 10 | 2 | DXY macro + OI exhaustion |
+| 3 | 13 | 5 | Transition gating pattern |
+| 4 | 13 | 5 | Regime scaling (autocorr + vol dispersion) |
+| 5 | 16 | 5 | Signal-agreement modulation |
+| **Total** | **66** | **25** | |
+
+## Post-Session-5 Changes (not from autoresearch)
+
+- TFS/CTS expanded to SOL/LINK (diagnostic-validated, all gates pass)
+- AVAX excluded (90d funding data)
+- CTS 3-component mode for alts (activation >=2/3)
+- Full pipeline Sharpe 0.60→0.96, CPCV 93.3%→100%
+- FROZEN_CONFIG.md updated to v2

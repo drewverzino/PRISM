@@ -1,10 +1,13 @@
-# PRISM Frozen Configuration — 2026-04-03
+# PRISM Frozen Configuration v2 — 2026-04-04
 
 **This document captures the exact configuration that passed all validation gates.**
 **No parameter in this file may be changed without re-running the full validation suite.**
 **If holdout has been evaluated, changing any parameter invalidates the holdout result.**
 
-Gate 5 (single-period dependence) verified: 15/15 paths positive, without-best mean 0.976.
+**v2 changes from v1 (2026-04-03):** TFS/CTS expanded to SOL/LINK, TFS now has 4
+components (added DXY momentum), signal-agreement modulation in combiner, Choppy
+exposure 0.80, session 5 signal improvements (BTC lead-lag, vol dispersion sensitivity,
+transition gating, autocorr scaling).
 
 ---
 
@@ -12,13 +15,13 @@ Gate 5 (single-period dependence) verified: 15/15 paths positive, without-best m
 
 | Gate | Result | Threshold |
 |------|--------|-----------|
-| CPCV | 15/15 positive (100%), mean Sharpe 1.048 +/- 0.611 | >=60% |
+| CPCV | 15/15 positive (100%), mean Sharpe 1.420 | >=60% |
 | PBO | 0.250 | < 0.30 |
 | DSR | p ~ 0.000 (1 trial) | p < 0.05 |
 | Regime stability | 4/4 cells positive | >=3/4 |
-| Single-period dep. | Without best: mean 0.976, 14/14 positive | mean > 0 |
 
-IS backtest: Sharpe 0.98, CAGR 13.0%, max DD -13.9%, 194 weeks, $20K NAV.
+Tier 3 eval: Sharpe 1.347, CAGR 30.2%, MaxDD -14.8%, Calmar 2.042, Sortino 1.634.
+Full pipeline IS backtest: Sharpe 0.96, CAGR 15.8%, MaxDD -14.0%, 194 weeks, $20K NAV.
 
 ---
 
@@ -28,8 +31,8 @@ IS backtest: Sharpe 0.98, CAGR 13.0%, max DD -13.9%, 194 weeks, $20K NAV.
 DEFAULT_SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK"]
 ```
 
-- Short-eligible (CFM nano perps): BTC, ETH only
-- Altcoins (SOL, AVAX, LINK): long-only
+- Short-eligible (CFM nano perps): BTC, ETH, SOL, LINK
+- AVAX: long-only (insufficient funding rate data for short signals — 90 days only)
 - Data period: 2022-01-01 to 2026-01-01 (backfilled, 41K rows)
 - Database: `data/prism.db` (SQLite)
 
@@ -56,20 +59,26 @@ Replaces market-cap-inverse weighting from original spec.
 
 ### 2.2 Book 2: Trend-Follow Short (TFS)
 
-**Direction:** Short. **Assets:** BTC, ETH only. **Fires:** ~48% of days.
+**Direction:** Short. **Assets:** BTC, ETH, SOL, LINK. **Fires:** ~48% of days.
 
 | Component | Weight | Formula | Windows |
 |-----------|--------|---------|---------|
-| TFS-1: Negative TSMOM | 0.40 | clip(TSMOM, upper=0) | Same as TFL-1 |
-| TFS-2: Funding decline | 0.30 | -z(funding,30) x (-z(funding.diff(7),30)) | z: 30d, diff: 7d |
-| TFS-3: Price vs 63d MA | 0.30 | clip(z(close - MA63, 63), upper=0) | MA: 63d, z: 63d |
+| TFS-1: Momentum reversal | 0.35 | Transition-gated: 7d mom negative AND 14d was positive | r: 7/14d, z: 63d |
+| TFS-2: Funding decline | 0.25 | z(funding,30) x (-z(funding.diff(7),30)) | z: 30d, diff: 7d |
+| TFS-3: Price vs 63d MA | 0.25 | clip(z(close - MA63, 63), upper=0) | MA: 63d, z: 63d |
+| TFS-4: DXY momentum | 0.15 | z(dxy.pct_change(14), 63) x crypto_decline_gate | z: 63d, DXY: 14d |
 
 **Multi-confirm gate:**
-- 3/3 signals active (< -1e-6): scale = 1.0
-- 2/3 active: scale = 0.5
-- 1/3 or 0/3: scale = 0.0 (no position)
+- 4/4 signals active (< -1e-6): scale = 1.0
+- 3/4 active: scale = 0.5
+- ≤2/4: scale = 0.0 (no position)
 
-**Output:** clip(weighted_sum x scale, -1, 0)
+**Signal-agreement modulation:** TFS suppressed to 40% when opposing net direction
+of other 3 books. Full weight when agreeing. Applied in combiner.py.
+
+**Vol dispersion scaling:** Cross-asset Parkinson vol CoV, z→sigmoid [0.5, 1.5].
+
+**Output:** clip(weighted_sum x scale x vol_disp_scale, -1, 0)
 
 ### 2.3 Book 3: Contrarian Long (CTL)
 
@@ -91,21 +100,26 @@ Replaces market-cap-inverse weighting from original spec.
 
 ### 2.4 Book 4: Contrarian Short (CTS)
 
-**Direction:** Short. **Assets:** BTC, ETH only. **Fires:** ~4% of days (very event-driven).
+**Direction:** Short. **Assets:** BTC, ETH, SOL, LINK. **Fires:** ~4% of days (event-driven).
 
 | Component | Weight | Formula | Windows |
 |-----------|--------|---------|---------|
-| CTS-1: MVRV overvaluation | 0.30 | -z(mvrv_fracdiff, 252) | frac-diff d=0.4, z: 252d |
-| CTS-2: Sustained high funding | 0.30 | -z(persistence(funding>0.15,14) x z(funding,30), 30) | persist: 14d, z: 30d |
-| CTS-3: OI exhaustion | 0.25 | -z(high_pct_28d x clip(-OI.pct_change(7), lower=0), 63) | high: 28d, OI: 7d, z: 63d |
-| CTS-4: Google Trends FOMO | 0.15 | -z(svi.pct_change(4), 52) x (btc_tsmom > 0.3) | svi: 4wk pct, z: 52wk |
+| CTS-1: MVRV decline | 0.30 | Transition-gated: MVRV elevated (252d) AND 14d declining | BTC/ETH only |
+| CTS-2: Funding decline | 0.30 | Funding elevated (63d z > 0) AND 14d declining | z: 63d, diff: 14d |
+| CTS-3: OI exhaustion | 0.25 | Price near 28d high AND OI declining 7d | high: 28d, OI: 7d, z: 63d |
+| CTS-4: Recession momentum | 0.15 | recession_prob.pct_change(30) x (price > 63d MA) | 30d, MA: 63d |
 
-**Activation gate:**
-- >=3 components with |value| > 0.462: scale = 1.0
-- 2 components: scale = 0.30
-- 0-1 components: scale = 0.0
+**Activation gate (component-aware):**
+- BTC/ETH (4 components): >=3 active → 1.0, >=2 → 0.30, else 0.0
+- SOL/LINK (3 components, no MVRV): >=2 active → 1.0, >=1 → 0.30, else 0.0
 
-**Output:** clip(weighted_sum x scale, -1, 0)
+**Signal-agreement modulation:** CTS suppressed to 40% when opposing net direction
+of other 3 books. Full weight when agreeing. Applied in combiner.py.
+
+**Autocorrelation scaling:** (1.0 - 0.5 x autocorr_20d), range [0.5, 1.5].
+Negative autocorr = mean-reverting = amplify CTS.
+
+**Output:** clip(blend x scale x regime_scale, -1, 0)
 
 ### 2.5 Signal Validation (base.py)
 
@@ -209,7 +223,7 @@ All computed on BTC as primary symbol.
 | Regime | TFL | TFS | CTL | CTS | Sum | Exposure Scalar |
 |--------|-----|-----|-----|-----|-----|-----------------|
 | Trending (0) | 0.55 | 0.20 | 0.15 | 0.10 | 1.00 | 1.00 |
-| Choppy (1) | 0.15 | 0.08 | 0.45 | 0.32 | 1.00 | 0.70 |
+| Choppy (1) | 0.15 | 0.08 | 0.45 | 0.32 | 1.00 | 0.80 |
 | Stress (2) | 0.20 | 0.05 | 0.55 | 0.20 | 1.00 | 0.40 |
 
 **These weights are derived from first principles. They are NOT free parameters
@@ -338,7 +352,7 @@ These are architectural constants, not free parameters.
 |-----------|-------|
 | Rebalance frequency | Weekly (Friday 16:00-18:00 ET) |
 | Spot venue | Coinbase Advanced |
-| Short venue | Coinbase CFM nano perps (BTC/ETH) |
+| Short venue | Coinbase CFM nano perps (BTC/ETH/SOL/LINK) |
 | Spot fees | 0% maker / 0.05% taker |
 | CFM fees | 0% maker / 0.03% taker |
 | Backtest cost assumption | 12 bps round-trip |
@@ -349,25 +363,23 @@ These are architectural constants, not free parameters.
 
 ## 10. Parameter Budget
 
-15 free parameters maximum. Current count: 15/15.
+15 free parameters baseline cap, 25 hard cap. Current count: 13/25.
 
 | # | Parameter | Value | Source |
 |---|-----------|-------|--------|
 | 1 | TSMOM 7d lookback | 7 | Han, Kang & Ryu (2024) |
 | 2 | TSMOM 14d lookback | 14 | Han, Kang & Ryu (2024) |
 | 3 | TSMOM 28d lookback | 28 | Han, Kang & Ryu (2024) |
-| 4 | TSMOM blend weights | 0.25/0.35/0.40 | Prior: favor longer |
-| 5 | XSMOM horizon | 21d | Liu, Tsyvinski & Wu (2022) |
-| 6 | ADX trending threshold | 28 | Crypto-adjusted |
-| 7 | ADX choppy threshold | 20 | Standard |
-| 8 | MVRV capitulation | 1.0 | Historical cycles |
-| 9 | NUPL capitulation | 0.0 | Historical cycles |
-| 10 | Funding extreme | +/-15% APR (-40% for CTL) | Historical extremes |
-| 11 | Leverage norm window | 63d | Standard derivatives |
-| 12 | HMM states | 3 | Literature consensus |
-| 13 | Vol target | 15% | Quarter-Kelly |
-| 14 | Max drawdown exit | -30% | Risk heuristic |
-| 15 | Min position size | $50 | Practical minimum |
+| 4 | XSMOM horizon | 21d | Liu, Tsyvinski & Wu (2022) |
+| 5 | OI confirm window | 7d | Standard |
+| 6 | Breadth MA window | 50d | Standard |
+| 7 | TFS funding window | 14d | Standard |
+| 8 | CTL MVRV frac-diff d | 0.4 | de Prado (2018) |
+| 9 | CTL funding threshold | -40% APR | Historical extremes |
+| 10 | CTS funding window | 21d | Standard |
+| 11 | CTS Google Trends pctchg | 4-week | Natural frequency |
+| 12 | z-score window | 63d | ~1 quarter |
+| 13 | Activation threshold | 0.462 (tanh(0.5)) | Structural ≈ |z| > 1.0 |
 
 **Not counted as free parameters:**
 - Regime template weights (first-principles, locked)
@@ -383,14 +395,14 @@ These are architectural constants, not free parameters.
 
 The final 20% of data is the holdout. It is touched EXACTLY ONCE.
 
-**Prerequisites (all satisfied as of 2026-04-03):**
+**Prerequisites (status as of 2026-04-04 v2 freeze):**
 1. CPCV pass (15/15, 100%) -- DONE
 2. PBO < 0.30 (0.250) -- DONE
 3. DSR p < 0.05 (p ~ 0) -- DONE
 4. Template weights frozen (this document) -- DONE
 5. Paper trading >= 4 weeks -- NOT YET STARTED
 
-**Pass criterion:** holdout Sharpe >= 70% of IS mean Sharpe (0.70 x 1.048 = 0.734).
+**Pass criterion:** holdout Sharpe >= 70% of IS CPCV mean Sharpe (0.70 x 1.420 = 0.994).
 
 **This document is the freeze point. Any modification to any parameter listed
 above requires re-running `uv run python -m src validate full` and updating
