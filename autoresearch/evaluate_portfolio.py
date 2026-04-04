@@ -144,6 +144,50 @@ def _calmar(cagr: float, max_dd: float) -> float:
     return float(cagr / abs(max_dd))
 
 
+def _annualized_sortino(returns: np.ndarray, mar: float = 0.0, periods_per_year: float = PERIODS_PER_YEAR) -> float:
+    """Annualized Sortino (downside deviation relative to MAR=0)."""
+    excess = returns - mar
+    mean_excess = float(np.mean(excess))
+    downside = excess[excess < 0]
+    if len(downside) < 2:
+        return 99.0 if mean_excess > 0 else -99.0
+    downside_std = float(np.std(downside, ddof=1))
+    if downside_std < 1e-10:
+        return 99.0 if mean_excess > 0 else -99.0
+    return mean_excess / downside_std * np.sqrt(periods_per_year)
+
+
+def _portfolio_score(sharpe: float, sortino: float, calmar: float, cpcv_pct: float) -> float:
+    """Geometric mean of (Sharpe, Sortino, Calmar) × CPCV fraction."""
+    if sharpe <= 0 or sortino <= 0 or calmar <= 0:
+        return 0.0
+    risk_quality = (sharpe * sortino * calmar) ** (1.0 / 3.0)
+    return risk_quality * cpcv_pct
+
+
+def check_veto_gates(
+    pbo: float,
+    book_ics: dict,
+    avg_corr: float,
+    realized_vol: float,
+    max_dd: float,
+) -> list:
+    """Check veto gates. Returns list of flag strings (empty = all pass)."""
+    flags = []
+    if pbo >= 0.30:
+        flags.append(f"PBO_EXCEEDS_THRESHOLD (pbo={pbo:.3f}, threshold=0.30)")
+    for name, ic in book_ics.items():
+        if ic < 0:
+            flags.append(f"NEGATIVE_BOOK_IC:{name} (ic={ic:.4f})")
+    if avg_corr >= 0.20:
+        flags.append(f"AVG_CORR_EXCEEDS_CAP (avg_corr={avg_corr:.3f}, cap=0.20)")
+    if realized_vol < 0.08 or realized_vol > 0.22:
+        flags.append(f"VOL_OUT_OF_RANGE (vol={realized_vol:.3f}, range=[0.08, 0.22])")
+    if max_dd < -0.40:
+        flags.append(f"MAX_DD_EXCEEDS_FLOOR (max_dd={max_dd:.3f}, floor=-0.40)")
+    return flags
+
+
 # ---------------------------------------------------------------------------
 # Previous Tier 3 result reading
 # ---------------------------------------------------------------------------
@@ -360,6 +404,10 @@ def evaluate_portfolio() -> None:
     pbo_val = pbo_result["pbo"]
     pbo_passed = pbo_result["passed"]
 
+    # --- Sortino + Portfolio Score ---
+    sortino = _annualized_sortino(rets_arr)
+    portfolio_score = _portfolio_score(sharpe, sortino, calmar, cpcv_result["pass_rate"])
+
     # --- Degradation comparison vs previous Tier 3 ---
     prev = _read_previous_tier3()
     if prev is not None:
@@ -421,6 +469,8 @@ def evaluate_portfolio() -> None:
     print(f"max_dd: {max_dd:.6f}")
     print(f"realized_vol: {vol:.6f}")
     print(f"calmar: {calmar:.6f}")
+    print(f"sortino: {sortino:.6f}")
+    print(f"portfolio_score: {portfolio_score:.6f}")
     print(f"n_weeks: {n_weeks}")
     print(f"cpcv_pct_positive: {cpcv_pct_positive:.4f}")
     print(f"cpcv_mean_sharpe: {cpcv_mean_sharpe:.6f}")
