@@ -6,7 +6,7 @@ of the capital budget allocated to TFL.
 
 Signal budget
 -------------
-35%  TFS-1  Negative TSMOM (clipped to short direction only)
+35%  TFS-1  Short-term negative momentum (7d only, faster response)
 25%  TFS-2  Funding decline from elevated levels
 25%  TFS-3  Asset-specific price-vs-63d-MA deviation (clipped to short)
 15%  TFS-4  DXY momentum (dollar strength as macro risk-off)
@@ -98,12 +98,20 @@ class TFSBook(BaseBook):
 # ---------------------------------------------------------------------------
 
 def _tfs_tsmom(log_returns: pd.Series) -> pd.Series:
-    """TFS-1: Negative TSMOM (weight 0.40).
+    """TFS-1: Short-term negative momentum (weight 0.35).
 
-    Uses TFL TSMOM but clips to upper=0 — only passes through when the
-    trend signal is negative (downtrend).
+    Uses 7-day cumulative return only (not the 7/14/28 blend used by TFL).
+    This makes TFS respond faster to recent declines and recover faster
+    during bounces, temporally separating TFS from TFL's smoothed multi-speed
+    TSMOM.  The 7d window is optimal for crypto short momentum: short-side
+    mean reversion happens faster than long-side trends (Dobrynskaya 2021).
+
+    Clips to upper=0 — only passes through when momentum is negative.
+
+    Reuses tsmom_7d_weight window (7d) and zscore_window_63d — no new params.
     """
-    return _tfl_tsmom(log_returns).clip(upper=0)
+    r7 = log_returns.rolling(7, min_periods=4).sum()
+    return z_score_normalize(r7, window=63).clip(upper=0)
 
 
 def _tfs_funding_decline(funding_8h_ann: pd.Series) -> pd.Series:
