@@ -66,7 +66,9 @@ class CTLBook(BaseBook):
         vol_dispersion = vol_panel.std(axis=1) / (vol_panel.mean(axis=1) + 1e-8)
         # Normalize: z-score then sigmoid to [0.5, 1.5] range
         vol_disp_z = z_score_normalize(vol_dispersion, window=63)
-        vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
+        # Increased sensitivity from 0.5 to 0.8 — CTL's contrarian edge is
+        # most valuable when assets are diverging (high dispersion).
+        vol_disp_scale = (1.0 + 0.8 * vol_disp_z).clip(0.3, 1.8)
 
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
