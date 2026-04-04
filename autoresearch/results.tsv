@@ -1,0 +1,12 @@
+commit	mean_ic	tfl_ic	tfs_ic	ctl_ic	cts_ic	avg_corr	composite	tests	params	signals	track	status	description
+fc3451e	0.004538	0.067203	-0.009414	0.023232	-0.062868	0.356614	-0.173769	399/399	13	5	0	keep	baseline: 4 books as-built, no signal expansion yet
+-------	0.004333	0.067203	-0.009414	0.022410	-0.062868	0.433553	-0.212443	428/428	13	5	2	discard	replace CTL-4 DVOL with Fear&Greed extreme: market-wide signal increased avg_corr 0.357->0.434 (common factor across all assets)
+-------	0.005589	0.071407	-0.009414	0.023232	-0.062868	0.361188	-0.175005	426/426	13	5	1	discard	TFL-3 sign->z-score: TFL IC +0.004 but avg_corr +0.005 (more momentum = more TFL-TFS overlap), net composite -0.001
+7e85c09	0.003555	0.063270	-0.009414	0.023232	-0.062868	0.346495	-0.169693	426/426	13	5	2	keep	TFL-5 funding carry: avg_corr 0.357->0.346 (anti-corr w/ CTL), composite +0.004
+-------	0.001402	0.063270	-0.018026	0.023232	-0.062868	0.347446	-0.172321	426/426	13	5	1	discard	TFS-2 diff 7->14: TFS IC -0.009 (more noise in longer window), composite -0.003
+-------	-0.009900	0.063270	-0.018026	-0.021976	-0.062868	0.483038	-0.251419	427/427	13	5	2	discard	CTL-4 negative TSMOM reversal: abs(r) penalizes anti-corr same as positive corr; avg_corr exploded 0.346->0.483
+c1e1f40	0.004593	0.063270	-0.009414	0.027383	-0.062868	0.346310	-0.168562	426/426	13	5	1	keep	CTL-3 net long liq (liq_long-liq_short): CTL IC 0.023->0.027, composite +0.001
+-------	0.004501	0.063270	-0.009414	0.027383	-0.063233	0.379928	-0.185462	426/426	13	5	2	discard	CTS-3 L/S momentum: L/S pct_change correlated with price momentum, avg_corr 0.346->0.380
+7c34a44	0.004706	0.063722	-0.009414	0.027383	-0.062868	0.315862	-0.153225	426/426	13	5	1	keep	TFL-2 OI-growth weighting: mcap-inverse->OI-growth rank, avg_corr 0.346->0.316 (more asset-specific XSMOM), composite +0.015
+9b2c50f	0.004029	0.061014	-0.009414	0.027383	-0.062868	0.293767	-0.142855	426/426	13	5	1	keep	TFL-4 volume-trend replaces breadth: asset-specific, avg_corr 0.316->0.294 (market-wide common factor removed), composite +0.010
+84e781c	0.018504	0.061014	0.048487	0.027383	-0.062868	0.289139	-0.126065	426/426	13	5	1	keep	TFS-3 asset-specific price-vs-63dMA: replaces market-wide breadth, TFS IC -0.009->+0.048 (now predicts downtrends correctly), composite +0.017

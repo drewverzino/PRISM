@@ -75,10 +75,12 @@ class CTSBook(BaseBook):
             c3 = _cts_leverage_crowding(leverage)
             c4 = _cts_attention_fomo(google_svi, btc_trend)
 
-            # Activation gate
+            # Activation gate — tighter than CTL: requires ≥3/4 for full strength.
+            # In a persistent bull market, 2/4 conditions (MVRV + funding) often coexist
+            # without a genuine top forming.  Requiring 3/4 filters to genuine extremes.
             components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
             n_active = (components.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
-            scale = n_active.apply(lambda n: 1.0 if n >= 2 else (0.30 if n == 1 else 0.0))
+            scale = n_active.apply(lambda n: 1.0 if n >= 3 else (0.30 if n >= 2 else 0.0))
 
             # Weighted blend (NaN components replaced with 0)
             blend = (
