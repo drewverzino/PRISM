@@ -613,8 +613,14 @@ PBO (trial-count-independent) at 0.125 provides the stronger overfitting test.
 (weight redistribution). Weight redistribution reduces temporal variance by ensuring
 the strategy behaves consistently regardless of whether CTL/CTS happen to fire.
 
-**IS backtest:** Sharpe 0.63, CAGR 2.5%, max DD -5.1%, 194 weeks.
-Realized vol ~5% vs 15% target. Not deployment-ready at current sizing.
+**IS backtest (full pipeline, 2026-04-04 post-transition-gating):**
+Sharpe 0.61, CAGR 7.6%, MaxDD -17.4%, 194 weeks, realized vol ~12.5%.
+Compared to pre-session-3: CAGR 2.5%→7.6% (3×), vol 5%→12.5% (2.5×).
+Sharpe held steady (0.63→0.61) — signal edge preserved while positions scaled up.
+
+**Full pipeline vs. Tier 3 eval gap:** Full pipeline (Sharpe 0.61, vol ~12.5%) is below
+Tier 3 eval (Sharpe 0.741, vol ~19.6%) because production pipeline applies CUSUM gating,
+granularity filter, and drawdown scaling — all compress positions.
 
 **Position sizing investigation findings (2026-04-03):**
 Diagnostic script (`scripts/sizing_diagnostic.py`) traced the full sizing chain.
@@ -633,7 +639,8 @@ outcomes above base rate (~33% for +12%/-6% asymmetric barriers). Kept as infras
 - Correlation-adjusted divisor: sqrt(N/(1+(N-1)*rho)) replaces sqrt(N) (~1.7x positions)
 - Raise target_scale 0.25 -> 0.50 (~2x signal magnitude)
 - Soften CUSUM from binary to decaying gate (more contrarian persistence)
-Combined estimate: realized vol ~5% -> ~15%, CAGR ~2.5% -> ~10%.
+Combined estimate: realized vol ~12.5% -> ~15-18%, CAGR ~7.6% -> ~10-15%.
+Note: transition gating already closed ~60% of the sizing gap (vol 5%→12.5%).
 
 **Key implementation notes:**
 - CTL-1/CTS-1 use frac-diff MVRV only (NUPL dropped -- r=0.997 after frac-diff)

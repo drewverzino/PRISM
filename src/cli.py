@@ -317,9 +317,25 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
         vol_t = pd.Series({sym: fs.parkinson_vol(sym, 21).iloc[-1] for sym in symbols})
         exposure = regime_weights.loc[last_date, "exposure_scalar"]
 
+        # Rolling avg pairwise correlation for diversification divisor
+        returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+        dt_idx = returns_panel.index.searchsorted(last_date)
+        if dt_idx >= 30:
+            tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+            if tail.shape[1] >= 2:
+                corr_matrix = tail.corr().values.copy()
+                np.fill_diagonal(corr_matrix, 0)
+                nn = corr_matrix.shape[0]
+                avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+            else:
+                avg_corr = 0.5
+        else:
+            avg_corr = 0.5
+
         weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=nav,
             exposure_scalar=exposure,
+            avg_correlation=avg_corr,
         )
         weights = apply_granularity_filter(weights, nav)
 
@@ -395,9 +411,24 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
             })
             exposure = regime_weights.loc[dt, "exposure_scalar"] if dt in regime_weights.index else 0.7
 
+            # Rolling avg pairwise correlation for diversification divisor
+            dt_idx = returns_panel.index.searchsorted(dt)
+            if dt_idx >= 30:
+                tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+                if tail.shape[1] >= 2:
+                    corr_matrix = tail.corr().values.copy()
+                    np.fill_diagonal(corr_matrix, 0)
+                    nn = corr_matrix.shape[0]
+                    avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+                else:
+                    avg_corr = 0.5
+            else:
+                avg_corr = 0.5
+
             weights = compute_target_weights(
                 forecasts_t, conviction_t, vol_t, nav=current_nav,
                 exposure_scalar=exposure,
+                avg_correlation=avg_corr,
             )
             weights = apply_granularity_filter(weights, current_nav)
             weights = rm.apply(weights, current_nav)
