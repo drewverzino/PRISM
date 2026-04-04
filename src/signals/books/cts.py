@@ -96,23 +96,33 @@ class CTSBook(BaseBook):
 # ---------------------------------------------------------------------------
 
 def _cts_cycle_top(mvrv_fd: pd.Series) -> pd.Series:
-    """CTS-1: MVRV overvaluation signal (weight 0.30).
+    """CTS-1: MVRV decline from elevated levels (weight 0.30).
 
-    Input is fractionally-differenced MVRV (d=0.4). Since frac-diff is
-    stationary, a 63d z-score window normalizes only against the recent 2
-    months — when MVRV stays elevated for >63 days in a bull market, the
-    z-score resets toward zero and CTS-1 stops firing.
+    Input is fractionally-differenced MVRV (d=0.4). Instead of firing
+    whenever MVRV is elevated (persistent in bull markets, anti-predictive
+    at 7d), this version gates on MVRV DECLINE: only fires when MVRV
+    is above its 252d mean AND its 14d change is negative.
 
-    CHANGED: window expanded 63d → 252d (annual context). The 252d window
-    requires frac-diff MVRV to be elevated vs the full-year distribution,
-    making CTS-1 fire less persistently during sustained uptrends and more
-    selectively at genuine cycle extremes.
+    This converts CTS-1 from a persistent level signal into an event-
+    driven reversal signal. Elevated MVRV declining = market cap falling
+    relative to realized value = value destruction beginning. This
+    captures the actual START of the cycle top, not just "MVRV is high."
 
-    Uses zscore_window_63d × 4 = 252 (derived; no new free parameter).
+    Reuses zscore_window_63d × 4 = 252 for level normalization and
+    tfs_funding_window = 14 for decline detection — no new parameters.
     """
     if mvrv_fd.empty:
         return pd.Series(dtype=float)
-    return (-z_score_normalize(mvrv_fd, window=252)).clip(-1, 1)
+    # MVRV elevated relative to annual context
+    mvrv_z = z_score_normalize(mvrv_fd, window=252)
+    mvrv_elevated = (mvrv_z > 0).astype(float)  # above 252d mean
+    # MVRV declining over 14 days
+    mvrv_declining = (mvrv_fd.diff(14) < 0).astype(float)
+    # Combined: elevated AND declining = reversal from top
+    reversal = mvrv_elevated * mvrv_declining
+    # Scale by how elevated MVRV is (higher = more conviction)
+    raw = reversal * mvrv_z.clip(lower=0)
+    return (-z_score_normalize(raw, window=63)).clip(-1, 1)
 
 
 def _cts_sustained_funding(
