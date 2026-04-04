@@ -98,22 +98,30 @@ class CTLBook(BaseBook):
 # ---------------------------------------------------------------------------
 
 def _ctl_cycle_position(mvrv_fd: pd.Series) -> pd.Series:
-    """CTL-1: MVRV undervaluation signal (weight 0.35).
+    """CTL-1: MVRV recovery from undervaluation (weight 0.35).
 
-    CHANGED FROM v1: Input is fractionally-differenced MVRV (d=0.4).
-    Normalization window reduced from 252 → 63 days because frac-diff
-    preserves the long-run memory the 252d window was attempting to capture.
+    CHANGED: Apply recovery gating — same principle as CTS decline-gating
+    but inverted. Instead of firing whenever MVRV is below mean (persistent
+    in bear markets), fires when MVRV is low AND recovering (14d change
+    positive). Captures the actual start of the cycle bottom recovery.
 
-    NUPL removed: r=0.997 with MVRV after frac-diff (NUPL = (MVRV-1)/MVRV,
-    mathematically linked). The 50/50 blend was cosmetically two signals
-    but functionally one. Using MVRV alone is cleaner and avoids
-    double-counting in the activation gate.
+    Input is fractionally-differenced MVRV (d=0.4). NUPL removed (r=0.997).
 
-    Low frac-diff MVRV = realized market cap well below cost basis = bullish.
+    Reuses zscore_window_63d=63 for normalization and tfs_funding_window=14
+    for recovery detection — no new parameters.
     """
     if mvrv_fd.empty:
         return pd.Series(dtype=float)
-    return z_score_normalize(-mvrv_fd, window=63).clip(-1, 1)
+    # MVRV below its 63d mean (undervalued)
+    mvrv_z = z_score_normalize(-mvrv_fd, window=63)
+    mvrv_undervalued = (mvrv_z > 0).astype(float)  # inverted: positive = undervalued
+    # MVRV recovering over 14 days (was low, now rising)
+    mvrv_recovering = (mvrv_fd.diff(14) > 0).astype(float)
+    # Combined: undervalued AND recovering = cycle bottom confirmed
+    recovery = mvrv_undervalued * mvrv_recovering
+    # Scale by how undervalued (higher z = more conviction)
+    raw = recovery * mvrv_z.clip(lower=0)
+    return z_score_normalize(raw, window=63).clip(-1, 1)
 
 
 def _ctl_funding_extreme(
