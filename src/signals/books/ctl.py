@@ -85,14 +85,9 @@ class CTLBook(BaseBook):
                 liq.get("liq_short", pd.Series(dtype=float)),
                 close,
             )
-            # CTL-4: L/S ratio extreme (all assets) — replaces VIX fear.
-            # When L/S ratio is very low (too many shorts), market is
-            # positioned bearishly → contrarian long opportunity.
-            # Available for all 5 assets (vs VIX which was BTC/ETH only),
-            # strengthening CTL for alts. Track 3 (Data Sources).
-            ls_ratio = fs.long_short_ratio(sym)
-            if not ls_ratio.empty:
-                c4 = _ctl_ls_ratio_extreme(ls_ratio)
+            # CTL-4: VIX fear for BTC/ETH only (same scope as prior DVOL)
+            if sym in ("BTC", "ETH"):
+                c4 = _ctl_vix_fear(vix, close)
             else:
                 c4 = pd.Series(np.nan, index=close.index)
 
@@ -247,37 +242,4 @@ def _ctl_vix_fear(vix: pd.Series, close: pd.Series) -> pd.Series:
     vix_aligned = vix_z.reindex(close.index, method="ffill")
     # Combined: high VIX during bounce from decline = fear + recovery = contrarian long
     raw = vix_aligned * crypto_bounce
-    return z_score_normalize(raw, window=63).clip(-1, 1)
-
-
-def _ctl_ls_ratio_extreme(ls_ratio: pd.Series) -> pd.Series:
-    """CTL-4: L/S ratio extreme low — crowded shorts (weight 0.15).
-
-    When the long/short ratio is very low (many shorts vs longs), the
-    market is positioned bearishly.  Extreme short positioning tends to
-    precede short squeezes as shorts cover.  This is a different cut of
-    positioning data from CTL-2 (funding rate):
-    - CTL-2: cost of maintaining shorts (funding payment direction)
-    - CTL-4: headcount of short vs long positions (account ratio)
-
-    Available for all 5 assets (unlike VIX fear which was BTC/ETH only),
-    strengthening CTL for alts where CTL-1 (MVRV) is unavailable.
-
-    Uses recovery gating (same pattern as CTL-1): fires when L/S is
-    depressed AND recovering (rising from low), capturing the start of
-    the short squeeze rather than persistent bear positioning.
-
-    Reuses zscore_window_63d=63, 14d for recovery detection — no new params.
-    """
-    if ls_ratio.empty:
-        return pd.Series(dtype=float)
-    # L/S ratio depressed = below 63d mean (z-score < 0)
-    ls_z = z_score_normalize(ls_ratio, window=63)
-    depressed = (ls_z < 0).astype(float)
-    # L/S ratio recovering over 14 days (rising from depressed levels)
-    recovering = (ls_ratio.diff(14) > 0).astype(float)
-    # Combined: depressed AND recovering = shorts covering
-    reversal = depressed * recovering
-    # Scale by how depressed (more negative z = more conviction)
-    raw = reversal * (-ls_z).clip(lower=0)
     return z_score_normalize(raw, window=63).clip(-1, 1)
