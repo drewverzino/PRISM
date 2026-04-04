@@ -144,7 +144,11 @@ Map your experiments to the 15 tracks in program.md:
 4. Every keep must pass Tier 1 (IC + corr), and important changes must pass Tier 3 (CPCV + PBO).
 5. If you hit 5 consecutive discards on a track, mark it exhausted and rotate.
 6. Update understanding.md with every finding (positive or negative).
-7. Write a morning report at session end.
+7. Checkpoint every 5 experiments. Progress report every 15.
+8. When all Tier A items tested, re-run diagnostics and move to Tier B.
+9. **Run indefinitely.** Do not stop unless you hit a hard stop condition or the user tells you to.
+10. When you exhaust the research agenda through Tier D, re-run diagnostics — the
+    strategy may have changed enough to reveal new weaknesses worth investigating.
 
 ### Evaluation commands
 ```bash
@@ -164,12 +168,26 @@ uv run python autoresearch/diagnose.py
 uv run pytest tests/ -q --tb=line
 ```
 
-### Stopping criteria
-- Per-track exhaustion: 5 consecutive discards on the same track
-- Agenda completion: all Tier A items tested
-- Parameter budget: hitting 20/25 (soft cap)
-- Plateau: 3 consecutive experiments across different tracks all discard
-- Session time limit: ~20 experiments or context exhaustion
+### Session duration
+**This session runs indefinitely until the user tells you to stop.** There is
+no experiment count limit or time limit. When you hit track exhaustion, agenda
+completion, or plateau — checkpoint and re-orient (re-run diagnostics, rebuild
+agenda), then keep going. Move through the research agenda tiers: A → B → C → D.
+
+### Checkpoint-and-continue events (do NOT stop)
+- Per-track exhaustion: 5 consecutive discards → re-run diagnostics, rebuild agenda
+- Agenda completion: all items addressed → re-run diagnostics, new agenda
+- Plateau: 3 consecutive discards across different tracks → try different category
+- Full rotation failure: zero keeps in one agenda pass → move to next tier
+
+### Hard stops (actually stop)
+- Parameter budget hard cap: 25 with no removal candidate
+- PBO veto failure: PBO > 0.30 that can't be fixed by reverting
+- User instruction to stop
+
+### Periodic checkpoints (context management)
+- Every 5 experiments: write checkpoint.md, commit
+- Every 15 experiments: Tier 3 eval, progress report, re-run diagnostics
 
 ### Anti-patterns to avoid
 - Do NOT modify evaluate.py, diagnose.py, evaluate_portfolio.py, evaluate_robustness.py

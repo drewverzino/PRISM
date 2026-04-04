@@ -349,7 +349,7 @@ drawdown anatomy.
 - Per-track exhaustion: 5 consecutive discards
 - Tracks re-openable if diagnostic identifies new weakness AND evaluation
   function changed since exhaustion
-- Session stops when all tracks with agenda items are exhausted
+- When all agenda tracks exhausted: re-run diagnostics and rebuild agenda (checkpoint-and-continue)
 
 ---
 
@@ -456,17 +456,54 @@ Rules:
 
 ## Stopping Criteria
 
-Five criteria — any one triggers a graceful exit:
+**This session runs indefinitely until the user tells you to stop.**
+There are NO automatic session-ending triggers. Instead, events that previously
+ended the session now trigger a **checkpoint-and-continue** cycle.
 
-1. **Per-track exhaustion:** 5 consecutive discards on a track marks it exhausted.
-   Session stops when ALL tracks with agenda items are exhausted.
-2. **Agenda completion:** All agenda items addressed (new in v2).
-3. **Parameter budget:** Hard cap 25, soft cap 20. Past 25 with no removal
-   candidate: full stop.
-4. **Portfolio score plateau:** 3 consecutive experiments with change < 0.005
-   across different tracks.
-5. **Full rotation failure:** One pass through agenda-relevant tracks with zero
-   keeps.
+### Checkpoint-and-Continue Events
+
+When any of these occur, write a checkpoint and re-orient, but DO NOT STOP:
+
+1. **Per-track exhaustion:** 5 consecutive discards marks a track exhausted.
+   When all agenda tracks are exhausted → **re-run diagnostics** (Phase 0 again),
+   rebuild agenda from fresh diagnostic findings. Tracks can reopen if the
+   diagnostic reveals new weaknesses.
+
+2. **Agenda completion:** All agenda items addressed → checkpoint, re-run
+   diagnostics, build a new agenda. The strategy may have changed enough
+   that new weaknesses have appeared.
+
+3. **Portfolio score plateau:** 3 consecutive experiments with change < 0.005
+   across different tracks → checkpoint, re-run diagnostics with fresh eyes.
+   Try a different category from the research agenda (docs/research_agenda.md).
+
+4. **Full rotation failure:** One pass through agenda-relevant tracks with zero
+   keeps → checkpoint, write what was learned. Re-orient: move to the next
+   tier of the research agenda (A → B → C → D).
+
+### Hard Stops (actually stop the session)
+
+Only these conditions cause a true session stop:
+
+1. **Parameter budget hard cap:** Past 25 with no removal candidate.
+2. **PBO veto failure:** If PBO exceeds 0.30 and cannot be fixed by reverting
+   the last experiment, stop and flag for human review.
+3. **User instruction:** The user tells you to stop.
+
+### Periodic Checkpoints (context management)
+
+Every **5 experiments**, regardless of keep/discard status:
+1. Write `autoresearch/notes/checkpoint.md` with current state
+2. Commit all changes: `autoresearch: checkpoint after N experiments`
+3. Update `autoresearch/notes/understanding.md` with any new findings
+
+Every **15 experiments** (or when re-running diagnostics):
+1. Run Tier 3 eval to confirm portfolio health
+2. Write a progress report to `autoresearch/notes/progress_YYYYMMDD_N.md`
+3. Re-run `autoresearch/diagnose.py` and rebuild agenda if needed
+
+This ensures the agent can survive context window compression and resume
+from checkpoint if the session is interrupted.
 
 ---
 
@@ -698,7 +735,7 @@ On Tier B/C experiments, the `rationale` field contains the documented justifica
 
 ## Morning Report
 
-When stopping criteria fire, generate `autoresearch/notes/morning_report_YYYYMMDD.md`:
+Generate on hard stops and every 15 experiments. File: `autoresearch/notes/morning_report_YYYYMMDD_sN.md`:
 
 ```
 # Overnight Autoresearch Report — YYYY-MM-DD
@@ -1009,11 +1046,26 @@ books is a genuinely strong result.
 
 ## Graceful Exit
 
-When any stopping criterion fires:
+Only triggered by a hard stop (parameter budget breach, PBO veto failure,
+or user instruction to stop).
+
+When a hard stop fires:
 
 1. Write final checkpoint (`autoresearch/notes/checkpoint.md`)
-2. Run ablation pass (if >=3 keeps in this session)
+2. Run ablation pass (if >=3 keeps since last ablation)
 3. Update `autoresearch/notes/understanding.md`
 4. Generate morning report with agenda outcomes
 5. Commit: `autoresearch: session N complete -- [E] experiments, [K] kept`
 6. Stop cleanly. Do not attempt further experiments.
+
+### Checkpoint-and-Continue (NOT a stop)
+
+When a checkpoint-and-continue event fires (track exhaustion, agenda completion,
+plateau, rotation failure):
+
+1. Write checkpoint to `autoresearch/notes/checkpoint.md`
+2. Run ablation pass if >=3 keeps since last ablation
+3. Update `autoresearch/notes/understanding.md` with findings so far
+4. Commit: `autoresearch: checkpoint after N experiments, K keeps`
+5. **Re-run Phase 0:** Run diagnostics, rebuild agenda
+6. **Continue experimenting** from the new agenda
