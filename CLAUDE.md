@@ -572,17 +572,19 @@ Distribution: Trending ~21%, Choppy ~75%, Stress ~3%.
 with threshold=0.05. CTL/CTS signals zeroed on non-event days. Fires ~15-25 events/year
 for BTC. Wired into all 3 pipeline call sites via _compute_cusum_events(fs) in cli.py.
 
-**Autoresearch signal improvements (merged):** 12 experiments, 8 kept. Key changes:
-TFL-2 OI-growth weighting, TFL-4 volume-trend, TFL-5 funding carry, TFS-3 asset-specific
-MA deviation (IC flip -0.009->+0.048), CTL-3 net long liquidation, CTS-3 OI exhaustion,
-CTS-1 window 252d. Combined: avg book correlation 0.357->0.249, composite -0.174->-0.105.
+**Autoresearch signal improvements (merged across 4 sessions, 50 experiments, 20 kept):**
+Sessions 1-2 (24 exp, 10 kept): Per-asset signals, DXY macro, OI exhaustion. composite -0.174->-0.095.
+Session 3 (13 exp, 5 kept): Transition gating pattern (MVRV recovery/decline, funding decline, reversal gating). composite -0.095->+0.009.
+Session 4 (13 exp, 5 kept): Regime scaling — autocorrelation (TFL TSMOM, CTS) + vol dispersion (TFL, CTL, TFS). composite +0.009->+0.012.
+Zero parameters added across all 4 sessions. All improvements from signal LOGIC changes.
+avg_corr: 0.357->0.082. Tier 3 Sharpe: 0.839, CAGR 18.1%, MaxDD -18.0%, Calmar 1.009.
 
 ---
 
 ## Research status
 
-**Latest state (as of 2026-04-03):** All five layers + CLI + CUSUM integration complete.
-427 tests passing. All four validation gates pass. Autoresearch signal improvements merged.
+**Latest state (as of 2026-04-04):** All five layers + CLI + CUSUM integration complete.
+428 tests passing. All four validation gates pass. 4 autoresearch sessions complete (50 exp, 20 kept).
 
 **Completed layers:**
 
@@ -597,29 +599,30 @@ CTS-1 window 252d. Combined: avg book correlation 0.357->0.249, composite -0.174
 | Notebooks 00-13 (full suite) | Done | `notebooks/` | -- |
 | Autoresearch framework (overnight mode, tiered eval, smart stopping) | Done | `autoresearch/` | -- |
 
-**Validation results (2026-04-03, post-position-sizing investigation, all gates PASS):**
+**Validation results (2026-04-04, post-session-4 regime scaling, all gates PASS):**
 
 | Gate | Result | Threshold | Status |
 |------|--------|-----------|--------|
-| CPCV | 12/15 paths positive (80%), mean Sharpe 0.695 | >=60% | **PASSED** |
-| PBO | 0.125 (best yet) | < 0.30 (conservative) | **PASSED** |
+| CPCV | 12/15 paths positive (80%), mean Sharpe 0.812 | >=60% | **PASSED** |
+| PBO | 0.250 | < 0.30 (conservative) | **PASSED** |
 | DSR | p ~ 0.0000 (1 trial) | p < 0.05 | **PASSED** |
 | Regime stability | 4/4 cells positive | >=3/4 | **PASSED** |
 
 **DSR trial count caveat:** DSR passes at 1 trial but fails at >=2.
-PBO (trial-count-independent) at 0.125 provides the stronger overfitting test.
+PBO (trial-count-independent) at 0.250 provides the stronger overfitting test.
 
 **PBO progression:** 0.375 (first run) -> 0.250 (autoresearch + CUSUM) -> 0.125
-(weight redistribution). Weight redistribution reduces temporal variance by ensuring
-the strategy behaves consistently regardless of whether CTL/CTS happen to fire.
+(weight redistribution) -> 0.250 (session 4 regime scaling). Slight PBO increase
+from 0.125->0.250 with session 4 changes, but still well within threshold.
+CPCV mean Sharpe improved 0.695->0.812 (+17%).
 
-**IS backtest (full pipeline, 2026-04-04 post-transition-gating):**
-Sharpe 0.61, CAGR 7.6%, MaxDD -17.4%, 194 weeks, realized vol ~12.5%.
-Compared to pre-session-3: CAGR 2.5%→7.6% (3×), vol 5%→12.5% (2.5×).
-Sharpe held steady (0.63→0.61) — signal edge preserved while positions scaled up.
+**IS backtest (full pipeline, 2026-04-04 post-session-4 regime scaling):**
+Sharpe 0.60, CAGR 8.4%, MaxDD -18.2%, 194 weeks.
+Compared to pre-session-4: CAGR 7.6%→8.4%, MaxDD -17.4%→-18.2% (slight loosening).
+Sharpe held steady at 0.60-0.61 across sessions — signal edge preserved.
 
-**Full pipeline vs. Tier 3 eval gap:** Full pipeline (Sharpe 0.61, vol ~12.5%) is below
-Tier 3 eval (Sharpe 0.741, vol ~19.6%) because production pipeline applies CUSUM gating,
+**Full pipeline vs. Tier 3 eval gap:** Full pipeline (Sharpe 0.60) is below
+Tier 3 eval (Sharpe 0.839) because production pipeline applies CUSUM gating,
 granularity filter, and drawdown scaling — all compress positions.
 
 **Position sizing investigation findings (2026-04-03):**
@@ -660,6 +663,14 @@ The vol gap (12.5% vs 15% target) is from the cumulative compression of risk lay
   (Tier 1 IC+corr → Tier 2 robustness → Tier 3 portfolio+CPCV), smart stopping
   (per-track exhaustion after 5 discards, param budget 15/20/25, rotation failure),
   morning report on session exit
+- **Session 4 regime scaling (Track 5):**
+  - TFL-1 TSMOM × autocorrelation scale (20d return autocorr → amplify in trending)
+  - CTS × mean-reversion autocorrelation scale (negative autocorr → amplify)
+  - TFL, CTL, TFS × vol dispersion scale (cross-asset Parkinson vol CoV, z→sigmoid [0.5,1.5])
+  - Zero new parameters. Pattern: persistent signals benefit from autocorr; all-asset/trend
+    books benefit from vol dispersion; event-driven signals do NOT benefit from additional gating.
+- Rolling avg pairwise correlation wired into portfolio constructor (30d window, both
+  construct and backtest paths) for correlation-adjusted diversification divisor
 
 **Parameter budget status:** 25 hard cap (15 baseline / 20 soft / 25 hard).
 Current count: 13/25. Correlation-adjusted divisor uses existing Ledoit-Wolf
