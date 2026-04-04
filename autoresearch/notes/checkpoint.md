@@ -1,40 +1,57 @@
 # Autoresearch Checkpoint
-**Updated:** 2026-04-04 (post-perps-expansion, pre-session-6)
-**Branch:** master
+**Updated:** 2026-04-04 23:02 (after experiment 79, session 6)
 
-## Current State (v2 freeze baseline)
-
-- Signal score (composite): 0.031740
-- IC breakdown: TFL=0.066 (7d), TFS=0.048 (3d), CTL=0.025 (7d), CTS=0.083 (28d)
+## Current State
+- Best composite: 0.032820 (experiment 79)
+- Baseline composite (session start): 0.031740
+- IC breakdown: TFL=0.070 TFS=0.049 CTL=0.025 CTS=0.083
 - Avg pairwise corr: 0.079
 - Param count: 13/25
+- Experiments this session: 5 run, 3 kept, 2 discarded
 
-## Tier 3 Results (post-perps-expansion)
+## Last 5 Experiments
+| # | Track | Status | Composite | Description |
+|---|-------|--------|-----------|-------------|
+| 75 | 2 | discard | 0.035299 | F&G asymmetric gating — CTL IC diluted by single-component fires |
+| 76 | 2 | discard | 0.032362 | DVOL VRP replaces VIX fear — no improvement, mean_ic dropped |
+| 77 | 1 | keep | 0.032741 | TFL breadth confirmation scaling — TFL IC +0.004 |
+| 78 | 1 | keep | 0.032799 | TFS mean-reversion autocorrelation scaling — TFS IC +0.0002 |
+| 79 | 8 | keep | 0.032820 | CTL vol term structure inversion scaling — CTL IC +0.0001 |
 
-- Sharpe: 1.347, CAGR: 30.2%, MaxDD: -14.8%, Calmar: 2.042
-- Sortino: 1.634, CPCV: 100% (15/15), mean Sharpe: 1.420
-- PBO: 0.250, portfolio_score: 1.651
+## Track Status
+| Track | Experiments | Keeps | Consecutive Discards | Status |
+|-------|-------------|-------|----------------------|--------|
+| 1 | 2 | 2 | 0 | active |
+| 2 | 2 | 0 | 2 | active |
+| 3 | 0 | 0 | 0 | active |
+| 4 | 0 | 0 | 0 | active |
+| 5 | 0 | 0 | 0 | active |
+| 6 | 0 | 0 | 0 | active |
+| 7 | 0 | 0 | 0 | active |
+| 8 | 1 | 1 | 0 | active |
+| 9 | 0 | 0 | 0 | active |
+| 10 | 0 | 0 | 0 | active |
+| 11 | 0 | 0 | 0 | active |
+| 12 | 0 | 0 | 0 | active |
+| 13 | 0 | 0 | 0 | active |
+| 14 | 0 | 0 | 0 | active |
+| 15 | 0 | 0 | 0 | active |
 
-## Full Pipeline IS Backtest
+## Held Experiments
+None
 
-- Sharpe: 0.96, CAGR: 15.8%, MaxDD: -14.0%, 194 weeks
-- Tier 3 → pipeline compression: ~71% pass-through
+## Failure Patterns (do NOT repeat)
+- F&G asymmetric gating: relaxing activation gates allows low-conviction fires that dilute IC
+- DVOL VRP: replacing VIX with DVOL VRP doesn't improve CTL, and unexplained CTS IC drop
 
-## Cumulative Experiments
+## Important Baseline Discovery
+The current baseline composite is 0.031740 — NOT the 0.038864 or 0.047864 from results.tsv.
+The IS/OOS split date shifted after perps expansion. All session 6 experiments are measured
+against this 0.031740 baseline. The improvements are: +0.001 (breadth), +0.00006 (TFS autocorr),
++0.00002 (CTL vol TS). Net session improvement: +0.00108 composite.
 
-| Session | Experiments | Kept | Key achievement |
-|---------|-------------|------|-----------------|
-| 1 | 14 | 8 | Per-asset signal optimization |
-| 2 | 10 | 2 | DXY macro + OI exhaustion |
-| 3 | 13 | 5 | Transition gating pattern |
-| 4 | 13 | 5 | Regime scaling (autocorr + vol dispersion) |
-| 5 | 16 | 5 | Signal-agreement modulation |
-| **Total** | **66** | **25** | |
-
-## Post-Session-5 Changes (not from autoresearch)
-
-- TFS/CTS expanded to SOL/LINK (diagnostic-validated, all gates pass)
-- AVAX excluded (90d funding data)
-- CTS 3-component mode for alts (activation >=2/3)
-- Full pipeline Sharpe 0.60→0.96, CPCV 93.3%→100%
-- FROZEN_CONFIG.md updated to v2
+## Next Hypotheses (ranked)
+1. CTS momentum suppression refinement: CTS fires against strong trends — add asymmetric momentum suppression (existing in combiner, but can signal-level suppression help IC?)
+2. Funding rate carry as TFS confirmation: funding declining + neg TSMOM = stronger short signal
+3. Cost-aware position sizing (Track 4, Tier B): reduce TFL 9x turnover
+4. CTL drawdown analysis (Track 13): diagnose the 3 DD episodes for targeted fix

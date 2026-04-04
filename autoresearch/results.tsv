@@ -76,3 +76,4 @@ dfcae7f	0.063523	0.065774	0.066214	0.024605	0.097500	0.082305	0.038832	449/449	1
 -------	0.055455	0.065774	0.048375	0.024749	0.082922	0.076978	0.032362	449/449	13	5	2	discard	CTL-4 DVOL VRP replaces VIX fear: CTL IC unchanged, avg_corr -0.005 but mean_ic -0.008, net composite -0.007	single	A
 84d2ab2	0.056485	0.069803	0.048375	0.024840	0.082922	0.079148	0.032741	449/449	13	5	1	keep	TFL breadth confirmation scaling: TFL IC +0.004, avg_corr -0.003, composite +0.001 vs baseline	single	A
 13bff10	0.056539	0.069803	0.048590	0.024840	0.082922	0.079132	0.032799	449/449	13	5	1	keep	TFS mean-reversion autocorrelation scaling: TFS IC +0.0002, composite +0.00006	single	A
+f1aaf4f	0.056561	0.069803	0.048590	0.024928	0.082922	0.079135	0.032820	449/449	13	5	8	keep	CTL vol term structure inversion scaling: CTL IC +0.0001, composite +0.00002	single	A
