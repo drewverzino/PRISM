@@ -199,10 +199,14 @@ def _ctl_vix_fear(vix: pd.Series, close: pd.Series) -> pd.Series:
         return pd.Series(dtype=float)
     # Z-score VIX: positive when VIX is elevated relative to recent history
     vix_z = z_score_normalize(vix, window=63)
-    # Gate: crypto asset must be declining (risk-off is hitting crypto)
-    crypto_decline = (close.pct_change(3) < 0).astype(float)
+    # Gate: crypto bouncing from a recent decline (3d > 0, 14d < -5%).
+    # This separates CTL from TFS temporally: TFS fires during the decline,
+    # CTL-4 fires at the start of recovery when VIX is still elevated.
+    ret_3d = close.pct_change(3)
+    ret_14d = close.pct_change(14)
+    crypto_bounce = ((ret_3d > 0) & (ret_14d < -0.05)).astype(float)
     # Align VIX (weekday) to crypto (daily) — ffill for weekends
     vix_aligned = vix_z.reindex(close.index, method="ffill")
-    # Combined: high VIX during crypto decline = fear = contrarian long
-    raw = vix_aligned * crypto_decline
+    # Combined: high VIX during bounce from decline = fear + recovery = contrarian long
+    raw = vix_aligned * crypto_bounce
     return z_score_normalize(raw, window=63).clip(-1, 1)
