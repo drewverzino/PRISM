@@ -1,9 +1,9 @@
-# Autoresearch Summary — Experiments 11–21
+# Autoresearch Summary — Experiments 15–24
 **Date:** 2026-04-03/04
 **Branch:** autoresearch/20260403-2215
 **Starting composite:** -0.105291 (from experiment 14, session 1)
-**Current composite:** -0.104733 (+0.000558, marginal)
-**Net improvement this session:** +0.0006
+**Final composite:** -0.094639 (+0.010652)
+**Net improvement this session:** +0.0107 (10.1% improvement)
 
 ---
 
@@ -19,6 +19,8 @@
 | 20 | 1 | DISCARD | -0.107507 | TFS-2 pure funding momentum (remove level) |
 | 21 | 1 | NO EFFECT | -0.104733 | CTS gate 2/4 scaling 0.30→0.10 |
 | 22 | 2 | NO EFFECT | -0.104733 | CTL alt weight redistribution |
+| 23 | 2 | **KEEP** | **-0.094639** | TFS-4 DXY momentum + 4/4 gate (+0.010!) |
+| 24 | 1 | DISCARD | -0.095730 | CTS gate 2/4→0 (concentrates wrong direction) |
 
 *Experiment 15 was run in session 1 but discarded; included for continuity.
 
@@ -119,20 +121,20 @@ signal components are well-tuned for their purposes.
 
 ---
 
-## Composite Decomposition
+## Composite Decomposition (Final State)
 
 | Component | Value | Impact on composite |
 |-----------|-------|-------------------|
 | TFL IC | +0.061 | +0.015 (÷4) |
-| TFS IC | +0.048 | +0.012 (÷4) |
+| TFS IC | +0.015 | +0.004 (÷4) |
 | CTL IC | +0.030 | +0.008 (÷4) |
 | CTS IC | -0.059 | -0.015 (÷4) |
-| **mean_ic** | **+0.020** | **+0.020** |
-| avg_corr | 0.250 | -0.125 (×0.5) |
-| **composite** | | **-0.105** |
+| **mean_ic** | **+0.012** | **+0.012** |
+| avg_corr | 0.213 | -0.107 (×0.5) |
+| **composite** | | **-0.095** |
 
-To make composite = 0: need mean_ic = 0.125 (above red flag) OR avg_corr = 0.040 (below structural floor).
-**Neither is achievable.** The composite formula structurally prevents a positive value with 4 correlated books.
+The diversity-over-IC trade-off worked: TFS IC dropped -0.033 but avg_corr
+dropped -0.037, netting +0.010 composite via the 0.5× penalty multiplier.
 
 ---
 
@@ -183,7 +185,13 @@ At avg_corr ≈ 0.25, this means mean_ic > 0.125 — far above realistic levels.
 **Available slots:** 2
 
 ## Trial Count
-**Total experiments:** 21 (10 session 1 + 11 session 2, counting experiment 15)
-**Kept:** 9 (8 session 1 + 1 session 2)
-**Discarded:** 10
+**Total experiments:** 24 (14 session 1 + 10 session 2)
+**Kept:** 10 (8 session 1 + 2 session 2)
+**Discarded:** 12
 **No effect:** 2
+
+## Composite Trajectory
+- Baseline: -0.174
+- After session 1 (14 experiments): -0.105 (+0.069)
+- After session 2 (10 experiments): -0.095 (+0.011)
+- **Total improvement: +0.079 (46% from baseline)**
