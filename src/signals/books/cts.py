@@ -98,7 +98,21 @@ class CTSBook(BaseBook):
             cts_regime_scale = (1.0 - 0.5 * autocorr).clip(0.5, 1.5)
             regime_s = cts_regime_scale.reindex(close.index).fillna(1.0)
 
-            scores[sym] = (blend * scale * regime_s).clip(-1, 0)
+            # Track 12: Momentum suppression gate (signal interaction).
+            # CTS should not fire against a strong uptrend — the contrarian
+            # short's edge is in mean-reverting regimes, not trend.  When 14d
+            # momentum is strongly positive (z > 1), suppress CTS proportionally.
+            # This goes beyond autocorrelation (which measures persistence) to
+            # directly suppress when the asset is in a strong uptrend.
+            # No new parameters — reuses 14d from TFS and 63d z-score window.
+            mom_14d = log_ret.rolling(14, min_periods=7).sum()
+            mom_z = z_score_normalize(mom_14d, window=63)
+            # Suppress when momentum is positive: scale = 1.0 when mom_z<=0,
+            # linearly down to 0.3 when mom_z>=2.0 (strong uptrend)
+            mom_suppress = (1.0 - 0.35 * mom_z.clip(0, 2)).clip(0.3, 1.0)
+            mom_s = mom_suppress.reindex(close.index).fillna(1.0)
+
+            scores[sym] = (blend * scale * regime_s * mom_s).clip(-1, 0)
 
         return pd.DataFrame(scores)
 
