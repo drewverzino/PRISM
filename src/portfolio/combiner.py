@@ -84,6 +84,7 @@ def compute_net_forecast(
     regime_weights: pd.DataFrame,
     normalize: bool = True,
     target_scale: float = 0.20,
+    cusum_events: pd.Index | None = None,
 ) -> pd.DataFrame:
     """Compute the net signed forecast per asset per date.
 
@@ -101,6 +102,10 @@ def compute_net_forecast(
         signal magnitude differences between books.
     target_scale:
         Target mean |signal| for normalization. Default 0.20.
+    cusum_events:
+        If provided, gate CTL/CTS signals: zero out on non-event days.
+        Pass the output of :func:`~src.portfolio.cusum.symmetric_cusum_filter`.
+        Default None (no gating — all CTL/CTS evaluations pass through).
 
     Returns
     -------
@@ -111,7 +116,14 @@ def compute_net_forecast(
     if normalize:
         scores = normalize_book_signals(book_scores, target_scale=target_scale)
     else:
-        scores = book_scores
+        scores = dict(book_scores)  # copy to avoid mutating input
+
+    # CUSUM gating: zero out CTL/CTS on non-event days
+    if cusum_events is not None:
+        from src.portfolio.cusum import gate_ctlcts_on_cusum
+        scores["ctl"], scores["cts"] = gate_ctlcts_on_cusum(
+            scores["ctl"], scores["cts"], cusum_events,
+        )
 
     # Get the common date index from regime weights
     dates = regime_weights.index
