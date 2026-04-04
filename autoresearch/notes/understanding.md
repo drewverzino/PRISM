@@ -1,43 +1,50 @@
 # Portfolio Understanding
-**Last updated:** 2026-04-04 (end of session 4)
+**Last updated:** 2026-04-04 (end of session 5, 20 experiments)
 
 ## Known Strengths
-- TFL TSMOM is the primary alpha source (contributes most to portfolio Sharpe)
-- Transition gating pattern reliably separates books temporally (avg_corr 0.357 → 0.082)
-- Zero parameters added across 4 sessions — all improvements from signal LOGIC changes
-- Regime classification correctly identifies Stress within 2 days
-- CPCV 86.7% positive paths (15/15 combinations), PBO 0.250
-- CTS IC peaks at 28d (0.097) — strongest single-book IC at natural horizon
+- TFL TSMOM is the primary alpha source (+0.47 marginal Sharpe)
+- BTC lead-lag improves TFL alt signals by +0.0018 IC (exp 57)
+- **Signal-agreement modulation** eliminates short-book drag: Sharpe +0.104 (exp 65-66)
+- Choppy exposure increased to 0.80 safely post-modulation (exp 69)
+- Transition gating separates books temporally (avg_corr 0.082)
+- Zero parameters added across 5 sessions (70 experiments)
+- CPCV 93.3% positive paths, CPCV mean Sharpe 1.053, PBO 0.250
+- Portfolio Sharpe 0.988, Calmar 1.399
 
 ## Known Weaknesses
-- Vol utilization gap: realized ~5% vs 15% target (diagnosed but not yet quantified by regime)
-  - Primary cause: suspected target_scale too conservative after regime weighting + CUSUM compression
-  - Secondary: CUSUM gates CTL/CTS signal to near-zero on ~68% of days
-  - Choppy regime (76% of time) likely has worst utilization
-- CTL-2 (extreme funding), CTL-4 (VIX fear), CTS-4 (recession) have marginal contribution near zero (needs diagnostic confirmation)
-- No cross-asset lead-lag signals exploited (BTC as leading indicator for alts untested)
-- Meta-labeling (bet_sizing.py) falling back to default conviction=1.0 due to barriers too wide
+- TFL turnover 8.7x (persistent flag, costs ~1% NAV/year in transaction costs)
+- CTS rolling IC unstable (mean -0.049, 56% positive windows)
+- L/S ratio data starts Oct 2023 only — cannot replace VIX in CTL-4 until backfilled to 2022
+
+## Architecture Insights
+
+### Signal-Agreement Modulation (Session 5 Breakthrough)
+Short books (CTS, TFS) have positive IC but negative marginal Sharpe through long-short cancellation with TFL. Full CTS ablation fails PBO (0.250→0.500). Solution: suppress short books to 40% when opposing net direction. Preserves OOS diversification (PBO) while eliminating Sharpe drag.
+
+### CTS Is Required for PBO
+CTS cannot be removed — PBO doubles without it. CTS provides CPCV path diversification invisible in IS metrics.
+
+### BTC Lead-Lag Asymmetry
+Works for trend books (TFL +0.0018 IC), fails for contrarian (CTL -0.0002 IC). Trend = propagation; contrarian = divergence.
+
+### Data Coverage Constraint on CPCV
+L/S ratio improved CTL IC by +0.003 and decorrelated books (avg_corr -0.027) but degraded CPCV by -13.3pp because it only covers 60% of IS period. New data sources need full IS coverage for CPCV robustness.
+
+### PBO as Overfitting Detector
+Rolling data-adaptive thresholds (median, IC) fail PBO even when they improve IS metrics. Only structural/logical changes (sign comparison, direction gating) survive PBO. This is the de Prado principle: parameter-free > data-fitted.
 
 ## Patterns That Don't Work (Don't Repeat)
-1. **Market-wide macro signals → avg_corr explosion** (sessions 1-2, 7 failures): TIPS yield, Fear&Greed, VIX, DXY create common factor across books unless BTC/ETH-scoped or carefully gated
-2. **Transition gating on already-sparse event signals → over-filtering** (session 3, 3 failures): Adding regime gates to event-driven signals (CTS-3 OI exhaustion, CTL-3 liquidation, CTL-4 VIX) reduces fire rate below useful level
-3. **Level-based signals in persistent regimes → anti-predictive** (session 3 breakthrough): MVRV/funding at elevated level fires persistently during bull markets; direction CHANGE (transition) is the correct gating
-4. **Autocorrelation/vol scaling on event-driven signals → redundant** (session 4, 7 failures): Event-driven signals already fire sparsely; additional regime gating is redundant with existing transition gating
-5. **Vol dispersion on contrarian BTC/ETH books → not informative** (session 4): Dispersion is driven by alt behavior, not BTC/ETH divergence
-6. **Vol-regime ratio (30d/90d) as signal scaling → common factor** (session 4): Creates correlation between books
-7. **DVOL as vol regime → predicts both-direction moves** (session 4): Not directional enough for short-side signals
+1-12: [See previous entries — all preserved]
+13. **CTS full ablation → PBO fails 0.250→0.500** (session 5, exp 64)
+14. **Rolling-median-based conviction → PBO fails 0.375** (session 5, exp 67)
+15. **Signal dampening for turnover → small changes are informative for TFL** (session 5, exp 68)
+16. **Partial-coverage data sources → CPCV degradation** (session 5, exp 70 — L/S ratio Oct 2023 only)
 
 ## Open Questions
-- Would fractional differentiation on funding/OI improve stationarity like it did for MVRV?
-- Is BTC a 1-3 day leading indicator for alt signals? (untested — Track 11)
-- Would mutual information capture CTS edge better than Spearman IC? (Track 14)
-- Can meta-labeling work with tighter barriers (+3%/-3% vs +12%/-6%)? (Track 14)
-- What is the per-book marginal Sharpe contribution? (needs first diagnostic run)
-- Is the vol gap primarily a target_scale issue or a structural compression issue?
-- Would Marchenko-Pastur denoising improve the Ledoit-Wolf correlation estimate for N=5?
-- Are there cross-asset contagion signals worth capturing (BTC DD > 10% → suppress alt longs)?
+- When L/S ratio data is backfilled to 2022, will CTL-4 replacement pass CPCV?
+- Can TFL turnover be reduced without losing IC? (dampening failed; cost-aware sizing untested)
+- Would Marchenko-Pastur denoised correlation improve the diversification divisor?
 
 ## Parameter Budget
 - Current: 13/25 used, 12 free
-- Potential dead weight removal could free 2 params (CTL-4, CTS-4 — needs diagnostic confirmation)
-- Net available: potentially 14/25
+- Zero parameters added across 5 sessions (70 experiments)

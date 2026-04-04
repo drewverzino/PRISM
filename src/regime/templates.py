@@ -37,8 +37,8 @@ BOOK_WEIGHTS: dict[int, dict[str, float]] = {
 
 EXPOSURE_SCALAR: dict[int, float] = {
     TRENDING: 1.00,
-    CHOPPY:   0.70,
-    STRESS:   0.40,
+    CHOPPY:   0.80,  # Track 5: increased from 0.70 — signal-agreement modulation
+    STRESS:   0.40,  # now handles short-book conflicts that made 0.70 necessary
 }
 
 # ---------------------------------------------------------------------------
