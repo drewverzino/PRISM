@@ -54,6 +54,20 @@ class CTLBook(BaseBook):
         # VIX is a market-wide signal — load once outside the loop
         vix = fs.vix()
 
+        # Track 5: Cross-asset vol dispersion as regime metric.
+        # High vol dispersion = assets diverging (some crashing, some stable)
+        # = contrarian opportunities more differentiated.
+        # Low vol dispersion = assets correlated = less signal differentiation.
+        # Uses existing Parkinson vol (21d window) — no new parameters.
+        vol_panel = pd.DataFrame({
+            sym: fs.parkinson_vol(sym, window=21)
+            for sym in fs._symbols
+        })
+        vol_dispersion = vol_panel.std(axis=1) / (vol_panel.mean(axis=1) + 1e-8)
+        # Normalize: z-score then sigmoid to [0.5, 1.5] range
+        vol_disp_z = z_score_normalize(vol_dispersion, window=63)
+        vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             close = fs.close(sym)
@@ -88,7 +102,9 @@ class CTLBook(BaseBook):
                 + 0.15 * c4.reindex(close.index).fillna(0)
             ).clip(0, 1)  # CTL is long-only — floor at 0
 
-            scores[sym] = (blend * scale).clip(0, 1)
+            # Apply vol dispersion scaling
+            vd = vol_disp_scale.reindex(close.index).fillna(1.0)
+            scores[sym] = (blend * scale * vd).clip(0, 1)
 
         return pd.DataFrame(scores)
 
