@@ -353,6 +353,12 @@ uv run python -m src report holdout  # TOUCH ONLY ONCE — see holdout disciplin
 # --- Paper trading ---
 uv run python -m src live compute-rebalance --nav 20000
 uv run python -m src live status
+
+# --- Autoresearch (overnight mode) ---
+# Tiered evaluation
+uv run python autoresearch/evaluate.py              # Tier 1: IC + correlation (every experiment)
+uv run python autoresearch/evaluate_robustness.py    # Tier 2: IC decay, rolling IC, turnover (every keep)
+uv run python autoresearch/evaluate_portfolio.py     # Tier 3: full backtest + CPCV + PBO (every 5th keep)
 ```
 
 ---
@@ -589,7 +595,7 @@ CTS-1 window 252d. Combined: avg book correlation 0.357->0.249, composite -0.174
 | Validation — CPCV + PBO + DSR + regime stability + holdout | Done | `src/validation/` | 36 |
 | CLI wiring (all commands, CUSUM in all pipeline call sites) | Done | `src/cli.py` | -- |
 | Notebooks 00-13 (full suite) | Done | `notebooks/` | -- |
-| Autoresearch framework (12 experiments, 8 kept) | Done | `autoresearch/` | -- |
+| Autoresearch framework (overnight mode, tiered eval, smart stopping) | Done | `autoresearch/` | -- |
 
 **Validation results (2026-04-03, post-position-sizing investigation, all gates PASS):**
 
@@ -638,11 +644,15 @@ Combined estimate: realized vol ~5% -> ~15%, CAGR ~2.5% -> ~10%.
 - Granularity filter: $50 minimum position notional
 - Portfolio vol target: 15%, max +/-30% per asset, max 2.0x gross leverage
 - Drawdown scaling: linear 1.0->0.0 over 0%->-30% DD, asymmetric half-rate recovery
+- Autoresearch overnight mode: context checkpoints every 5 experiments, tiered eval
+  (Tier 1 IC+corr → Tier 2 robustness → Tier 3 portfolio+CPCV), smart stopping
+  (per-track exhaustion after 5 discards, param budget 15/20/25, rotation failure),
+  morning report on session exit
 
-**Parameter budget status:** 15 free parameters maximum (see spec v2 SS9.4).
-Current count: 15/15. Correlation-adjusted divisor uses existing Ledoit-Wolf
+**Parameter budget status:** 25 hard cap (15 baseline / 20 soft / 25 hard).
+Current count: 13/25. Correlation-adjusted divisor uses existing Ledoit-Wolf
 covariance (no new parameters). target_scale is calibration, not optimization.
-Current count: 15/15. Budget is exhausted -- do not add parameters without removing others.
+Above 20 params: 1-in-1-out zone (must remove one to add one).
 
 ---
 
