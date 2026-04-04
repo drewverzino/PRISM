@@ -7,7 +7,7 @@ Signal budget
 35%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
 25%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
 15%  TFL-3  OI delta confirmation
-10%  TFL-4  Volume-trend confirmation (asset-specific; volume surge in uptrend)
+10%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
 15%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
 
 No multi-confirm gate — TFL fires on any non-zero blend.
@@ -46,6 +46,8 @@ class TFLBook(BaseBook):
 
         # Panel-level signals (computed once)
         xsmom_panel = _tfl_xsmom(log_ret_panel, price_panel, fs)
+        # CME basis (BTC only) — loaded once outside the loop
+        cme_basis = fs.cme_basis()
 
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
@@ -60,11 +62,15 @@ class TFLBook(BaseBook):
                 dtype=float, index=tsmom.index
             )
             oi_confirm = _tfl_oi_confirm(oi, close)
-            vol_trend = _tfl_volume_trend(ohlcv, close)
+            # TFL-4: CME basis carry for BTC; volume-trend for all others
+            if sym == "BTC" and not cme_basis.empty:
+                trend_confirm = _tfl_cme_basis_carry(cme_basis, close)
+            else:
+                trend_confirm = _tfl_volume_trend(ohlcv, close)
             carry = _tfl_funding_carry(funding_ann)
             # Reindex onto tsmom's index (handles both empty and aligned series)
             oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
-            vol_t = vol_trend.reindex(tsmom.index).fillna(0)
+            vol_t = trend_confirm.reindex(tsmom.index).fillna(0)
             carry_r = carry.reindex(tsmom.index).fillna(0)
 
             scores[sym] = (
@@ -185,3 +191,37 @@ def _tfl_volume_trend(ohlcv: dict, close: pd.Series) -> pd.Series:
     vol_z = z_score_normalize(vol, window=50)
     price_dir = np.sign(close.pct_change(21))
     return (vol_z * price_dir).clip(-1, 1)
+
+
+def _tfl_cme_basis_carry(cme_basis: pd.Series, close: pd.Series) -> pd.Series:
+    """TFL-4 (BTC only): CME basis carry — institutional demand signal.
+
+    Positive CME futures basis (contango) = institutions paying a premium
+    for BTC futures exposure = institutional demand confirmation.  Captures
+    a different risk factor from TSMOM (price momentum) and funding rate
+    carry (retail perpetual market): the CME futures market is dominated
+    by institutional participants whose positioning intent is expressed
+    through the basis.
+
+    Used only for BTC (CME BTC=F futures contract). Non-BTC assets use
+    the volume-trend signal, preserving asset-specific diversity.
+
+    Theoretical basis: Cong, Li, Tang & Yang (2021): CME futures premium
+    captures institutional flow that predicts BTC returns.
+
+    Reuses zscore_window_63d=63 — no new parameters.
+
+    Parameters
+    ----------
+    cme_basis:
+        CME BTC futures basis (premium/spot - 1), weekday-frequency.
+    close:
+        BTC daily close price (used for index alignment).
+    """
+    if cme_basis.empty or close.empty:
+        return pd.Series(dtype=float)
+    # Z-score the basis: positive = contango (bullish institutional demand)
+    basis_z = z_score_normalize(cme_basis, window=63)
+    # Align weekday CME data to crypto daily index
+    basis_aligned = basis_z.reindex(close.index, method="ffill")
+    return basis_aligned.clip(-1, 1)

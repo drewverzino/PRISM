@@ -369,6 +369,23 @@ class FeatureStore:
             )
         return self._cache[key]  # type: ignore[return-value]
 
+    def cme_basis(self) -> pd.Series:
+        """CME BTC futures basis (futures premium / spot - 1), weekdays only.
+
+        Positive basis = contango = institutional demand for long BTC exposure.
+        Negative basis = backwardation = institutional selling pressure.
+        BTC-only data (from BTC=F futures contract via yfinance).
+        """
+        key = "cme_basis"
+        if key not in self._cache:
+            df = self._store.query("cme_basis", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["basis"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="basis")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
     def tips_10y(self) -> pd.Series:
         """TIPS 10Y real yield (FRED: DFII10), in percent, weekdays only."""
         key = "tips_10y"
