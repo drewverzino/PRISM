@@ -102,17 +102,21 @@ class CTSBook(BaseBook):
 def _cts_cycle_top(mvrv_fd: pd.Series) -> pd.Series:
     """CTS-1: MVRV overvaluation signal (weight 0.30).
 
-    CHANGED FROM v1: Input is fractionally-differenced MVRV (d=0.4).
-    High frac-diff MVRV = market cap meaningfully above cost basis = overvalued.
-    Note: successive cycle peaks register lower MVRV due to institutional
-    dampening post-ETF. Do not anchor on historical extremes from 2017/2021.
+    Input is fractionally-differenced MVRV (d=0.4). Since frac-diff is
+    stationary, a 63d z-score window normalizes only against the recent 2
+    months — when MVRV stays elevated for >63 days in a bull market, the
+    z-score resets toward zero and CTS-1 stops firing.
 
-    NUPL removed: r=0.997 with MVRV after frac-diff — redundant signal.
-    Window reduced from 252 → 63 days — frac-diff preserves cycle memory.
+    CHANGED: window expanded 63d → 252d (annual context). The 252d window
+    requires frac-diff MVRV to be elevated vs the full-year distribution,
+    making CTS-1 fire less persistently during sustained uptrends and more
+    selectively at genuine cycle extremes.
+
+    Uses zscore_window_63d × 4 = 252 (derived; no new free parameter).
     """
     if mvrv_fd.empty:
         return pd.Series(dtype=float)
-    return (-z_score_normalize(mvrv_fd, window=63)).clip(-1, 1)
+    return (-z_score_normalize(mvrv_fd, window=252)).clip(-1, 1)
 
 
 def _cts_sustained_funding(
