@@ -635,19 +635,24 @@ De Prado bet sizing module built (`src/portfolio/bet_sizing.py`) with meta-label
 logistic regression on triple-barrier labels. Finding: model can't predict barrier
 outcomes above base rate (~33% for +12%/-6% asymmetric barriers). Kept as infrastructure.
 
-**Remaining sizing fixes for deployment (NOT YET IMPLEMENTED):**
-- Correlation-adjusted divisor: sqrt(N/(1+(N-1)*rho)) replaces sqrt(N) (~1.7x positions)
-- Raise target_scale 0.25 -> 0.50 (~2x signal magnitude)
-- Soften CUSUM from binary to decaying gate (more contrarian persistence)
-Combined estimate: realized vol ~12.5% -> ~15-18%, CAGR ~7.6% -> ~10-15%.
-Note: transition gating already closed ~60% of the sizing gap (vol 5%→12.5%).
+**Sizing fixes (ALL IMPLEMENTED as of commit de13d0f, pre-overnight-session):**
+- Correlation-adjusted divisor: sqrt(N/(1+(N-1)*rho)) — ACTIVE, rolling 30d estimate
+  wired into both backtest and construct paths (previously used static 0.50 default)
+- target_scale 0.50 — ACTIVE (was already 0.50 in combiner.py)
+- CUSUM decay gate (14-day linear) — ACTIVE in gate_ctlcts_on_cusum()
+- Weight redistribution — ACTIVE in combiner (scales up when CUSUM zeros CTL/CTS)
+
+**Note:** Previous CLAUDE.md incorrectly listed these as "NOT YET IMPLEMENTED".
+The current IS backtest (Sharpe 0.61, CAGR 7.6%, vol ~12.5%) is WITH all fixes active.
+The vol gap (12.5% vs 15% target) is from the cumulative compression of risk layers
+(CUSUM gating + granularity filter + drawdown scaling + per-asset caps).
 
 **Key implementation notes:**
 - CTL-1/CTS-1 use frac-diff MVRV only (NUPL dropped -- r=0.997 after frac-diff)
 - CTS-1 window 252d, CTS-3 OI exhaustion (event-driven)
 - Conviction v1: vol_stab^0.2 only (alignment removed to fix double exposure_scalar)
-- CUSUM filter: symmetric, threshold=0.05, gates CTL/CTS. Weight redistribution active.
-- Signal normalization: Carver forecast scaling, target_scale=0.25
+- CUSUM filter: symmetric, threshold=0.05, 14-day linear decay gate on CTL/CTS. Weight redistribution active.
+- Signal normalization: Carver forecast scaling, target_scale=0.50
 - Granularity filter: $50 minimum position notional
 - Portfolio vol target: 15%, max +/-30% per asset, max 2.0x gross leverage
 - Drawdown scaling: linear 1.0->0.0 over 0%->-30% DD, asymmetric half-rate recovery

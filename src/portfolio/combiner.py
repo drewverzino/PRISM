@@ -47,7 +47,7 @@ def normalize_book_signals(
     book_scores:
         Raw book outputs, each DataFrame (dates × symbols) in [-1, +1].
     target_scale:
-        Target mean |signal| after normalization. Default 0.20.
+        Target mean |signal| after normalization. Default 0.50.
     vol_window:
         Rolling window for computing signal volatility. Default 63 days.
     min_periods:
