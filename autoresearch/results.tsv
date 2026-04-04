@@ -77,3 +77,8 @@ dfcae7f	0.063523	0.065774	0.066214	0.024605	0.097500	0.082305	0.038832	449/449	1
 84d2ab2	0.056485	0.069803	0.048375	0.024840	0.082922	0.079148	0.032741	449/449	13	5	1	keep	TFL breadth confirmation scaling: TFL IC +0.004, avg_corr -0.003, composite +0.001 vs baseline	single	A
 13bff10	0.056539	0.069803	0.048590	0.024840	0.082922	0.079132	0.032799	449/449	13	5	1	keep	TFS mean-reversion autocorrelation scaling: TFS IC +0.0002, composite +0.00006	single	A
 f1aaf4f	0.056561	0.069803	0.048590	0.024928	0.082922	0.079135	0.032820	449/449	13	5	8	keep	CTL vol term structure inversion scaling: CTL IC +0.0001, composite +0.00002	single	A
+-------	0.056174	0.069803	0.048590	0.024928	0.081377	0.081459	0.031737	449/449	13	5	12	discard	CTS per-asset momentum context scaling: CTS IC -0.002, avg_corr +0.002 (momentum scaler creates TFL|CTS overlap)	single	A
+-------	0.056054	0.067776	0.048590	0.024928	0.082922	0.078147	0.032610	449/449	13	5	1	discard	TFL-3 OI acceleration replaces OI delta: TFL IC -0.002, second derivative noisier than first	single	A
+-------	0.056578	0.069803	0.048590	0.024996	0.082922	0.079212	0.032814	449/449	13	5	11	discard	CTL ETH/BTC relative value scaling: CTL IC +0.00007, avg_corr +0.00008, net -0.000006	single	A
+-------	0.050795	0.069803	0.025529	0.024928	0.082922	0.110066	0.017776	449/449	13	5	1	discard	TFS 2/4 gate at 25%: TFS IC halved (noise), avg_corr +0.031 (persistent overlap with TFL)	single	A
+-------	0.056136	0.068104	0.048590	0.024928	0.082922	0.078402	0.032615	449/449	13	5	12	discard	TFL OI-funding agreement scaling: TFL IC -0.0017, disagreement suppression costs more than agreement amplification	single	A
