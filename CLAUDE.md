@@ -1001,6 +1001,32 @@ funding data — needs backfill before inclusion).
 - Zero parameters added. Structural expansion (more instruments, not more params)
 - TFS-4 (DXY) common-factor risk mitigated by per-asset crypto-decline gate
 
+**Temporal stability & walk-forward validation (2026-04-06):**
+Script: `analysis/temporal_stability/run_temporal_stability.py`
+152 weekly IS obs (2022-04-11–2025-03-03). All 7 adversarial tests PASS.
+
+| Test | Key Statistic | Pass/Fail |
+|------|--------------|-----------|
+| Rolling Sharpe (52w) | 100% of windows SR>0; worst 0.539 (May 2023) | PASS |
+| Rolling Sharpe (26w) | 96.1% SR>0; worst -0.424 (Jul 2023) | PASS |
+| Subsample stability | All 9 sub-periods positive; H2(+2.02)>H1(+1.21); CIs overlap | PASS |
+| Walk-forward OOS | 86% folds positive; cumul. OOS SR=1.359 (7 folds, 13wk each) | PASS |
+| Structural breaks (CUSUM) | max scaled stat=0.468 vs 5% critical=1.36 | PASS |
+| Structural breaks (Chow) | SupF=0.876 vs Andrews(1993) 5% crit=8.68 | PASS |
+| Performance decay | OLS slope=-0.080 SR/yr, p=0.568, R²=0.003 | PASS |
+| Drawdown duration | 13 events (>0.5%), all recovered; max recovery=28wk | PASS |
+| Seasonality | KW monthly p=0.480; KW quarterly p=0.928 | PASS |
+
+**Concentration risk (primary fragility flag):** Q3/4 sub-period (mid-2023–mid-2024)
+contributed disproportionately: SR=2.97, CAGR=82.6% drives IS headline. All other
+quarters are positive but lower (0.80–2.55). Not a structural break — a favorable regime.
+
+**Leading indicator to monitor in paper trading:** Walk-forward Fold 7 (Q4 2024) showed
+deceleration to OOS SR=+0.16. All prior folds strong (+1.43 to +3.22). If this pattern
+continues in 2025 paper trading data, expect IS-to-live compression larger than CPCV predicts.
+
+**Outputs:** `analysis/temporal_stability/` — 7 charts, 6 CSVs, temporal_stability_report.txt.
+
 ---
 
 ## Universe Expansion Research (April 2026)
@@ -1039,17 +1065,36 @@ OP, TRX, UNI, XRP) are data-eligible for any future architectural expansion work
 
 ### IC diagnostics by asset
 
-Signal-level Spearman IC run on IS data (2022-01-01 to ~Aug 2025):
+**Refreshed run 2026-04-06** using natural per-book horizons (TFL 7d / TFS 3d / CTL 7d / CTS 28d,
+matching evaluate.py). IS period 2022-01-01 to 2025-03-13 (1168 days, 80% of data).
+Script: `scripts/diagnostic_universe_expansion.py`. Outputs: `analysis/universe_expansion/`.
+CTL runs in 2-component mode for all candidates (C2 extreme funding + C3 liquidation).
+CTL-1 (MVRV) and CTL-4 (VIX) are BTC/ETH-only — CTL IC is informational, not a veto gate.
 
-| Asset | TFL IC (28d) | TFS IC (3d) | CTL IC (14d) | CTS IC (28d) | Verdict |
-|-------|-------------|------------|-------------|-------------|---------|
-| ATOM  | +0.133      | +0.010     | +0.018      | +0.033      | Pass 4/4 |
-| NEAR  | +0.102 (7d) | +0.015     | +0.016      | +0.065      | Pass 4/4 |
-| XRP   | +0.064      | -0.006     | +0.048      | +0.144      | Pass 3/4 (TFS miss) |
-| DOT   | -0.074      | -0.010     | +0.018      | +0.116      | Pass 2/4 (TFL anti-pred) |
-| LTC, TRX, DOGE, FIL, OP, UNI | mixed/negative | | | | Rejected |
+| Asset | TFL 7d | TFS 3d | CTL 7d* | CTS 28d | Mean IC | CorrInc | Veto gates | Verdict |
+|-------|--------|--------|---------|---------|---------|---------|------------|---------|
+| ATOM  | +0.099 | +0.010 | +0.018  | +0.033  | +0.040  | -0.000  | G1✓ G2✓ G3✓ | **PASS 4/4** |
+| NEAR  | +0.102 | +0.015 | +0.016  | +0.065  | +0.049  | -0.000  | G1✓ G2✓ G3✓ | **PASS 4/4** |
+| XRP   | +0.064 | -0.006 | +0.048  | +0.144  | +0.063  | -0.009  | G1✓ G2✗ G3✓ | HOLD 3/4 |
+| DOT   | +0.042 | -0.010 | +0.018  | +0.116  | +0.041  | +0.002  | G1✓ G2✗ G3✓ | HOLD 3/4 |
+| DOGE  | -0.012 | -0.000 | +0.005  | +0.206  | +0.050  | -0.003  | G1✗ G2✗ G3✓ | HOLD 2/4 |
+| FIL   | -0.056 | +0.032 | -0.034  | +0.179  | +0.030  | +0.002  | G1✗ G2✓ G3✓ | HOLD 2/4 |
+| UNI   | -0.022 | +0.014 | +0.010  | +0.076  | +0.019  | -0.022  | G1✗ G2✓ G3✓ | HOLD 3/4 |
+| OP    | +0.031 | -0.006 | -0.006  | +0.028  | +0.012  | -0.014  | G1✓ G2✗ G3✓ | HOLD 2/4 |
+| TRX   | -0.031 | -0.097 | +0.022  | +0.115  | +0.002  | -0.030  | G1✗ G2✗ G3✓ | REJECT |
+| LTC   | -0.130 | -0.059 | +0.034  | +0.138  | -0.004  | -0.002  | G1✗ G2✗ G3✓ | REJECT |
 
-IC passes were a necessary condition but not sufficient. Portfolio-level results below.
+*CTL 2-component mode (C2+C3 only). Existing universe avg_corr = 0.192.
+
+**Veto gate summary:** G1 (TFL mean IC +0.009) PASS | G2 (TFS mean IC -0.011) FAIL (LTC/TRX drag)
+| G3 (max corr_inc +0.002) PASS. Aggregate G2 failure is driven by LTC (-0.059) and TRX (-0.097) —
+individual-asset gates for ATOM/NEAR pass G2 independently.
+
+**Key diagnostic pattern:** CTS IC is positive for 9/10 candidates at 28d — contrarian short
+structure generalises across crypto alts. TFL is the discriminating gate: ATOM/NEAR/XRP are
+momentum-responsive; LTC/TRX are structurally mean-reverting (negative TFL IC at every horizon).
+
+IC passes are a necessary but not sufficient condition. Portfolio-level results below.
 
 ### Full production pipeline results
 
