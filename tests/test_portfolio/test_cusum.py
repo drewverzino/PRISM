@@ -6,7 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.portfolio.cusum import gate_ctlcts_on_cusum, symmetric_cusum_filter
+from src.portfolio.cusum import (
+    adaptive_cusum_filter,
+    gate_ctlcts_on_cusum,
+    symmetric_cusum_filter,
+)
 
 
 class TestSymmetricCusumFilter:
@@ -68,6 +72,48 @@ class TestSymmetricCusumFilter:
         rets = pd.Series(rng.normal(0.0005, 0.03, 365), index=dates)
         events = symmetric_cusum_filter(rets, threshold=0.05)
         assert 3 <= len(events) <= 120  # at 3% daily vol, 5% threshold fires frequently
+
+
+class TestAdaptiveCUSUM:
+    def test_returns_index(self):
+        np.random.seed(42)
+        dates = pd.date_range("2023-01-01", periods=500, freq="D")
+        returns = pd.Series(np.random.randn(500) * 0.025, index=dates)
+        events = adaptive_cusum_filter(returns, k=2.5, ewm_span=63)
+        assert isinstance(events, pd.Index)
+
+    def test_fires_on_large_moves(self):
+        dates = pd.date_range("2023-01-01", periods=100, freq="D")
+        returns = pd.Series(0.001, index=dates)
+        returns.iloc[50:55] = 0.05  # Sharp move
+        events = adaptive_cusum_filter(returns, k=2.5, ewm_span=63)
+        assert len(events) > 0
+
+    def test_handles_nan(self):
+        dates = pd.date_range("2023-01-01", periods=100, freq="D")
+        returns = pd.Series(np.random.randn(100) * 0.02, index=dates)
+        returns.iloc[10:15] = np.nan
+        events = adaptive_cusum_filter(returns, k=2.5, ewm_span=63)
+        assert isinstance(events, pd.Index)
+
+    def test_burn_in_uses_fallback(self):
+        dates = pd.date_range("2023-01-01", periods=10, freq="D")
+        returns = pd.Series([0.06] * 10, index=dates)  # Above 0.05 fallback
+        events = adaptive_cusum_filter(returns, k=2.5, ewm_span=63)
+        assert len(events) > 0
+
+    def test_empty_returns(self):
+        returns = pd.Series(dtype=float)
+        events = adaptive_cusum_filter(returns, k=2.5, ewm_span=63)
+        assert len(events) == 0
+
+    def test_different_k_affects_event_count(self):
+        np.random.seed(42)
+        dates = pd.date_range("2023-01-01", periods=500, freq="D")
+        returns = pd.Series(np.random.randn(500) * 0.025, index=dates)
+        events_low_k = adaptive_cusum_filter(returns, k=1.5, ewm_span=63)
+        events_high_k = adaptive_cusum_filter(returns, k=4.0, ewm_span=63)
+        assert len(events_low_k) > len(events_high_k)
 
 
 class TestGateCtlctsOnCusum:

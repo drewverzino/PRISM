@@ -61,6 +61,70 @@ def symmetric_cusum_filter(
     return pd.Index(t_events)
 
 
+def adaptive_cusum_filter(
+    returns: pd.Series,
+    k: float = 2.5,
+    ewm_span: int = 63,
+) -> pd.Index:
+    """CUSUM with volatility-adaptive threshold.
+
+    Replaces the fixed 5% threshold with k * sigma_ewm, where sigma_ewm
+    is the exponentially-weighted moving standard deviation of daily returns.
+
+    At k=2.5:
+    - Normal BTC vol (sigma ~2.5%): threshold ~6.25%
+    - Crypto winter (sigma ~1.5%): threshold ~3.75%
+    - Crisis (sigma ~5%): threshold ~12.5%
+
+    Targets 2-4 events per month for BTC. Harvey, Leybourne & Sollis
+    (2023, J Financial Econometrics): standard CUSUM false positive rates
+    exceeded 0.33 when volatility shifted; adaptive threshold reduces to ~0.13.
+
+    Parameters
+    ----------
+    returns:
+        Daily log returns (date-indexed Series).
+    k:
+        Multiplier for the EWM standard deviation. Default 2.5.
+    ewm_span:
+        Span for the exponentially-weighted standard deviation. Default 63
+        (~3 months, smooths out short-term vol spikes).
+
+    Returns
+    -------
+    pd.Index
+        Dates on which the adaptive CUSUM filter fires.
+    """
+    sigma_ewm = returns.ewm(span=ewm_span, min_periods=1).std()
+
+    t_events: list = []
+    s_pos = 0.0
+    s_neg = 0.0
+
+    for t, r in returns.items():
+        if np.isnan(r):
+            continue
+
+        # Adaptive threshold: k * local vol estimate
+        sigma_t = sigma_ewm.get(t, np.nan)
+        if np.isnan(sigma_t) or sigma_t <= 0:
+            thresh = 0.05  # Fallback during burn-in
+        else:
+            thresh = k * sigma_t
+
+        s_pos = max(0.0, s_pos + r)
+        s_neg = min(0.0, s_neg + r)
+
+        if s_pos > thresh:
+            s_pos = 0.0
+            t_events.append(t)
+        elif s_neg < -thresh:
+            s_neg = 0.0
+            t_events.append(t)
+
+    return pd.Index(t_events)
+
+
 def gate_ctlcts_on_cusum(
     ctl_scores: pd.DataFrame,
     cts_scores: pd.DataFrame,
