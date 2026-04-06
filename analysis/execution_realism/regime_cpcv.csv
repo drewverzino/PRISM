@@ -1,0 +1,4 @@
+regime,n_obs,mean_cpcv_sharpe,pass_rate,passed,point_sharpe
+Trending,42,,,,1.4405142572739975
+Choppy,147,1.4322791715354484,1.0,True,1.3420484275642777
+Stress,5,,,,-9.157278446918694
