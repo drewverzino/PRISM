@@ -495,9 +495,9 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 
 def _compute_cusum_events(fs):
     """Compute CUSUM filter events from BTC daily log returns."""
-    from src.portfolio.cusum import adaptive_cusum_filter
+    from src.portfolio.cusum import symmetric_cusum_filter
     btc_returns = fs.log_returns("BTC", horizon=1).dropna()
-    return adaptive_cusum_filter(btc_returns, k=2.5, ewm_span=63)
+    return symmetric_cusum_filter(btc_returns, threshold=0.05)
 
 
 def _run_pipeline(fs, symbols):
