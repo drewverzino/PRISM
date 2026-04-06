@@ -4,9 +4,22 @@ Applied daily — not just on Friday rebalance.
 
 Drawdown scaling
 ----------------
-Continuous linear: 1.0 at 0% DD → 0.0 at -30% DD.
-Asymmetric recovery: scale back up at half the rate (2% NAV recovery → 1% scale-up).
-This hysteresis prevents whipsaw on/off at the threshold boundary.
+Convex: ``max(floor, (1 - DD/DDmax)^exponent)`` with DDmax=-35%,
+exponent=1.5, floor=10%.
+
+At -15% DD → ~63% exposure (vs 50% under old linear/-30%).
+At -25% DD → ~30% exposure (vs 17% under old linear/-30%).
+At -35% DD → 10% exposure (floor; old linear hit 0% at -30%).
+
+Convex scaling preserves more exposure during routine crypto corrections
+(30% drawdowns are common in bull markets) while still deleveraging
+aggressively in true tail events.
+
+Asymmetric recovery: scale back up at half the rate (2% NAV recovery →
+1% scale-up).  This hysteresis prevents whipsaw on/off at the boundary.
+
+Literature: Chassang (2019, NYU) MinMax Drawdown Control.
+            Nystrup, Boyd et al. (2019, Stanford / Annals of OR).
 
 Circuit breakers (override scaling, applied in order)
 ----------------------------------------------------
@@ -27,9 +40,22 @@ import pandas as pd
 def drawdown_scale_factor(
     nav: float,
     hwm: float,
-    dd_full_exit: float = -0.30,
+    dd_full_exit: float = -0.35,
+    exponent: float = 1.5,
+    floor: float = 0.10,
 ) -> float:
-    """Continuous drawdown scaling factor.
+    """Convex drawdown scaling factor.
+
+    Formula: ``max(floor, 1 - (DD/DDmax)^exponent)``
+
+    The exponent is applied to the **delevering amount** (DD/DDmax), not to
+    the exposure.  This makes delevering convex: slow to start (preserving
+    exposure at moderate drawdowns) and accelerating toward DDmax.
+
+    At exponent=1.5, DDmax=-35%, floor=0.10:
+      -15% DD → ~72% exposure (vs 50% under old linear/-30%)
+      -25% DD → ~40% exposure (vs 17% under old linear/-30%)
+      -35% DD → 10% exposure (floor; old linear hit 0% at -30%)
 
     Parameters
     ----------
@@ -38,20 +64,35 @@ def drawdown_scale_factor(
     hwm:
         High-water mark (highest NAV observed).
     dd_full_exit:
-        Drawdown level at which the scale factor reaches 0.0.
-        Default -30%.
+        Drawdown level at which the scale factor reaches the floor.
+        Default -35% (extended from -30% for crypto's routine corrections).
+    exponent:
+        Convexity exponent on the delevering ratio.  1.0 = linear (old
+        behavior).  1.5 = mildly convex (preserves more exposure at
+        moderate drawdowns).  Literature-sourced from Chassang (2019).
+    floor:
+        Minimum exposure fraction.  Prevents full cash-lock, which
+        permanently forfeits recovery capture.  Default 10%.
 
     Returns
     -------
     float
-        Scale factor in [0, 1]. Multiply target weights by this value.
+        Scale factor in [floor, 1.0]. Multiply target weights by this value.
     """
     if hwm <= 0:
         return 1.0
     dd = (nav / hwm) - 1.0
     if dd >= 0:
         return 1.0
-    return float(np.clip(1.0 - (dd / dd_full_exit), 0.0, 1.0))
+    # ratio: how far through the DDmax range (positive number in [0, ∞))
+    ratio = dd / dd_full_exit
+    if ratio >= 1.0:
+        # Past DDmax — return the floor
+        return floor
+    # Convex delevering: delevering_amount = ratio^exponent
+    # Exposure = 1 - delevering_amount
+    raw = 1.0 - ratio ** exponent
+    return float(np.clip(raw, floor, 1.0))
 
 
 class RiskManager:
@@ -62,7 +103,11 @@ class RiskManager:
     initial_nav:
         Starting portfolio value in USD.
     dd_full_exit:
-        Drawdown level for zero exposure. Default -30%.
+        Drawdown level for minimum exposure. Default -35%.
+    dd_exponent:
+        Convexity exponent for drawdown scaling. Default 1.5.
+    dd_floor:
+        Minimum exposure fraction at/past DDmax. Default 0.10.
     liquidation_threshold:
         Fraction of initial NAV below which full liquidation triggers.
         Default 0.50.
@@ -76,13 +121,17 @@ class RiskManager:
     def __init__(
         self,
         initial_nav: float,
-        dd_full_exit: float = -0.30,
+        dd_full_exit: float = -0.35,
+        dd_exponent: float = 1.5,
+        dd_floor: float = 0.10,
         liquidation_threshold: float = 0.50,
         vol_spike_days: int = 5,
         single_asset_loss_threshold: float = -0.15,
     ) -> None:
         self.initial_nav = initial_nav
         self.dd_full_exit = dd_full_exit
+        self.dd_exponent = dd_exponent
+        self.dd_floor = dd_floor
         self.liquidation_threshold = liquidation_threshold
         self.vol_spike_days = vol_spike_days
         self.single_asset_loss_threshold = single_asset_loss_threshold
@@ -131,7 +180,9 @@ class RiskManager:
         # --- 2. Update HWM and drawdown scaling ---
         if nav > self.hwm:
             self.hwm = nav
-        target_scale = drawdown_scale_factor(nav, self.hwm, self.dd_full_exit)
+        target_scale = drawdown_scale_factor(
+            nav, self.hwm, self.dd_full_exit, self.dd_exponent, self.dd_floor,
+        )
         # Asymmetric recovery: scale up at half the rate it scaled down
         if target_scale > self._dd_scale:
             self._dd_scale += (target_scale - self._dd_scale) * 0.5

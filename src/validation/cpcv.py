@@ -7,6 +7,11 @@ across the train/test boundary.
 Each CPCV path produces an OOS Sharpe ratio. The strategy passes if ≥60%
 of paths show positive Sharpe after costs.
 
+Embargo default is 2 observations (2 weeks for weekly data) per López de
+Prado's heuristic h ≈ 0.01 × T.  For T ≈ 200 weekly observations this
+gives h = 2, providing a conservative buffer against autocorrelation
+leakage without excessively shrinking the training set.
+
 Reference: López de Prado, *Advances in Financial Machine Learning*, Ch. 12.
            CLAUDE.md §Validation layer.
 """
@@ -24,7 +29,7 @@ def generate_cpcv_splits(
     n_groups: int = 6,
     k_test: int = 2,
     purge: int = 1,
-    embargo: int = 1,
+    embargo: int = 2,
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     """Generate all CPCV train/test index splits.
 
@@ -93,7 +98,7 @@ def run_cpcv(
     n_groups: int = 6,
     k_test: int = 2,
     purge: int = 1,
-    embargo: int = 1,
+    embargo: int = 2,
     cost_per_period: float = 0.0,
 ) -> dict:
     """Run CPCV and return path-level Sharpe ratios.
