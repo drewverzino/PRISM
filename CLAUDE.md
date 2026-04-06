@@ -387,10 +387,19 @@ at each Friday rebalance.
 - `store.py` — SQLite DataStore CRUD for all raw tables
 - `schema.py` — SQLite DDL. Core tables: `ohlcv_spot`, `funding_rate`, `open_interest`,
   `liquidations`, `long_short_ratio`, `leverage_ratio`, `mvrv`, `nupl`, `fear_greed`,
-  `google_trends`, `dvol`, `cme_basis`, `vix`, `dxy`, `tips_10y`, `recession_prob`
+  `google_trends`, `dvol`, `cme_basis`, `vix`, `dxy`, `tips_10y`, `recession_prob`.
+  Wave 1 infrastructure (built, not active in pipeline): `commodity_prices` (date PK,
+  copper, gold, source — from HG=F/GC=F via yfinance), `credit_spread` (date PK, oas,
+  source — BAMLH0A0HYM2 from FRED).
+- `fetchers/commodities.py` — CommoditiesFetcher for copper (HG=F) and gold (GC=F) daily
+  OHLCV via yfinance. Market-wide macro data, NOT active in any signal book.
+- `fetchers/fred.py` — Extended with `_fetch_credit_spread()` for BAMLH0A0HYM2 (ICE BofA
+  HY OAS). Tables list now includes `["tips_10y", "recession_prob", "credit_spread"]`.
 - `features.py` — Lazy `FeatureStore`: computes all derived features (returns, vol,
   z-scores, tanh squashing) on demand. Nothing derived is ever persisted — decouples
-  stable raw data from experiment-dependent features.
+  stable raw data from experiment-dependent features. Wave 1 infrastructure (built, not
+  active in any signal book): `copper_gold_ratio()` (12-week momentum, 104-week z-score)
+  and `credit_spread()` (0.5×percentile + 0.5×change-z, inverted, 104-week z-score).
 - `universe.py` — Point-in-time universe construction. Quarterly review dates.
   Signal computation at time t uses ONLY assets active at the most recent quarterly date ≤ t.
 - `integrity.py` — Data gap detection (flag gaps >2 days, exclude not interpolate),
@@ -472,6 +481,15 @@ with any existing signal. This is the orthogonality gate — not negotiable.
 - `combiner.py` — Computes net forecast per asset: weighted sum of 4 book scores using
   blended regime weights. Includes signal-agreement modulation (session 5): suppresses
   CTS/TFS to 40% when they oppose net direction of other books.
+- `absorption.py` — Wave 1 infrastructure (built, not active): `compute_absorption_ratio()`
+  (rolling 30d corr, eigvalsh, first eigenvalue / trace), `apply_absorption_scaling()`
+  (piecewise linear: ar_z > 1.5 → 0.3× portfolio scalar; ar_z < -0.5 → 1.3×). Not wired
+  into live pipeline — ablation showed neutral impact; retry as scaler in autoresearch.
+- `cusum.py` — Contains both `symmetric_cusum_filter(threshold=0.05)` (ACTIVE in pipeline)
+  and `adaptive_cusum_filter(k=2.5, ewm_span=63)` (Wave 1 infrastructure, NOT active).
+  Adaptive version tried and reverted: at k=2.5 the threshold was ~6.25% in normal vol,
+  cutting event frequency ~40% and collapsing Sharpe from 1.25→0.73. Needs autoresearch
+  to calibrate k; not a drop-in replacement.
 - `conviction.py` — Conviction scorer: |net_forecast|^0.5 × vol_stability^0.2.
   Scales position sizes (not signal direction).
 - `constructor.py` — Vol targeting, Kelly sizing, Ledoit-Wolf correlation adjustment,
@@ -614,6 +632,10 @@ avg_corr: 0.357->0.086. Tier 3 Sharpe: 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2
 complete. 479 tests passing. Holdout touched once (see below). Forward test running Jan–Apr
 2026. Paper trading infrastructure live (src/paper_trading/, MCP server, 3 scheduled tasks).
 6 autoresearch sessions complete (81 exp, 29 kept). Phase 1 honest-number recalibrations in.
+Wave 1 macro integration attempted and fully reverted — all signal book changes degraded
+every metric. Infrastructure retained (fetchers, FeatureStore methods, absorption ratio,
+adaptive CUSUM) for future autoresearch use as scalers. See "Wave 1 macro signal
+integration" in Known technical decisions for full post-mortem.
 
 **Completed layers:**
 
@@ -727,6 +749,40 @@ Halt paper trading and conduct full diagnostic review if EITHER condition is met
 Action: freeze positions, run full CPCV re-run on extended dataset, review regime coverage.
 Do NOT restart without completing the diagnostic. Do NOT reduce thresholds to avoid triggering.
 
+**Portfolio allocation empirics (2026-04-06, 194 rebalances, $20K NAV, scripts/portfolio_weight_analysis.py):**
+Full analysis saved to `docs/portfolio_analysis/` (5 charts + CSV). Key findings:
+
+Regime distribution (weekly rebalance dates):
+- Choppy: 147 weeks (75.8%) | Trending: 42 weeks (21.6%) | Stress: 5 weeks (2.6%)
+- Matches spec design assumptions. Stress rate (2.6%) is notably low vs. historical.
+
+Time-weighted average book authority (dominated by Choppy-regime weights):
+- CTL: 38.8% (largest due to 45% Choppy template × 76% Choppy frequency)
+- TFL: 23.7% | CTS: 26.9% | TFS: 10.5%
+- Note: these are OBSERVED averages, not design targets. Design targets are in templates.py.
+
+Net exposure: mean +6.3% (effectively market-neutral). 52% long / 48% short weeks.
+Signal-agreement modulation is working — long/short is balanced, not systematically biased.
+
+Gross leverage: mean 0.29x (max 1.04x). Well below the 2.0x cap. CUSUM gating + convex DD
+scaling + granularity filter are the dominant compressors. 30% single-asset cap never
+binding in a sustained way.
+
+Average active positions: 4.8 of 5 (granularity filter only rarely zeros a position at $20K).
+
+Asset directional bias:
+- BTC: +2.95% mean weight, 60% long weeks (strongest long bias — TFL lead-lag effect)
+- ETH: +2.11% mean weight, 56% long weeks
+- SOL: -0.23% mean weight, 51% short weeks (TFS/CTS expansion effect)
+- AVAX: +1.39% mean weight (funding data gap excluded from TFS/CTS)
+- LINK: +0.11% mean weight, 53% short weeks (TFS/CTS expansion effect)
+
+Concentration: mean HHI 0.309 (~3.2 effective assets). Max HHI 0.634 (stress periods when
+alts zeroed by granularity filter). Portfolio is moderately concentrated in BTC/ETH by weight.
+
+Realized vol gap: 15% target → ~12-13% realized (CUSUM + DD scaling + granularity compress).
+This is structural, not a bug. CAGR 23.3% at ~12.5% realized vol implies Sharpe ~1.25.
+
 **Position sizing investigation findings (2026-04-03):**
 Diagnostic script (`scripts/sizing_diagnostic.py`) traced the full sizing chain.
 Three issues fixed:
@@ -806,6 +862,42 @@ The vol gap (12.5% vs 15% target) is from the cumulative compression of risk lay
 **Parameter budget status:** 25 hard cap (15 baseline / 20 soft / 25 hard).
 Current count: 13/25. Zero parameters added across 81 experiments and 6 sessions.
 All improvements from signal/portfolio LOGIC changes, not parameter optimization.
+
+**Wave 1 macro signal integration (2026-04-06, ATTEMPTED AND FULLY REVERTED):**
+Deep research proposed copper/gold ratio and credit spreads (HY OAS) as signal book
+components. All signal book changes degraded every metric. Full revert executed.
+
+What was tried and reverted:
+- TFL-6: copper/gold ratio at 8% weight — diluted TSMOM (35%→31%). Sharpe 1.25→1.12.
+- TFS post-gate credit spread blend — diluted gated core signal. Same degradation.
+- CTL/CTS credit stress scaler (1.2×) — PBO-neutral, no metric improvement.
+- Regime blending beta=0.3 — broke PBO (0.250→0.500) by smoothing CSCV sub-intervals.
+- Adaptive CUSUM (k=2.5) — too restrictive, Sharpe 1.25→0.73.
+- Cross-book macro signal (same signal in TFL+TFS) — PBO failure from common factor.
+
+What was retained (infrastructure only, not active in pipeline):
+- `src/data/fetchers/commodities.py` — copper/gold fetcher (HG=F, GC=F)
+- `src/data/fetchers/fred.py` — credit spread (BAMLH0A0HYM2) extension
+- `src/data/features.py` — `copper_gold_ratio()` and `credit_spread()` FeatureStore methods
+- `src/data/schema.py` — commodity_prices and credit_spread tables
+- `src/portfolio/absorption.py` — absorption ratio module
+- `src/portfolio/cusum.py` — adaptive_cusum_filter() function
+
+Key lessons — how macro signals can be tested in the future:
+1. Test as SCALERS (like autocorr/vol-dispersion), not as book components. Scalers
+   amplify existing signals without displacing proven weight. Components steal weight
+   from higher-IC signals (TSMOM IC > copper/gold IC → net dilution).
+2. Run through autoresearch diagnostic loop with IC validation BEFORE book integration.
+   Book integration bypasses the per-track signal IC gate — never skip it.
+3. Adaptive CUSUM needs k calibration via autoresearch. k=2.5 was arbitrary.
+   Target: same event frequency as symmetric threshold=0.05 (~15-25 events/year).
+4. Regime blending beta must use non-linear transition (softmax / HMM posterior directly),
+   not linear interpolation. Linear smoothing reduces CSCV sub-interval independence.
+5. Avoid same macro signal in multiple books (TFL + TFS). CSCV independence assumption
+   breaks when books share a common factor.
+
+Final validated state after revert (2026-04-06): Sharpe 1.25, CAGR 23.3%, MaxDD -15.6%,
+PBO 0.250 — identical to pre-Wave-1. Parameter count: 13/25 (unchanged).
 
 **Perps expansion (2026-04-04, implemented):**
 TFS and CTS expanded from BTC/ETH to BTC/ETH/SOL/LINK. AVAX excluded (90 days
