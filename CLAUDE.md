@@ -615,23 +615,26 @@ Distribution: Trending ~21%, Choppy ~75%, Stress ~3%.
 with threshold=0.05. CTL/CTS signals zeroed on non-event days. Fires ~15-25 events/year
 for BTC. Wired into all 3 pipeline call sites via _compute_cusum_events(fs) in cli.py.
 
-**Autoresearch signal improvements (merged across 6 sessions, 81 experiments, 29 kept):**
+**Autoresearch signal improvements (merged across 7 sessions, 89 experiments, 29 kept):**
 Sessions 1-2 (24 exp, 10 kept): Per-asset signals, DXY macro, OI exhaustion. composite -0.174->-0.095.
 Session 3 (13 exp, 5 kept): Transition gating pattern (MVRV recovery/decline, funding decline, reversal gating). composite -0.095->+0.009.
 Session 4 (13 exp, 5 kept): Regime scaling — autocorrelation (TFL TSMOM, CTS) + vol dispersion (TFL, CTL, TFS). composite +0.009->+0.012.
 Session 5 (16 exp, 5 kept): **Portfolio-level breakthrough.** Signal-agreement modulation (CTS/TFS suppressed to 40% when opposing other books), BTC lead-lag for TFL alts, CTL vol dispersion sensitivity increase (0.5→0.8), Choppy exposure 0.70→0.80. Tier 3 Sharpe: 0.839→0.999. CPCV: 80%→93.3% positive paths, mean Sharpe 0.812→1.055.
 Session 6 (17 exp, 4 kept): **CTS gate relaxation breakthrough.** CTS activation gate 3/4→2/4, enabled by session 5 signal-agreement modulation. TFL breadth scaling, TFS autocorr scaling, CTL vol TS inversion. Tier 3 Sharpe: 1.347→1.643. CPCV mean: 1.420→1.712. PBO 0.375→0.250.
-Zero parameters added across all 6 sessions. All improvements from signal/portfolio LOGIC changes.
-avg_corr: 0.357->0.086. Tier 3 Sharpe: 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2.510.
+Session 7 (8 exp, 0 kept): **Architecture stability confirmed — diminishing returns.** Novel feature PDF integration: macro scalers (copper/gold, credit, VRP, Amihud) all zero IC. CTL modulation incompatible with contrarian function (Sharpe -0.088). TFS 4/4 gate load-bearing at IC 0.049 (crashed -44% on relaxation). Directional CUSUM hurts both contrarian books. Alt TSMOM: 28d better for alts than shorter windows. Composite unchanged at 0.039063. fredapi installed.
+Zero parameters added across all 7 sessions. All improvements from signal/portfolio LOGIC changes.
+avg_corr: 0.357->0.086. Tier 3 Sharpe: 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2.510. Architecture at diminishing returns.
 
 ---
 
 ## Research status
 
 **Latest state (as of 2026-04-06, Paper Trading Phase):** All five layers + CLI + CUSUM
-complete. 479 tests passing. Holdout touched once (see below). Forward test running Jan–Apr
+complete. 567 tests passing. Holdout touched once (see below). Forward test running Jan–Apr
 2026. Paper trading infrastructure live (src/paper_trading/, MCP server, 3 scheduled tasks).
-6 autoresearch sessions complete (81 exp, 29 kept). Phase 1 honest-number recalibrations in.
+7 autoresearch sessions complete (89 exp, 29 kept, 0 params added). Architecture at diminishing
+returns — macro scalers exhausted, structural gates stable. Phase 1 honest-number recalibrations in.
+Next step: walk-forward OOS test, then paper trading evaluation at 26-week mark.
 Wave 1 macro integration attempted and fully reverted — all signal book changes degraded
 every metric. Infrastructure retained (fetchers, FeatureStore methods, absorption ratio,
 adaptive CUSUM) for future autoresearch use as scalers. See "Wave 1 macro signal
@@ -749,6 +752,82 @@ Halt paper trading and conduct full diagnostic review if EITHER condition is met
 Action: freeze positions, run full CPCV re-run on extended dataset, review regime coverage.
 Do NOT restart without completing the diagnostic. Do NOT reduce thresholds to avoid triggering.
 
+**Tail risk analysis (2026-04-06, analysis/tail_risk/, n=193 weekly IS obs):**
+Full analysis script: `analysis/tail_risk/run_tail_analysis.py` (rerunnable).
+Summary log: `analysis/tail_risk/tail_risk_summary.txt`. Charts: `analysis/tail_risk/charts/`.
+
+CVaR / Expected Shortfall (historical, net of tiered costs + funding carry):
+- PRISM ES 95%: -4.31%/wk | BTC ES 95%: -15.86%/wk | ES 95% ratio: 0.272
+- PRISM ES 99%: -11.74%/wk | BTC ES 99%: -24.84%/wk | ES 99% ratio: 0.473
+- PRISM excess kurtosis: 9.51 (BTC: 3.14). Normal-based ES 99% (-6.25%) understates
+  historical ES 99% (-11.74%) by ~2x. NEVER use parametric ES for this strategy.
+
+Extreme Value Theory (GPD, peaks-over-threshold, 15% threshold, KS p=0.878):
+- PRISM shape xi=0.709 (heavy Pareto tail, tail index alpha=1.41 — implies infinite variance)
+- BTC shape xi=0.126 (moderate heavy tail, alpha=7.92)
+- GPD vs Normal for P(weekly loss >10%): 3.51e-3 vs 1.58e-5 — PRISM tail is 222x more
+  probable than normal assumes. At >20%, ratio exceeds 5 trillion.
+- Annual P(at least one week >10% loss): PRISM 16.7%, BTC 93.9%
+- Annual P(at least one week >20% loss): PRISM 6.4%, BTC 37.3%
+- Annual P(at least one week >30% loss): PRISM 3.6%, BTC 10.4%
+
+Correlation stress testing (rolling 21d avg pairwise corr, BTC/ETH/SOL/AVAX/LINK):
+- High-corr (>=0.850, n=49): mean +0.71%/wk, Sharpe 2.02, worst -2.85%
+- Mid-corr (n=95): mean +0.20%/wk, Sharpe 0.73, worst -11.14%
+- Low-corr (<=0.686, n=49): mean +0.63%/wk, Sharpe 1.38, worst -12.34%
+- t-test high vs low: p=0.891 (not significant). Strategy does NOT degrade in high-corr
+  periods — finding driven by high-corr coinciding with bull markets in this sample.
+  Caveat: no synchronized high-corr CRASH in sample. This test is incomplete.
+
+Worst 5 weekly returns (with decomposition):
+1. 2023-04-17: -12.34% (BTC -0.70%). Trending, 1.042x gross, net +0.744.
+   Long alts (AVAX -19%, LINK -14%, ETH -12%, SOL -14%) via TFL. BTC hedge worked (+1%).
+   Highest gross leverage of any bad week. Pure alt-idiosyncratic event.
+2. 2024-11-04: -11.14% (BTC -3.00%). Choppy, 0.335x gross, net -0.315.
+   Short positions squeezed by Trump election rally (AVAX +45%, BTC +27%, LINK +37%).
+   Macro catalyst unhedgeable by any signal model. Low leverage limited damage.
+3-5. 2023-02-13 (-3.03%), 2025-03-24 (-2.85%), 2025-05-12 (-2.54%).
+   4x smaller than ranks 1-2. Normal execution noise. Bimodal loss distribution.
+
+Left tail ratio PRISM/BTC across quantiles:
+- 1st pct: 0.188 | 5th pct: 0.191 | 10th pct: 0.198 | 15th pct: 0.228
+- Average 1st-5th pct: 0.192. Stable ~0.19-0.23 across entire left tail.
+- No quantile in 1st-15th pct exceeds 1.0 (strategy never amplifies tail vs BTC).
+- Ratio increases toward 15th pct: truncation is strongest at very extreme tail
+  (regime stress 0.40x scalar + CUSUM zeroing kick in hardest at worst moments).
+
+Top-3 drawdown episodes (all occurred while BTC was RISING):
+1. Jan-Nov 2023: -15.62% DD (84d to trough, 196d recovery). BTC concurrent: +20.51%.
+   85% Trending regime. Driven by TFL long alt positions underperforming BTC.
+   Worst asset: LINK (-0.44%/wk avg during episode).
+2. Nov 2024: -11.14% DD (7d to trough, 63d recovery). BTC concurrent: +30.81%.
+   100% Choppy. Trump election short squeeze. Worst asset: AVAX (-2.31%/wk).
+3. Jul-Dec 2025: -8.50% DD (77d to trough, 84d recovery). BTC concurrent: +6.23%.
+   100% Choppy. Worst asset: SOL (-0.49%/wk avg).
+KEY FINDING: Strategy drawdown risk is BTC/ALT DIVERGENCE RISK, not BTC crash risk.
+Standard crash hedges (BTC puts) would not have protected any of the 3 episodes.
+
+Stress event replay:
+- Luna crash (Apr-Jun 2022, 6wks): PRISM +11.32%, BTC -22.29%. 0 down weeks.
+  Crash week (BTC -21.37%): PRISM +0.56%, gross 5.9%, net -0.020.
+  Mechanism: light short positioning before crash + near-zero exposure during detonation.
+- FTX collapse (Oct-Dec 2022, 5wks): PRISM +1.00%, BTC -16.17%.
+  Ch.11 week (BTC -19.34%): PRISM +1.13%, gross 17.3%, net -0.147.
+- 2022 Q1 Bear: NO DATA (before 100-day burn-in).
+- 2023 recovery (Jan-Apr 2023, 14wks): PRISM +12.81%, BTC +77.69%. 16.5% upside capture.
+- 2024 Q1 Breakout (Jan-Apr 2024, 12wks): PRISM +10.98%, BTC +48.40%. 22.7% upside capture.
+Bull market upside capture is 17-23% of BTC. Expected tradeoff for long-short structure.
+
+Risk management implications for paper trading (from tail risk analysis):
+1. Use historical ES 99% (-11.74%/wk) for position sizing, NOT parametric (-6.25%).
+   The 2x gap from excess kurtosis makes normal-based limits structurally wrong.
+2. Monitor BTC/alt divergence, not BTC direction. All 3 DDs + 2 worst weeks occurred
+   while BTC was flat or rising. A BTC-crash hedge would have been useless.
+3. Consider hard gross leverage cap at 0.80x regardless of Trending regime signal.
+   The -12.34% worst week had 1.042x gross — the only bad week above 0.85x gross.
+4. xi=0.709 Pareto tail: any risk system using sigma multiples (normal or even t-dist)
+   will be blind to the actual tail. Use only historical percentile-based limits.
+
 **Portfolio allocation empirics (2026-04-06, 194 rebalances, $20K NAV, scripts/portfolio_weight_analysis.py):**
 Full analysis saved to `docs/portfolio_analysis/` (5 charts + CSV). Key findings:
 
@@ -860,8 +939,16 @@ The vol gap (12.5% vs 15% target) is from the cumulative compression of risk lay
   - Zero new parameters across all session 6 changes.
 
 **Parameter budget status:** 25 hard cap (15 baseline / 20 soft / 25 hard).
-Current count: 13/25. Zero parameters added across 81 experiments and 6 sessions.
+Current count: 13/25. Zero parameters added across 89 experiments and 7 sessions.
 All improvements from signal/portfolio LOGIC changes, not parameter optimization.
+
+**Session 7 architectural findings (2026-04-06, decisive negative results):**
+- **Macro scalers have zero predictive power for crypto at weekly cadence.** Copper/gold, credit spreads, VRP, Amihud illiquidity — all tested as multiplicative scalers on book composites and all returned zero practical IC improvement. 10 experiments across Wave 1 and session 7 — robust finding. Causes: data warmup gaps (104-520wk), cadence mismatch (weekly macro vs daily crypto), conceptual overlap with existing signals. Do NOT retry macro scalers.
+- **Signal-agreement modulation is incompatible with contrarian books (CTL).** CTL must oppose consensus to function (that IS its alpha). Modulation removed the most valuable fires. Only valid for short books (CTS, TFS) where shorting against consensus is wrong. CTL modulation open question: ANSWERED NO.
+- **TFS 4/4 gate is load-bearing.** Gate relaxation (→3/4) crashed IC 0.049→0.027 (-44%) and exploded avg_corr. Gate relaxation requires high base IC — CTS (0.116) can handle it; TFS (0.049) cannot.
+- **Symmetric CUSUM is correctly designed for contrarian books.** Directional gating (CTL→negative events, CTS→positive events) halved firing days and removed valid event contexts. Both books benefit from all significant events regardless of direction.
+- **Alt TSMOM weights: 28d component is MORE predictive for SOL/AVAX/LINK.** Dobrynskaya short-term reversal doesn't translate at weekly rebalance cadence. High vol alts need longer TSMOM windows, not shorter.
+- fredapi installed (uv pip install fredapi) — infrastructure available for future experiments.
 
 **Wave 1 macro signal integration (2026-04-06, ATTEMPTED AND FULLY REVERTED):**
 Deep research proposed copper/gold ratio and credit spreads (HY OAS) as signal book
@@ -926,9 +1013,29 @@ Scripts: `analysis/universe_expansion/` (full_pipeline_comparison.py, per_book_g
 
 ### Data infrastructure (completed, stays in master)
 
-Historical data for 15 new altcoins backfilled into `prism.db`. Symbol maps in `src/config.py`
-cover ATOM, NEAR, XRP, DOT, LTC, BNB, ARB, HBAR, and others. Infrastructure is complete;
-the decision not to expand is signal quality and portfolio construction, not data availability.
+**Shotgun data pull completed 2026-04-06.** 16 candidates probed via Gate.io contracts API
+(642 active USDT perp contracts). MATIC_USDT is dead -- rebranded to POL_USDT (Sep 2024).
+15 contracts confirmed active; all pulled into `prism.db` (2022-01-01 to 2026-01-01).
+
+**Coverage matrix (post 2026-04-06 pull):**
+
+| Tier | Assets | ohlcv_spot from | funding_rate from |
+|------|--------|----------------|------------------|
+| FULL (spot+perps <= 2022-07) | ATOM, DOGE, DOT, FIL, LTC, NEAR, OP, TRX, UNI, XRP | 2022-01-01 | 2022-01-01 |
+| LIMITED -- perps from Oct 2022 | APT | 2022-01-01 | 2022-10-19 |
+| LIMITED -- TGE Mar 2023 | ARB | 2023-03-23 | 2023-03-23 |
+| LIMITED -- mainnet May 2023 | SUI | 2022-03-18 | 2023-05-03 |
+| LIMITED -- Gate funding 90d only | ADA | 2022-01-01 | 2025-10-04 |
+| LIMITED -- contract < 18mo | POL | 2022-01-01 | 2024-09-13 |
+| SPOT ONLY -- no Gate contract | MATIC | 2022-01-01 | -- |
+
+`src/config.py` `YF_SYMBOL_MAP`: 21 entries (5 core + 16 wave-2 + HBAR/BNB legacy).
+`src/config.py` `GATE_SYMBOL_MAP`: 20 entries (5 core + 15 confirmed gate contracts).
+Script: `scripts/universe_expansion_pull.py` (probe-first, idempotent, reruns cleanly).
+
+Infrastructure is complete; the decision not to expand is signal quality and portfolio
+construction, not data availability. FULL-tier assets (ATOM, DOGE, DOT, FIL, LTC, NEAR,
+OP, TRX, UNI, XRP) are data-eligible for any future architectural expansion work.
 
 ### IC diagnostics by asset
 
