@@ -23,27 +23,60 @@ COINGLASS_API_KEY: str | None = os.getenv("COINGLASS_API_KEY") or None
 
 # --- yfinance symbol mapping ---
 YF_SYMBOL_MAP = {
-    "BTC": "BTC-USD",
-    "ETH": "ETH-USD",
-    "SOL": "SOL-USD",
+    # Existing universe
+    "BTC":  "BTC-USD",
+    "ETH":  "ETH-USD",
+    "SOL":  "SOL-USD",
     "AVAX": "AVAX-USD",
     "LINK": "LINK-USD",
-    "XRP": "XRP-USD",
-    "DOT": "DOT-USD",
-    "HBAR": "HBAR-USD",
-    "LTC": "LTC-USD",
-    "BNB": "BNB-USD",
+    # Wave-2 candidates (universe expansion 2026-04-06)
+    "ADA":  "ADA-USD",
+    "APT":  "APT-USD",
+    "ARB":  "ARB11841-USD",   # CoinMarketCap-disambiguated ticker
+    "ATOM": "ATOM-USD",
+    "DOGE": "DOGE-USD",
+    "DOT":  "DOT-USD",
+    "FIL":  "FIL-USD",
+    "LTC":  "LTC-USD",
+    "MATIC": "MATIC-USD",     # spot only; Gate.io perp rebranded to POL_USDT
     "NEAR": "NEAR-USD",
-    "ARB": "ARB11841-USD",
+    "OP":   "OP-USD",
+    "POL":  "POL-USD",
+    "SUI":  "SUI-USD",
+    "TRX":  "TRX-USD",
+    "UNI":  "UNI-USD",
+    "XRP":  "XRP-USD",
+    # Legacy / backfill entries
+    "HBAR": "HBAR-USD",
+    "BNB":  "BNB-USD",
 }
 
 # --- Gate.io symbol mapping ---
+# Contracts confirmed active via probe on 2026-04-06 (GET /futures/usdt/contracts).
+# MATIC_USDT does not exist; use POL_USDT for Polygon after rebranding (Sep 2024).
 GATE_SYMBOL_MAP = {
-    "BTC": "BTC_USDT",
-    "ETH": "ETH_USDT",
-    "SOL": "SOL_USDT",
+    # Existing universe
+    "BTC":  "BTC_USDT",
+    "ETH":  "ETH_USDT",
+    "SOL":  "SOL_USDT",
     "AVAX": "AVAX_USDT",
     "LINK": "LINK_USDT",
+    # Wave-2 candidates — 15 confirmed active contracts (2026-04-06)
+    "ADA":  "ADA_USDT",
+    "APT":  "APT_USDT",
+    "ARB":  "ARB_USDT",
+    "ATOM": "ATOM_USDT",
+    "DOGE": "DOGE_USDT",
+    "DOT":  "DOT_USDT",
+    "FIL":  "FIL_USDT",
+    "LTC":  "LTC_USDT",
+    "NEAR": "NEAR_USDT",
+    "OP":   "OP_USDT",
+    "POL":  "POL_USDT",
+    "SUI":  "SUI_USDT",
+    "TRX":  "TRX_USDT",
+    "UNI":  "UNI_USDT",
+    "XRP":  "XRP_USDT",
 }
 
 # --- Coin Metrics symbol mapping ---
