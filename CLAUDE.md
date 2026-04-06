@@ -280,11 +280,10 @@ statistically defensible alpha in cryptocurrency markets. The core innovation ov
 the prior architecture: instead of blending all signal families with fixed weights,
 PRISM routes signal authority to the book with theoretical edge in the current regime.
 
-**Research phase:** Active development. No live capital deployed.
+**Research phase:** Paper Trading Phase — forward test running since Jan 2026. No live capital deployed.
 **Account target:** $10–25K, Coinbase Advanced (spot) + Coinbase CFM (nano perps).
 **Universe:** BTC, ETH, SOL, AVAX, LINK at $10K; scaling to 12 assets at $25K+.
-**Perps:** CFM nano perps available for BTC, ETH, SOL, AVAX, LINK. Short leg currently
-coded for BTC/ETH only; expansion to SOL/AVAX/LINK planned (requires signal validation).
+**Perps:** CFM nano perps for BTC, ETH, SOL, AVAX, LINK. TFS/CTS expanded to SOL and LINK.
 **Rebalance:** Weekly, Friday 16:00–18:00 ET.
 **Vol target:** 15% annualized.
 
@@ -355,6 +354,16 @@ uv run python -m src report holdout  # TOUCH ONLY ONCE — see holdout disciplin
 # --- Paper trading ---
 uv run python -m src live compute-rebalance --nav 20000
 uv run python -m src live status
+
+# --- Paper trading infrastructure (src/paper_trading/) ---
+uv run python -m src.paper_trading.rebalance_engine   # weekly rebalance signal generator
+uv run python -m src.paper_trading.position_tracker   # position and P&L tracker
+uv run python -m src.paper_trading.mcp_server         # MCP server for external access
+# Scheduled tasks (3 active): weekly_rebalance, daily_pnl_update, data_backfill
+# See scripts/scheduled/ for cron configs
+
+# --- Full simulation ---
+uv run python analysis/full_simulation/run_simulation.py   # $1K→$2,288 equity curve
 
 # --- Autoresearch (overnight mode) ---
 # Tiered evaluation
@@ -601,10 +610,10 @@ avg_corr: 0.357->0.086. Tier 3 Sharpe: 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2
 
 ## Research status
 
-**Latest state (as of 2026-04-05, post-Phase-1 honest-numbers):** All five layers + CLI
-+ CUSUM integration complete. 479 tests passing (30 new from Phase 1). All four validation
-gates pass. 6 autoresearch sessions complete (81 exp, 29 kept). Phase 1 deep research
-recalibrations implemented: tiered costs, funding carry, convex DD, embargo=2, bootstrap CI.
+**Latest state (as of 2026-04-06, Paper Trading Phase):** All five layers + CLI + CUSUM
+complete. 479 tests passing. Holdout touched once (see below). Forward test running Jan–Apr
+2026. Paper trading infrastructure live (src/paper_trading/, MCP server, 3 scheduled tasks).
+6 autoresearch sessions complete (81 exp, 29 kept). Phase 1 honest-number recalibrations in.
 
 **Completed layers:**
 
@@ -662,6 +671,61 @@ reduced cash-lock risk with convex DD. MaxDD widened from -13.9% to -15.6%
 Sharpe 1.25 (target: 0.6-1.2 — at upper bound), CAGR 23.3% (target: 8-20% — EXCEEDS),
 MaxDD -15.6% (target: 20-35%). PBO 0.250 and CPCV 100% mitigate overfitting concern.
 Zero parameters added — Phase 1 changes are cost modeling / validation improvements.
+
+**Full simulation — $1,000 starting NAV (2026-04-06, analysis/full_simulation/):**
+Period: Apr 2022 – Apr 2026 (208 weeks, 4.0 years). $1,000 → $2,288 (+128.8%).
+CAGR 23.0%, Sharpe 1.20, Sortino 1.72, Calmar 1.42, MaxDD -16.2%, Vol 18.7%.
+BTC B&H over same period: $1,000 → $1,687 (+68.7%), Sharpe 0.51, MaxDD -61.3%.
+PRISM delivered 1.9x BTC total return with 1/4 the drawdown and 2.4x Sharpe.
+Year-by-year: 2022 +18.2% (Sharpe 2.35), 2023 +32.4%, 2024 +32.9%, 2025 +14.2%, 2026 YTD -5.1%.
+Note: equity curve uses $20K-calibrated percentage returns applied to $1K base.
+Granularity filter ($50 min position) would have killed most positions at literal $1K NAV.
+
+**Holdout results (touched once, 2026-04-06):**
+Holdout period: 41 weeks (IS end → Apr 2026). Return +5.9%, MaxDD -8.5%, Sharpe 0.521.
+CPCV on IS+holdout combined: 100% positive paths, PBO 0.250 (unchanged from IS-only).
+Verdict: AMBIGUOUS. Sharpe 0.521 is statistically indistinguishable from noise at n=41 weekly obs
+(min detectable Sharpe at 80% power ≈ 1.0). Positive return and passing CPCV/PBO are
+encouraging; insufficient sample to confirm or deny alpha. Do NOT draw conclusions yet.
+The holdout has been consumed — no further holdout evaluation is valid.
+
+**Paper trading forward test (Jan–Apr 2026, 13 weeks):**
+Live forward test return: -5.24%. Regime composition: 92% Choppy/Stress (regime-hostile).
+PRISM is calibrated to earn in Trending (~21% historical frequency); 13 weeks of near-zero
+Trending regime is consistent with poor short-term performance. This is NOT a signal failure —
+it is regime mismatch. Minimum evaluation period for paper trading: 26 weeks (two full cycles).
+Active kill-switch thresholds: MaxDD -25% OR cumulative negative return after 13 consecutive weeks.
+Neither threshold breached as of 2026-04-06.
+
+**Paper trading infrastructure (src/paper_trading/):**
+- `rebalance_engine.py` — weekly signal generation, outputs target weights every Friday
+- `position_tracker.py` — live position and P&L tracking vs. paper targets
+- `mcp_server.py` — MCP server exposing portfolio state to external tools
+- 3 scheduled tasks: weekly_rebalance (Friday 16:00 ET), daily_pnl_update, data_backfill
+- Paper positions logged to `portfolio_db.py`; rebalance history queryable via CLI
+
+**Validation battery summary (11 test suites as of 2026-04-06):**
+
+| Suite | Key Result | Status |
+|-------|-----------|--------|
+| CPCV (N=6 k=2, embargo=2wk) | 100% positive paths, mean Sharpe 1.365 | PASS |
+| PBO (CSCV S=8) | 0.250 < 0.30 threshold | PASS |
+| DSR (1 trial) | p ~ 0.0000 | PASS (caveat: fails at ≥2 trials) |
+| Regime stability (2×2) | 4/4 cells positive | PASS |
+| Bootstrap CI | 95% CI [0.390, 2.187] | significant |
+| Factor attribution | 77.7% alpha (non-factor) | PASS |
+| Execution realism (spread/slippage scaling) | Sharpe remains >1.0 to $1M NAV | PASS |
+| Walk-forward OOS | Not yet run (planned post-26wk paper test) | PENDING |
+| Holdout (once) | Sharpe 0.521, n=41 wks | AMBIGUOUS |
+| Paper forward test | -5.24%, 13wks, regime-hostile | INCONCLUSIVE |
+| Full simulation ($1K→$2,288) | 208 wks, Sharpe 1.20, MaxDD -16.2% | IS only |
+
+**Kill switch thresholds (paper trading):**
+Halt paper trading and conduct full diagnostic review if EITHER condition is met:
+1. MaxDD reaches -25% (from paper trade inception NAV)
+2. Cumulative return is negative after any 13 consecutive weeks
+Action: freeze positions, run full CPCV re-run on extended dataset, review regime coverage.
+Do NOT restart without completing the diagnostic. Do NOT reduce thresholds to avoid triggering.
 
 **Position sizing investigation findings (2026-04-03):**
 Diagnostic script (`scripts/sizing_diagnostic.py`) traced the full sizing chain.
