@@ -50,3 +50,31 @@ def test_backfill_log_has_autoincrement():
     rows = conn.execute("SELECT id FROM backfill_log ORDER BY id").fetchall()
     assert rows[0][0] == 1
     assert rows[1][0] == 2
+
+
+def test_commodity_prices_table_exists():
+    conn = sqlite3.connect(":memory:")
+    create_all_tables(conn)
+    cursor = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='commodity_prices'"
+    )
+    assert cursor.fetchone() is not None
+    conn.close()
+
+
+def test_credit_spread_table_exists():
+    conn = sqlite3.connect(":memory:")
+    create_all_tables(conn)
+    cursor = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='credit_spread'"
+    )
+    assert cursor.fetchone() is not None
+    conn.close()
+
+
+def test_commodity_prices_in_all_tables():
+    assert "commodity_prices" in ALL_TABLES
+
+
+def test_credit_spread_in_all_tables():
+    assert "credit_spread" in ALL_TABLES

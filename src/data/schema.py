@@ -32,6 +32,8 @@ ALL_TABLES: list[str] = [
     "dxy",
     "tips_10y",
     "recession_prob",
+    "commodity_prices",
+    "credit_spread",
 ]
 
 _SCHEMA_SQL: str = """
@@ -161,6 +163,19 @@ CREATE TABLE IF NOT EXISTS tips_10y (
 CREATE TABLE IF NOT EXISTS recession_prob (
     date    TEXT    NOT NULL PRIMARY KEY,
     prob    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'fred'
+);
+
+CREATE TABLE IF NOT EXISTS commodity_prices (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    copper  REAL    NOT NULL,
+    gold    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'yfinance'
+);
+
+CREATE TABLE IF NOT EXISTS credit_spread (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    oas     REAL    NOT NULL,
     source  TEXT    NOT NULL DEFAULT 'fred'
 );
 
