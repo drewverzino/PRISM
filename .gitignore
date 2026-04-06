@@ -9,3 +9,8 @@ feature_store/
 .ruff_cache/
 .pytest_cache/
 exports/
+
+# Generated analysis outputs (charts, CSVs, reports, caches)
+analysis/*/charts/
+analysis/*/data/
+analysis/*/*.txt

@@ -1,5 +1,5 @@
 # Portfolio Understanding
-**Last updated:** 2026-04-04 (end of session 6, 15 experiments)
+**Last updated:** 2026-04-06 (end of session 7, 8 experiments — 0 kept)
 
 ## Known Strengths
 - TFL TSMOM is the primary alpha source (+0.31 marginal Sharpe)
@@ -62,15 +62,32 @@ CTS gate relaxation brought it to 0.250. The CSCV splits may have different rand
 24. **target_scale reduction for vol compression**: strategy benefits from above-target vol, reducing scale loses CAGR disproportionately (session 6, exp 85)
 25. **CTL gate relaxation without modulation protection**: CTL has no signal-agreement modulation, so false positives from relaxed gate are unprotected (session 6, exp 88)
 26. **CTS weighted-avg blend replacing min-of-components**: min selects strongest short conviction, better for contrarian short book (session 6, exp 89)
+27. **Macro scalers (copper/gold, credit, VRP, Amihud)**: ALL zero IC improvement when applied as multiplicative scalers on crypto signal books. 10 experiments across Wave 1 and session 7 — decisive negative. Causes: data warmup gaps (104-520wk), cadence mismatch (weekly macro vs daily crypto), conceptual overlap with existing signals (session 7)
+28. **CTL signal-agreement modulation**: Sharpe -0.088 — contrarian books MUST oppose consensus. Modulation removes CTL's most valuable fires (buying into drawdowns). Incompatible with contrarian long books (session 7)
+29. **TFS gate relaxation (4/4→3/4)**: TFS IC crashed 0.049→0.027, avg_corr +0.032. Gate is load-bearing at IC 0.049 — filters noise from moderate-IC signal. Gate relaxation requires high base IC (CTS 0.116 yes, TFS 0.049 no) (session 7)
+30. **Directional CUSUM gating (CTL neg-only, CTS pos-only)**: Sharpe -0.088 — halves events per book and removes valid contexts. Both contrarian books need all significant events regardless of direction. Symmetric CUSUM is correctly designed (session 7)
+31. **Alt-specific TSMOM weights (shorter for SOL/AVAX/LINK)**: TFL IC -0.0006 — 28d component is MORE predictive for alts (longer window filters noise from higher vol). Dobrynskaya reversal effect doesn't translate at weekly rebalance cadence (session 7)
 
 ## Open Questions
-- Can signal-agreement modulation be added for CTL? (Would enable CTL gate relaxation)
+- ~~Can signal-agreement modulation be added for CTL?~~ **ANSWERED: No. Incompatible with contrarian function.**
 - Does CTS gate relaxation to 1/4 (from 2/4) further improve? (Risky — may overfit)
 - When L/S ratio data is backfilled to 2022, will CTL-4 replacement pass CPCV?
 - Can TFL turnover be reduced via cost-aware sizing at the pipeline level?
 - Is the vol over-utilization (130%) actually beneficial? (Exp 85 suggests yes)
 - Would walk-forward OOS test confirm the session 5+6 improvements?
+- Can adaptive CUSUM work with lower k (1.5-2.0)? k=2.5 was too restrictive.
+- Would credit spread work with 10+ year OAS backfill (currently only 3 years)?
+
+## Architecture Stability Finding (Session 7)
+After 89 experiments across 7 sessions (0 parameters added), the signal architecture
+has reached clear diminishing returns. Macro scalers, structural gate modifications,
+and CUSUM gating changes all show zero or negative improvement. The architecture is
+well-optimized for the available data. Further gains require:
+1. Extended data backfill (credit spreads to 2012, AVAX funding to 2022)
+2. Genuinely novel signal families not yet available in free data
+3. Walk-forward OOS validation to confirm IS findings
+4. Paper trading to validate execution realism
 
 ## Parameter Budget
 - Current: 13/25 used, 12 free
-- Zero parameters added across 6 sessions (81 experiments)
+- Zero parameters added across 7 sessions (89 experiments)

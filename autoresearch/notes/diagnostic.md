@@ -1,8 +1,8 @@
 # PRISM Diagnostic Report
 
-Generated: 2026-04-04T23:50:48
+Generated: 2026-04-06T12:43:22
 IS period: 2022-01-01 to 2025-03-14
-Baseline Sharpe: 1.6434
+Baseline Sharpe: 1.5550
 N weeks: 152
 
 ## 1. Vol Utilization
@@ -10,51 +10,51 @@ N weeks: 152
 | Metric | Value |
 |--------|-------|
 | Target vol | 15.0% |
-| Realized vol | 19.1% |
-| Utilization | 127.5% |
+| Realized vol | 18.4% |
+| Utilization | 122.9% |
 
 **By regime:**
 | Regime | Realized Vol |
 |--------|-------------|
-| trending | 25.1% |
-| choppy | 16.6% |
+| trending | 25.0% |
+| choppy | 15.6% |
 | stress | 0.0% |
 
 **Sizing chain:**
 | Stage | Value |
 |-------|-------|
-| Mean |net forecast| | 0.2934 |
+| Mean |net forecast| | 0.2781 |
 | Mean conviction | 0.9577 |
 | Mean exposure scalar | 0.8442 |
-| Mean |weight| per rebal | 0.3020 |
-| Granularity killed | 5.8% |
+| Mean |weight| per rebal | 0.2925 |
+| Granularity killed | 6.4% |
 | CUSUM zeroed | 92.3% |
 
 ## 2. Drawdown Attribution
 
 | Start | End | Depth | Weeks | Primary Regime | Total Return |
 |-------|-----|-------|-------|----------------|-------------|
-| 2023-02-20 | 2023-10-23 | -14.7% | 36 | ctl | 4.2% |
-| 2024-11-04 | 2024-12-30 | -10.5% | 9 | tfl | -3.9% |
+| 2023-02-20 | 2023-10-23 | -14.2% | 36 | ctl | 1.9% |
+| 2024-11-04 | 2024-12-30 | -10.5% | 9 | tfl | -4.1% |
 
 ## 3. Regime PnL Decomposition
 
 | Regime | Sharpe | CAGR | Max DD | % Time | % PnL |
 |--------|--------|------|--------|--------|-------|
-| trending | 1.54 | 47.2% | -14.3% | 25.0% | 30.7% |
-| choppy | 1.74 | 33.7% | -10.6% | 75.0% | 69.3% |
+| trending | 1.58 | 48.5% | -13.8% | 25.0% | 34.5% |
+| choppy | 1.60 | 28.4% | -10.7% | 75.0% | 65.5% |
 | stress | 0.00 | 0.0% | 0.0% | 0.0% | 0.0% |
 
 ## 4. Signal Contribution Per Book (Leave-One-Out)
 
-Baseline Sharpe: 1.6434
+Baseline Sharpe: 1.5550
 
 | Book | Ablated Sharpe | Marginal Sharpe | Rank |
 |------|----------------|-----------------|------|
-| TFL | 1.1134 | +0.5300 | 2 |
-| TFS | 1.6764 | -0.0330 | 4 |
-| CTL | 1.3791 | +0.2643 | 3 |
-| CTS | 1.0865 | +0.5569 | 1 |
+| TFL | 1.0568 | +0.4982 | 2 |
+| TFS | 1.6011 | -0.0461 | 4 |
+| CTL | 1.3728 | +0.1822 | 3 |
+| CTS | 1.0498 | +0.5052 | 1 |
 
 ## 5. IC Natural Horizons
 
@@ -69,7 +69,7 @@ Baseline Sharpe: 1.6434
 
 | Book | Marginal Sharpe | Natural H IC | Recommendation |
 |------|-----------------|--------------|----------------|
-| TFS | -0.0330 | 0.0486 | **INVESTIGATE** |
+| TFS | -0.0461 | 0.0486 | **INVESTIGATE** |
 
 ## 7. Cross-Book Correlation
 

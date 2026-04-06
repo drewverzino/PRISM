@@ -1,0 +1,16 @@
+# PRISM Paper Trading Configuration
+# All monetary values in USD. All rates as decimals (e.g., -0.25 = -25%).
+
+paper_trading:
+  starting_nav: 20000          # Starting portfolio value in USD
+  symbols: [BTC, ETH, SOL, AVAX, LINK]
+  rebalance_day_num: 4         # 0=Mon, 1=Tue, ..., 4=Fri (Friday rebalance)
+  # Leave db_path / paper_trade_db_path blank to use project defaults
+  db_path:                     # defaults to data/prism.db
+  paper_trade_db_path:         # defaults to data/paper_trade.db
+
+risk:
+  kill_switch_max_dd: -0.25    # -25% drawdown triggers kill switch (LIQUIDATE)
+  alert_rolling_sharpe_below: 0.0   # YELLOW flag if 13-week rolling Sharpe < 0
+  alert_weekly_loss_threshold: -0.1174  # ES99 from bootstrap validation (-11.74%)
+  alert_drawdown_warn: -0.15   # -15% drawdown triggers YELLOW warning

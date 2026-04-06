@@ -758,6 +758,145 @@ def drawdown_scale_factor(nav: float,
 - 5-day portfolio realized vol > 2× 60-day portfolio realized vol: halve all positions for 5 days
 - Any single asset loss > 15% in a single week: zero that position, do not re-enter for 2 weeks
 
+### 7.5 Realized allocation empirics (as of 2026-04-06, n=194 rebalances)
+
+Full analysis: `docs/portfolio_analysis/` — charts and CSV from `scripts/portfolio_weight_analysis.py`.
+
+**Regime distribution (observed, weekly rebalance dates):**
+
+| Regime | Weeks | Fraction |
+|--------|------:|--------:|
+| Choppy | 147 | 75.8% |
+| Trending | 42 | 21.6% |
+| Stress | 5 | 2.6% |
+
+**Time-weighted average book authority** (observed; design targets are in `src/regime/templates.py`):
+
+| Book | Avg template weight | Driven by |
+|------|-------------------:|-----------|
+| CTL | 38.8% | Choppy 45% × 76% frequency |
+| CTS | 26.9% | Choppy 32% × 76% frequency |
+| TFL | 23.7% | Trending 55% × 22% frequency |
+| TFS | 10.5% | Trending 20% × 22% frequency |
+
+**Net exposure:** mean +6.3% (near-market-neutral). 52% long / 48% short weeks.
+
+**Gross leverage:** mean 0.29x, max 1.04x (well below 2.0x cap). Compressors in order of
+impact: CUSUM gating > convex DD scaling > granularity filter.
+
+**Asset directional bias (mean weight / % long weeks):**
+- BTC: +2.95% / 60% long (TFL lead-lag amplification is the driver)
+- ETH: +2.11% / 56% long
+- SOL: -0.23% / 51% short (TFS/CTS expansion — net short bias)
+- AVAX: +1.39% / 49% long (excluded from TFS/CTS; effectively long-only alts book)
+- LINK: +0.11% / 53% short (TFS/CTS expansion — net short bias)
+
+**Concentration:** mean HHI 0.309 (~3.2 effective assets). Rises to 0.63 during stress when
+alts are zeroed by granularity filter. No sustained violation of 30% per-asset cap.
+
+**Realized vol gap:** 15% target → ~12-13% realized. Structural compression from CUSUM
+gating, convex DD scaling, and granularity filter. Not a bug — CAGR/Sharpe align with a
+lower vol target. Do NOT raise the vol target to compensate — the compression is risk mitigation.
+
+### 7.6 Tail risk analysis (2026-04-06, n=193 IS weekly obs)
+
+Full analysis: `analysis/tail_risk/run_tail_analysis.py` (rerunnable). Charts: `analysis/tail_risk/charts/`.
+
+**CVaR / Expected Shortfall:**
+
+| Metric | PRISM | BTC | Ratio |
+|--------|------:|----:|------:|
+| VaR 95% (hist) | -1.94%/wk | -10.15%/wk | 0.191 |
+| ES 95% (hist) | -4.31%/wk | -15.86%/wk | 0.272 |
+| VaR 99% (hist) | -3.67%/wk | -19.50%/wk | 0.188 |
+| **ES 99% (hist)** | **-11.74%/wk** | -24.84%/wk | 0.473 |
+| ES 99% (normal) | -6.25%/wk | -18.83%/wk | — |
+
+PRISM has excess kurtosis 9.51 (BTC: 3.14). Normal parametric ES99 underestimates historical
+ES99 by ~1.9x. **Use -11.74%/wk (hist ES99) for margin and position sizing, never the parametric.**
+
+Left tail ratio avg (1st–5th pct): 0.192. PRISM tail losses are consistently ~5x smaller than BTC
+at every quantile below the 15th percentile.
+
+**Extreme Value Theory — GPD fit (Peaks-Over-Threshold):**
+
+| | PRISM | BTC |
+|--|------:|----:|
+| Shape xi | **0.709** | 0.126 |
+| Tail index alpha = 1/xi | **1.41** | 7.92 |
+| Tail type | Heavy (Pareto) | Moderate |
+| KS test p-value | 0.878 (PASS) | 0.988 (PASS) |
+
+PRISM xi = 0.709 implies a theoretically infinite-variance tail (requires alpha > 2 for finite variance).
+Normal assumption underestimates P(weekly loss > 10%) by **222x** (GPD: 3.51e-3 vs Normal: 1.58e-5).
+
+Annual exceedance probabilities (GPD-derived):
+- P(weekly loss > 5%): 40.8%
+- P(weekly loss > 10%): 16.7%
+- P(weekly loss > 20%): 6.4%
+- P(weekly loss > 30%): 3.6%
+
+**The vol-target-based sizing framework does NOT fully capture this tail risk.** Monitor actual
+weekly drawdowns against these GPD-derived thresholds during paper trading.
+
+**Correlation stress testing:**
+
+| Regime | n weeks | Mean ret/wk | Sharpe | Worst week |
+|--------|--------:|------------:|-------:|-----------:|
+| High-corr (>0.85) | 49 | +0.71% | 2.02 | -2.85% |
+| Mid-corr | 95 | +0.20% | 0.73 | -11.14% |
+| Low-corr (<0.686) | 49 | +0.63% | 1.38 | -12.34% |
+
+Counterintuitive finding: high-correlation regimes produce better risk-adjusted returns (Sharpe 2.02
+vs 1.38 low-corr). In high-corr markets, long-short diversification benefit collapses, but signal
+alpha from cross-sectional momentum is more reliable. Difference is not statistically significant
+(t-test p=0.89).
+
+**Worst-5-weeks decomposition — PRIMARY RISK FINDING:**
+
+| Rank | Date | Strat | BTC | Regime | Primary cause |
+|------|------|------:|----:|--------|--------------|
+| 1 | 2023-04-17 | -12.34% | -0.70% | Trending | Alts crushed while BTC flat; long AVAX/LINK/ETH |
+| 2 | 2024-11-04 | -11.14% | +26.8% | Choppy | Short alts during BTC-led crypto pump |
+| 3 | 2023-02-13 | -3.03% | -4.18% | Trending | Short position caught in rally |
+| 4 | 2025-03-24 | -2.85% | +4.07% | Choppy | Long alts during BTC-up/alt-down rotation |
+| 5 | 2025-05-12 | -2.54% | +8.51% | Trending | Alts underperform BTC while long alts |
+
+**AVAX is the worst per-asset contributor in 3 of 5 worst weeks.** The worst week (-12.34%) occurred
+in Trending regime with 1.04x gross leverage — the only time gross leverage exceeded 1.0x.
+
+**All 3 drawdown episodes occurred while BTC was rising:**
+
+| Episode | Max DD | BTC during DD | Duration (peak→trough) | Recovery |
+|---------|-------:|---------------:|------------------------|---------|
+| 2023-01 | -15.62% | +20.51% | 84 days | 196 days |
+| 2024-11 | -11.14% | +30.81% | 7 days | 63 days |
+| 2025-07 | -8.50% | +6.23% | 77 days | 84 days |
+
+**The primary risk factor is BTC/alt divergence, not crypto crashes.** During Luna (BTC -22%),
+PRISM returned +11.3%. During FTX (BTC -16%), PRISM returned +1.0%. The strategy performs
+well in crypto crashes and poorly when BTC leads a rally that alts do not participate in.
+
+**Stress scenario replay summary:**
+
+| Scenario | PRISM | BTC | Notes |
+|----------|------:|----:|-------|
+| Luna May–Jun 2022 | +11.32% | -22.29% | 0/6 down weeks; 100% Choppy |
+| FTX Oct–Dec 2022 | +1.00% | -16.17% | 3/5 down weeks; 100% Choppy |
+| 2023 Recovery | +12.81% | +77.69% | Only 16% participation in BTC upside |
+| 2024 Q1 Breakout | +10.98% | +48.40% | Only 23% participation in BTC upside |
+
+PRISM captures crisis alpha well. BTC bull participation is limited (~16-23%) by design
+(long-short structure with weekly rebalance).
+
+**Risk management implications for paper trading:**
+
+1. Use hist ES99 (-11.74%/wk) for margin calculations — parametric (-6.25%) is dangerously optimistic.
+2. Monitor BTC/alt divergence daily, not BTC direction (primary DD trigger is BTC up / alts flat).
+3. Consider a hard gross leverage cap of 0.80x in Trending regime (worst week was 1.04x gross lev).
+4. GPD xi=0.709 means tail events cluster and scale beyond normal — a -12% week can be followed
+   by another one. Do not reduce position sizes only after a loss; apply the drawdown scaling immediately.
+
 ---
 
 ## 8. Validation framework

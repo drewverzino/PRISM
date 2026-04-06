@@ -746,6 +746,69 @@ def _handle_validate_full(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Live / paper-trading handlers
+# ---------------------------------------------------------------------------
+
+def _handle_live_rebalance(args: argparse.Namespace) -> int:
+    from src.config import PROJECT_ROOT
+    from src.paper_trading.config import load_config
+    from src.paper_trading.runner import AlreadyRebalancedError, run_weekly_rebalance
+    from src.paper_trading.store import PaperTradeStore
+
+    cfg = load_config()
+    if getattr(args, "nav", None):
+        cfg.starting_nav = args.nav
+
+    db_path = cfg.paper_trade_db_path or (PROJECT_ROOT / "data" / "paper_trade.db")
+    paper_store = PaperTradeStore(db_path)
+    try:
+        summary = run_weekly_rebalance(
+            cfg,
+            paper_store,
+            force=getattr(args, "force", False),
+            rebalance_date=getattr(args, "date", None),
+        )
+        print(
+            f"\nPaper trade logged — {summary['rebalance_date']} | "
+            f"regime={summary['regime_state']} | "
+            f"gross={summary['gross_exposure']:.2f}x | "
+            f"NAV=${summary['nav']:,.0f}"
+        )
+    except AlreadyRebalancedError as exc:
+        log.warning("%s. Use --force to overwrite.", exc)
+        return 0
+    finally:
+        paper_store.close()
+    return 0
+
+
+def _handle_live_status(args: argparse.Namespace) -> int:
+    import dataclasses
+    import json as _json
+
+    from src.config import PROJECT_ROOT
+    from src.paper_trading.config import load_config
+    from src.paper_trading.monitor import compute_monitor_report, render_human_readable
+    from src.paper_trading.store import PaperTradeStore
+
+    cfg = load_config()
+    db_path = cfg.paper_trade_db_path or (PROJECT_ROOT / "data" / "paper_trade.db")
+    paper_store = PaperTradeStore(db_path)
+    data_store = DataStore(DB_PATH)
+    try:
+        report = compute_monitor_report(paper_store, data_store, cfg)
+    finally:
+        paper_store.close()
+        data_store.close()
+
+    if getattr(args, "json", False):
+        print(_json.dumps(dataclasses.asdict(report), indent=2))
+    else:
+        print(render_human_readable(report))
+    return 1 if report.overall_status == "RED" else 0
+
+
+# ---------------------------------------------------------------------------
 # Parser construction
 # ---------------------------------------------------------------------------
 
@@ -864,6 +927,25 @@ def _build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--trials", type=int, default=1, help="DSR trial count")
     _add_common(vf)
     vf.set_defaults(handler=_handle_validate_full)
+
+    # --- live ---
+    live_p = subparsers.add_parser("live", help="Paper trading operations")
+    live_sub = live_p.add_subparsers(dest="subcommand", metavar="SUB")
+    live_sub.required = True
+
+    lr = live_sub.add_parser("compute-rebalance", help="Run weekly paper trade rebalance")
+    lr.add_argument("--nav", type=float, default=None,
+                    help="Override portfolio NAV in USD")
+    lr.add_argument("--force", action="store_true",
+                    help="Overwrite existing entry for today's date")
+    lr.add_argument("--date", metavar="YYYY-MM-DD", default=None,
+                    help="Override rebalance date (default: last Friday)")
+    lr.set_defaults(handler=_handle_live_rebalance)
+
+    ls = live_sub.add_parser("status", help="Daily monitor status report")
+    ls.add_argument("--json", action="store_true",
+                    help="Print JSON report only (no human-readable text)")
+    ls.set_defaults(handler=_handle_live_status)
 
     return parser
 

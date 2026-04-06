@@ -1,52 +1,57 @@
-# Research Agenda — Session 6
-**Date:** 2026-04-04
+# Research Agenda — Session 7
+**Date:** 2026-04-06
 **Diagnostic reference:** notes/diagnostic.md
-**Evaluation function:** v2 (book-specific IC horizons, portfolio_score = geo_mean(sharpe,sortino,calmar) x cpcv_pct)
 
-## Priority 1: TFS negative marginal Sharpe (-0.035) despite positive IC (0.048 at 3d)
-- Source: Diagnostic Section 4 (marginal Sharpe) + Section 6 (dead weight: INVESTIGATE)
-- Finding: TFS hurts the portfolio by -0.035 Sharpe despite correctly predicting 3d returns
-- Signal-agreement modulation is already active — residual drag from:
-  1. TFL|TFS correlation 0.152 (both trend signals, overlap in Trending regime 0.167)
-  2. TFS may be systematically late vs TFL (TFL picks up trend first, TFS confirms too late)
-  3. 3d IC peak vs 7d rebalance cadence — signal decays before execution
-- Tracks: 12 (signal interaction — TFS timing vs TFL), 1 (signal improvement), 7 (ablation)
-- Permission tier: A
-- Estimated impact: HIGH — fixing -0.035 drag or removing TFS safely could add 0.02-0.04 Sharpe
-- NOTE: Full TFS ablation needs PBO check (CTS ablation raised PBO 0.250->0.500)
+## Context: Wave 1 Post-Mortem (today, pre-session)
+Wave 1 attempted copper/gold in TFL and credit in TFS as **book components** (8-10% weight).
+ALL metrics degraded: Sharpe 1.25→1.12. Root cause: diluting proven high-IC signals (TSMOM 35%→31%).
+Fully reverted. Infrastructure retained. **Lesson: use as SCALERS, not component replacements.**
 
-## Priority 2: CTL is sole drawdown source (all 3 DDs >5% attributed to CTL)
-- Source: Diagnostic Section 2 (drawdown attribution)
-- Finding: Despite +0.214 marginal Sharpe, CTL causes all major drawdowns
-- CUSUM zeroes CTL 92.3% of days — when it fires, it's high-conviction high-impact
-- The -14.8% DD (2023-02-2023-10, 35 weeks) is the longest and deepest
-- Tracks: 13 (stress testing), 10 (risk management), 1 (CTL signal improvement)
-- Permission tier: A (analysis) / B (fixes)
-- Estimated impact: medium — improving Calmar by reducing CTL DD peaks
+## Data Triage Summary
+- Track A.3 (Adaptive CUSUM): RESEARCH-BLOCKED — k=2.5 reverted for Sharpe 1.25→0.73
+- Track A.2 (FGI demotion): NO-OP — FGI not used in any book
+- All other tracks: data available
 
-## Priority 3: Vol over-utilization (130% — realized 19.6% vs target 15.0%)
-- Source: Diagnostic Section 1
-- Trending regime at 24.7% vol — significantly above 15% target
-- Choppy at 17.5% — also above target
-- Stress at 0.0% (no stress days classified in IS period)
-- Tracks: 4 (portfolio construction — target_scale), 5 (regime parameters)
-- Permission tier: B
-- Estimated impact: medium — risk discipline, may improve MaxDD
+## Priority 1: Alt TSMOM weight rebalance [Track A.1]
+- Source: PDF 1 §1.1, Dobrynskaya (2021) reversal effects
+- Change: SOL/AVAX/LINK TSMOM weights from 0.25/0.35/0.40 to 0.30/0.35/0.35
+- Risk: Low. BTC/ETH unchanged. Zero parameters.
+- Expected: TFL IC improvement for alts
 
-## Priority 4: Unused data sources (Tier A research agenda items)
-- Source: Research agenda 1.1, 1.2, 1.6, 2.3
-- F&G asymmetric gating (1,461 rows, full coverage) — gate CTL/CTS activation
-- DVOL VRP (2,924 rows BTC/ETH) — crypto-native fear metric for CTL-4
-- Breadth as TFL confirmation — fs.breadth() exists, never called
-- TFS autocorrelation scaling — proven pattern on TFL and CTS
-- Tracks: 2 (signal expansion), 3 (data sources), 1 (signal improvement)
-- Permission tier: A
-- Estimated impact: variable
+## Priority 2: Macro SCALER integration [Tracks B.2, B.3]
+- Source: Wave 1 lesson — use as scalers not components
+- Infrastructure: copper_gold_ratio(), credit_spread() already in FeatureStore
+- Pattern: Same as autocorr/vol-dispersion scaling (1.0 + coeff * z).clip(range)
+- B.3 Copper/Gold → TFL scaler (risk-on amplifier)
+- B.2 Credit Spread → TFS/CTS scaler (stress amplifier)
+- Risk: Medium. Must not increase avg_corr above 0.20
 
-## Priority 5: TFL|TFS correlation 0.152 (above threshold, 0.167 in Trending)
-- Source: Diagnostic Section 7
-- Both are trend-following signals — overlap in the most important regime
-- Reducing this would improve composite score via correlation penalty
-- Tracks: 12 (signal interaction), 1 (signal improvement)
-- Permission tier: A
-- Estimated impact: low-medium
+## Priority 3: VRP signal [Track B.4]
+- Source: PDF 2, Feature 1. DVOL - RV = implied-realized gap
+- Data: DVOL already in DB (2,924 rows). RV from OHLCV.
+- Approach: VRP z-score as scaler for CTL (fear premium → contrarian buy)
+- Note: Pattern #20 says VRP failed as CTL-4 replacement. Test as SCALER instead.
+
+## Priority 4: Amihud Illiquidity [Track D.1]
+- Source: PDF 2, Feature 8. Brauneis et al. (2021) for crypto
+- Data: OHLCV only. Zero new data cost.
+- Approach: Log-Amihud z-score residualized against TSMOM. Rising illiquidity → TFS.
+
+## Priority 5: Absorption Ratio [Track D.2]
+- Source: PDF 2, Feature 14. Module already exists from Wave 1.
+- Check: Is it already wired into pipeline? If not, wire as position-sizing multiplier.
+- Risk: Low — non-directional, no IC impact, sizing only.
+
+## Priority 6: Global Liquidity [Track B.1]
+- Source: PDF 2, Feature 5. FRED data (WALCL, RRP, TGA).
+- Data: Requires backfill. Weekly FRED series.
+- Approach: 13-week ROC z-score as TFL/TFS scaler
+- Risk: Macro factor → must check common-factor overlap with DXY
+
+## Tracks SKIPPED
+- A.2: FGI not used (no-op)
+- A.3: Adaptive CUSUM k=2.5 reverted for research reasons
+- A.4: Suppression ratio grid — expensive (Tier 3 per grid point), deferred
+- B.5: Check redundancy with CTL vol-TS first; likely redundant
+- C.1/C.2: Data availability uncertain, deferred to Group E feasibility
+- E.1/E.2/E.3: Feasibility checks only if time permits

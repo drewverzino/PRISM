@@ -1,23 +1,23 @@
 {
-  "timestamp": "2026-04-04T23:50:48",
+  "timestamp": "2026-04-06T12:43:22",
   "is_period": "2022-01-01 to 2025-03-14",
-  "baseline_sharpe": 1.6434035821205952,
+  "baseline_sharpe": 1.5549851704689257,
   "n_weeks": 152,
   "vol_utilization": {
     "target_vol": 0.15,
-    "realized_vol": 0.19118393607504713,
-    "utilization": 1.2745595738336477,
+    "realized_vol": 0.1842917194553208,
+    "utilization": 1.228611463035472,
     "by_regime": {
-      "trending": 0.2509468122261162,
-      "choppy": 0.16643035395865383,
+      "trending": 0.24964864228475542,
+      "choppy": 0.15623225872432686,
       "stress": 0.0
     },
     "sizing_chain": {
-      "mean_abs_forecast": 0.29335265921361836,
+      "mean_abs_forecast": 0.27809006934085384,
       "mean_conviction": 0.9576594132310158,
       "mean_exposure_scalar": 0.8442438541134466,
-      "mean_abs_weight": 0.30195797800013174,
-      "pct_granularity_killed": 0.05789473684210526,
+      "mean_abs_weight": 0.29248809806570975,
+      "pct_granularity_killed": 0.06447368421052632,
       "pct_cusum_zeroed": 0.9228400342172798
     }
   },
@@ -25,10 +25,10 @@
     {
       "start": "2023-02-20",
       "end": "2023-10-23",
-      "depth": -0.14707599485076472,
+      "depth": -0.14208520942460878,
       "duration_weeks": 36,
       "primary_regime": "ctl",
-      "total_return": 0.04172867606366504
+      "total_return": 0.018873841707557792
     },
     {
       "start": "2024-11-04",
@@ -36,23 +36,23 @@
       "depth": -0.10537584769651975,
       "duration_weeks": 9,
       "primary_regime": "tfl",
-      "total_return": -0.039215782587155634
+      "total_return": -0.040611268902479236
     }
   ],
   "regime_pnl_decomposition": {
     "trending": {
-      "sharpe": 1.5397772262424954,
-      "cagr": 0.4716764401494644,
-      "max_dd": -0.14310582973918506,
+      "sharpe": 1.5838721107916116,
+      "cagr": 0.48499517339721554,
+      "max_dd": -0.13809181335451615,
       "pct_time": 0.25,
-      "pct_pnl": 0.30745669614276494
+      "pct_pnl": 0.34495087839983984
     },
     "choppy": {
-      "sharpe": 1.7432062008570233,
-      "cagr": 0.33659111021838584,
-      "max_dd": -0.10617742011351827,
+      "sharpe": 1.6020422570263977,
+      "cagr": 0.2843987119450264,
+      "max_dd": -0.107344438313144,
       "pct_time": 0.75,
-      "pct_pnl": 0.6925433038572351
+      "pct_pnl": 0.6550491216001602
     },
     "stress": {
       "sharpe": 0.0,
@@ -64,23 +64,23 @@
   },
   "signal_contribution": {
     "tfl": {
-      "marginal_sharpe": 0.529991844033926,
-      "ablated_sharpe": 1.1134117380866693,
+      "marginal_sharpe": 0.4982085268935681,
+      "ablated_sharpe": 1.0567766435753576,
       "rank": 2
     },
     "tfs": {
-      "marginal_sharpe": -0.03303018505741395,
-      "ablated_sharpe": 1.6764337671780092,
+      "marginal_sharpe": -0.046147075887432276,
+      "ablated_sharpe": 1.601132246356358,
       "rank": 4
     },
     "ctl": {
-      "marginal_sharpe": 0.26426437999496266,
-      "ablated_sharpe": 1.3791392021256326,
+      "marginal_sharpe": 0.18216333734077184,
+      "ablated_sharpe": 1.3728218331281539,
       "rank": 3
     },
     "cts": {
-      "marginal_sharpe": 0.5568780573635523,
-      "ablated_sharpe": 1.086525524757043,
+      "marginal_sharpe": 0.5052254805838945,
+      "ablated_sharpe": 1.0497596898850312,
       "rank": 1
     }
   },
@@ -137,7 +137,7 @@
   "dead_weight": [
     {
       "book": "tfs",
-      "marginal_sharpe": -0.03303018505741395,
+      "marginal_sharpe": -0.046147075887432276,
       "natural_horizon_ic": 0.04858951048583082,
       "recommendation": "INVESTIGATE"
     }
