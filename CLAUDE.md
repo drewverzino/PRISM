@@ -484,7 +484,7 @@ max 30% gross notional per asset, max 2.0× gross leverage.
 ### Validation layer (`src/validation/`)
 
 - `cpcv.py` — Combinatorial Purged Cross-Validation: N=6 groups, k=2 test,
-  purge=1wk, embargo=1wk. Generates C(6,2)=15 train-test combinations.
+  purge=1wk, embargo=2wk. Generates C(6,2)=15 train-test combinations.
 - `pbo.py` — Probability of backtest overfitting via CSCV with S=8 submatrices.
   **Pass threshold: PBO < 0.30** (conservative vs. standard 0.50).
 - `dsr.py` — Deflated Sharpe Ratio. Documents trial count across all configurations.
@@ -570,8 +570,10 @@ compute pct_change(4) (4-week momentum) and z-score that instead.
 **Portfolio selection criterion:** Vol target selected by max Calmar ratio subject to
 MaxDD < -20%. Not by max Sharpe — avoids selecting high-Sharpe, high-drawdown configs.
 
-**Drawdown scaling:** Applied path-dependently after vol-targeting. Continuous linear:
-`scale = max(0, 1 - DD/0.30)` where DD = (NAV/HWM) - 1.
+**Drawdown scaling:** Applied path-dependently after vol-targeting. Convex delevering:
+`scale = max(0.10, 1 - (DD/0.35)^1.5)` where DD = (NAV/HWM) - 1.
+At -15% DD → 72% exposure; at -25% DD → 40%; at -35% DD → 10% floor.
+Literature: Chassang (2019, NYU), Nystrup et al. (2019, Stanford).
 Scale back up at half the rate: when NAV recovers 2% from the trough, scale up by 1%.
 
 **Ledoit-Wolf shrinkage:** Fit on 30-day rolling window. For N=5-7 assets and T=30
@@ -599,9 +601,10 @@ avg_corr: 0.357->0.086. Tier 3 Sharpe: 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2
 
 ## Research status
 
-**Latest state (as of 2026-04-05):** All five layers + CLI + CUSUM integration complete.
-449 tests passing. All four validation gates pass. 6 autoresearch sessions complete (81 exp, 29 kept).
-TFS/CTS expanded to SOL+LINK. CTS activation gate relaxed 3/4→2/4 (session 6 breakthrough).
+**Latest state (as of 2026-04-05, post-Phase-1 honest-numbers):** All five layers + CLI
++ CUSUM integration complete. 479 tests passing (30 new from Phase 1). All four validation
+gates pass. 6 autoresearch sessions complete (81 exp, 29 kept). Phase 1 deep research
+recalibrations implemented: tiered costs, funding carry, convex DD, embargo=2, bootstrap CI.
 
 **Completed layers:**
 
@@ -610,20 +613,21 @@ TFS/CTS expanded to SOL+LINK. CTS activation gate relaxed 3/4→2/4 (session 6 b
 | Data — schema + store + fetchers + FeatureStore | Done | `src/data/` | 177 |
 | Signals — All 4 books with autoresearch improvements | Done | `src/signals/` | 52 |
 | Regime — rule-based (3 states) + HMM + blender + templates | Done | `src/regime/` | 48 |
-| Portfolio — combiner + conviction + constructor + risk + CUSUM + labels | Done | `src/portfolio/` | 46 |
-| Validation — CPCV + PBO + DSR + regime stability + holdout | Done | `src/validation/` | 36 |
+| Portfolio — combiner + conviction + constructor + risk + costs + CUSUM + labels | Done | `src/portfolio/` | 55 |
+| Validation — CPCV + PBO + DSR + regime stability + bootstrap CI + holdout | Done | `src/validation/` | 43 |
 | CLI wiring (all commands, CUSUM in all pipeline call sites) | Done | `src/cli.py` | -- |
 | Notebooks 00-13 (full suite) | Done | `notebooks/` | -- |
 | Autoresearch v2 (diagnostic-first loop, 15 tracks, tiered permissions) | Done | `autoresearch/` | -- |
 
-**Validation results (2026-04-05, post-session-6 CTS gate relaxation, all gates PASS):**
+**Validation results (2026-04-05, post-Phase-1 honest-numbers, all gates PASS):**
 
 | Gate | Result | Threshold | Status |
 |------|--------|-----------|--------|
-| CPCV | 15/15 paths positive (100%), mean Sharpe 1.712 | >=60% | **PASSED** |
+| CPCV | 15/15 paths positive (100%), mean Sharpe 1.365 | >=60% | **PASSED** |
 | PBO | 0.250 | < 0.30 (conservative) | **PASSED** |
 | DSR | p ~ 0.0000 (1 trial) | p < 0.05 | **PASSED** |
 | Regime stability | 4/4 cells positive | >=3/4 | **PASSED** |
+| Bootstrap CI | 95% CI [0.390, 2.187] excludes zero | supplementary | significant |
 
 **DSR trial count caveat:** DSR passes at 1 trial but fails at >=2.
 PBO (trial-count-independent) at 0.250 provides the stronger overfitting test.
@@ -631,33 +635,33 @@ PBO (trial-count-independent) at 0.250 provides the stronger overfitting test.
 **PBO progression:** 0.375 (first run) -> 0.250 (autoresearch + CUSUM) -> 0.125
 (weight redistribution) -> 0.250 (session 4 regime scaling) -> 0.250 (session 5
 signal-agreement modulation) -> 0.375 (post-perps-expansion baseline shift) -> 0.250
-(session 6 CTS gate relaxation). CPCV: 0.695→0.812→1.055→1.420→1.712. 100% positive.
+(session 6 CTS gate relaxation) -> 0.250 (Phase 1 honest-numbers, stable).
+CPCV: 0.695→0.812→1.055→1.420→1.712→1.365 (embargo 1→2). 100% positive throughout.
 
 **Tier 3 eval (2026-04-05 post-session-6):**
 Sharpe 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2.510, Sortino 2.079, realized vol 19.1%.
 Compared to pre-session-6: Sharpe 1.347→1.643, Calmar 2.042→2.510, CPCV mean 1.420→1.712.
 portfolio_score 2.047. Improvement from CTS gate relaxation (more diversified short fires).
 
-**Full pipeline IS backtest (2026-04-05 post-session-6):**
+**Full pipeline IS backtest (2026-04-05 post-session-6, pre-Phase-1):**
 Sharpe 1.33, CAGR 23.6%, MaxDD -13.9%, 194 weeks, $20K→$44K.
-Compared to pre-session-6: Sharpe 0.96→1.33, CAGR 15.8%→23.6%.
-Note: Sharpe 1.33 exceeds target range (0.6-1.2). PBO 0.250 and zero added parameters
-suggest this is genuine, but warrants careful monitoring during paper trading.
+Used flat 12bps costs, no funding carry, linear DD scaling to -30%.
 
-**Full pipeline IS backtest (2026-04-05 with tiered costs + convex DD scaling):**
+**Full pipeline IS backtest (2026-04-05 post-Phase-1 honest-numbers):**
 Sharpe 1.25, CAGR 23.3%, MaxDD -15.6%, 194 weeks, $20K→$43.5K.
-Tiered per-asset costs (BTC 5bps, ETH 8bps, SOL 12bps, AVAX/LINK 15bps) + funding
-carry on short legs + convex drawdown scaling (-35% DDmax, exponent=1.5, 10% floor).
-More realistic cost modeling reduces Sharpe by 0.08 vs flat 12bps assumption.
-Sharpe 1.25 is within realistic target range (0.6-1.2).
+Tiered per-asset costs (BTC/ETH 10bps, SOL/AVAX 25bps, LINK 40bps) + funding
+carry on short perp legs + convex drawdown scaling (-35% DDmax, exponent=1.5,
+10% floor) + CPCV embargo=2 weeks. Bootstrap 95% CI: [0.390, 2.187].
+Phase 1 reduced Sharpe by 0.08 (1.33→1.25) but added funding income and
+reduced cash-lock risk with convex DD. MaxDD widened from -13.9% to -15.6%
+(intentional — convex scaling lets crypto corrections breathe).
 
 **Tier 3 → full pipeline compression:** ~76% pass-through (Tier 3 1.643 → pipeline 1.25).
-Previously ~71% (1.347 → 0.96). More CTS fires means fewer positions killed by risk layers.
 
 **Full pipeline IS vs targets:**
 Sharpe 1.25 (target: 0.6-1.2 — at upper bound), CAGR 23.3% (target: 8-20% — EXCEEDS),
 MaxDD -15.6% (target: 20-35%). PBO 0.250 and CPCV 100% mitigate overfitting concern.
-Zero parameters added — session 6 is structural (gate relaxation), not fitted.
+Zero parameters added — Phase 1 changes are cost modeling / validation improvements.
 
 **Position sizing investigation findings (2026-04-03):**
 Diagnostic script (`scripts/sizing_diagnostic.py`) traced the full sizing chain.
@@ -692,7 +696,10 @@ The vol gap (12.5% vs 15% target) is from the cumulative compression of risk lay
 - Signal normalization: Carver forecast scaling, target_scale=0.50
 - Granularity filter: $50 minimum position notional
 - Portfolio vol target: 15%, max +/-30% per asset, max 2.0x gross leverage
-- Drawdown scaling: linear 1.0->0.0 over 0%->-30% DD, asymmetric half-rate recovery
+- Drawdown scaling: convex 1 - (DD/0.35)^1.5, floor=0.10, asymmetric half-rate recovery
+- Transaction costs: tiered per-asset (BTC/ETH 10bps, SOL/AVAX 25bps, LINK 40bps)
+- Funding carry: modeled as P&L on short perp leg (positive funding = income for shorts)
+- Bootstrap CI: stationary bootstrap (10K reps, 6-week blocks) via arch package
 - Autoresearch overnight mode: context checkpoints every 5 experiments, tiered eval
   (Tier 1 IC+corr → Tier 2 robustness → Tier 3 portfolio+CPCV), smart stopping
   (per-track exhaustion after 5 discards, param budget 15/20/25, rotation failure),
@@ -750,6 +757,100 @@ funding data — needs backfill before inclusion).
 - Session 5 exp 74 failure was caused by AVAX data gap and no pre-validation
 - Zero parameters added. Structural expansion (more instruments, not more params)
 - TFS-4 (DXY) common-factor risk mitigated by per-asset crypto-decline gate
+
+---
+
+## Universe Expansion Research (April 2026)
+
+**Status: CONCLUDED. 5-asset universe retained. Do not revisit without architectural changes.**
+
+All expansion code lives in worktree `claude/happy-heyrovsky`. It is NOT merged to master.
+Master signal books remain at their 5-asset state (TFS/CTS = BTC/ETH/SOL/LINK).
+Scripts: `analysis/universe_expansion/` (full_pipeline_comparison.py, per_book_gating.py).
+
+### Data infrastructure (completed, stays in master)
+
+Historical data for 15 new altcoins backfilled into `prism.db`. Symbol maps in `src/config.py`
+cover ATOM, NEAR, XRP, DOT, LTC, BNB, ARB, HBAR, and others. Infrastructure is complete;
+the decision not to expand is signal quality and portfolio construction, not data availability.
+
+### IC diagnostics by asset
+
+Signal-level Spearman IC run on IS data (2022-01-01 to ~Aug 2025):
+
+| Asset | TFL IC (28d) | TFS IC (3d) | CTL IC (14d) | CTS IC (28d) | Verdict |
+|-------|-------------|------------|-------------|-------------|---------|
+| ATOM  | +0.133      | +0.010     | +0.018      | +0.033      | Pass 4/4 |
+| NEAR  | +0.102 (7d) | +0.015     | +0.016      | +0.065      | Pass 4/4 |
+| XRP   | +0.064      | -0.006     | +0.048      | +0.144      | Pass 3/4 (TFS miss) |
+| DOT   | -0.074      | -0.010     | +0.018      | +0.116      | Pass 2/4 (TFL anti-pred) |
+| LTC, TRX, DOGE, FIL, OP, UNI | mixed/negative | | | | Rejected |
+
+IC passes were a necessary condition but not sufficient. Portfolio-level results below.
+
+### Full production pipeline results
+
+All 6 configurations run with RiskManager (convex DD scaling DDmax=-35%) + tiered costs +
+funding carry + CUSUM. IS period 2022-01-01 to 2025-03-14, 152 weekly observations.
+
+| Config | N | Sharpe | CAGR | MaxDD | Calmar | Vol | dSharpe |
+|--------|---|--------|------|-------|--------|-----|---------|
+| baseline_5      | 5 | 1.466 | 28.8% | -15.6% | 1.846 | 18.4% | — |
+| add_xrp_6       | 6 | 1.287 | 28.3% | -17.2% | 1.642 | 21.1% | -0.18 |
+| tier1_7         | 7 | 0.677 | 14.1% | -27.6% | 0.510 | 23.7% | -0.79 |
+| conservative_6  | 6 | 0.673 | 12.4% | -24.9% | 0.500 | 20.7% | -0.79 |
+| gated_9         | 9 | 0.442 |  8.8% | -40.6% | 0.218 | 30.1% | -1.02 |
+| no_avax_8       | 8 | 0.432 |  8.2% | -36.8% | 0.224 | 27.5% | -1.03 |
+
+Every expansion degraded performance. The cliff is sharp: adding any combination of
+ATOM/NEAR/DOT to any config with ≥7 assets collapses Sharpe below 0.68 regardless of
+per-book gating. `add_xrp_6` is the least damaging (-0.18 Sharpe, still within MaxDD target).
+
+Per-book gating was implemented and tested (ATOM/NEAR excluded from TFS; DOT excluded from
+TFL and TFS; XRP excluded from TFS). Even with surgical assignment, the expansion failed.
+
+### Root causes identified
+
+1. **Correlation amplification in drawdowns.** New alts (especially ATOM/NEAR) have high
+   BTC beta during risk-off events. They add losses exactly when the core portfolio is
+   already stressed. The vol-targeting divisor `sqrt(N/(1+(N-1)*rho))` cannot compensate
+   fast enough when rolling-30d correlation understates tail correlation.
+
+2. **Vol budget dilution.** Realized vol expanded from 18.4% (baseline, near 15% target)
+   to 21-30% with any expansion. The portfolio constructor distributes vol budget across
+   more instruments; with correlated assets, gross notional increases without diversification
+   benefit, and the RiskManager triggers earlier delevering.
+
+3. **Book coverage asymmetry.** New alts have no MVRV (no Coin Metrics coverage) and no
+   DVOL (Deribit only covers BTC/ETH). CTL-1, CTL-4, CTS-1 return NaN for all new assets.
+   The contrarian books operate on 2-3 components instead of 4, making activation gates
+   materially less discriminating and generating noisier short signals.
+
+4. **Regime signal dilution.** The HMM and rule-based regime use BTC-anchored features
+   (return, vol, autocorr). New assets don't improve regime detection — they add noise
+   to position sizing without improving timing.
+
+### Conclusion
+
+PRISM's architecture is high-conviction and concentrated by design. The signal books,
+regime weights, and risk controls were calibrated on 5 liquid assets with deep data.
+Adding assets is not a free lunch — each new asset draws from the same vol budget,
+competes for gross leverage, and introduces data gaps that degrade multi-component books.
+
+**Universe expansion requires architectural changes, not just asset addition:**
+- A book specifically designed for alt-specific signals (MVRV substitutes, on-chain alts)
+- Funding and liquidation data for new assets going back ≥ 2 years
+- A portfolio constructor that explicitly models tail correlation, not rolling-30d average
+
+### XRP: only viable candidate
+
+`add_xrp_6` is the only expansion that stays within the MaxDD target (-17.2% vs -15.6%
+baseline). XRP's CTS IC is +0.144 at 28d (very strong contrarian short signal). Its TFS
+exclusion (IC -0.006 at 3d) is already implemented in the per-book gating worktree.
+
+Before including XRP: run CPCV on the 6-asset config and verify PBO < 0.30. The IS result
+alone (Sharpe 1.287, n=152 weeks) is insufficient. If CPCV passes, merge the XRP addition
+with the TFS exclusion gate from worktree `claude/happy-heyrovsky`.
 
 ---
 
