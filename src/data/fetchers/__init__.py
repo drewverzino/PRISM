@@ -5,6 +5,7 @@ from __future__ import annotations
 from src.data.fetchers.alternative import AlternativeMeFetcher
 from src.data.fetchers.coinmetrics import CoinMetricsFetcher
 from src.data.fetchers.coinglass import CoinGlassFetcher
+from src.data.fetchers.commodities import CommoditiesFetcher
 from src.data.fetchers.deribit import DeribitFetcher
 from src.data.fetchers.fred import FredFetcher
 from src.data.fetchers.gate import GateFetcher
@@ -20,4 +21,5 @@ FETCHER_REGISTRY: dict[str, type] = {
     "pytrends": GoogleTrendsFetcher,
     "fred": FredFetcher,
     "coinglass": CoinGlassFetcher,
+    "commodities": CommoditiesFetcher,
 }
