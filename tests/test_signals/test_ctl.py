@@ -11,7 +11,7 @@ from src.signals.books.ctl import (
     _ctl_cycle_position,
     _ctl_funding_extreme,
     _ctl_liquidation_cascade,
-    _ctl_dvol_fear,
+    _ctl_vix_fear,
 )
 from src.signals.base import validate_forecast
 
@@ -71,13 +71,17 @@ class TestCTLComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
-    def test_funding_extreme_fires_when_very_negative(self):
-        """At -50% APR (below -40% threshold), signal should be positive."""
+    def test_funding_extreme_fires_when_recovering_from_negative(self):
+        """At -50% APR and recovering (funding rising), signal should be positive."""
         idx = pd.date_range("2024-01-01", periods=100, freq="D").strftime("%Y-%m-%d")
-        funding = pd.Series(-0.5, index=idx)  # -50% APR
+        # Funding recovering from -60% to -30% APR (still extreme but rising)
+        funding = pd.Series(np.linspace(-0.60, -0.30, 100), index=idx)
         signal = _ctl_funding_extreme(funding)
         valid = signal.dropna()
-        assert (valid > 0).all()
+        # After warmup, recovering extreme funding should produce positive values
+        late_valid = valid.iloc[20:]
+        assert (late_valid >= 0).all()
+        assert late_valid.sum() > 0, "Signal should fire during recovery from extreme negative"
 
     def test_liq_cascade_in_range(self, fs):
         liq = fs.liquidations("BTC")
@@ -86,14 +90,16 @@ class TestCTLComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 
-    def test_dvol_fear_empty_when_no_dvol(self, fs):
-        signal = _ctl_dvol_fear(pd.Series(dtype=float), pd.Series(dtype=float))
+    def test_vix_fear_empty_when_no_data(self):
+        signal = _ctl_vix_fear(pd.Series(dtype=float), pd.Series(dtype=float))
         assert signal.empty
 
-    def test_dvol_fear_in_range(self, fs):
-        dvol = fs.dvol("BTC")
-        park_vol = fs.parkinson_vol("BTC", window=30)
-        signal = _ctl_dvol_fear(dvol, park_vol)
+    def test_vix_fear_in_range(self, fs):
+        vix = fs.vix()
+        close = fs.close("BTC")
+        if vix.empty or close.empty:
+            pytest.skip("No VIX or close data in fixture")
+        signal = _ctl_vix_fear(vix, close)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 1).all()
 

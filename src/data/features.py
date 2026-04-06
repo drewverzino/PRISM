@@ -369,6 +369,23 @@ class FeatureStore:
             )
         return self._cache[key]  # type: ignore[return-value]
 
+    def cme_basis(self) -> pd.Series:
+        """CME BTC futures basis (futures premium / spot - 1), weekdays only.
+
+        Positive basis = contango = institutional demand for long BTC exposure.
+        Negative basis = backwardation = institutional selling pressure.
+        BTC-only data (from BTC=F futures contract via yfinance).
+        """
+        key = "cme_basis"
+        if key not in self._cache:
+            df = self._store.query("cme_basis", start=self._start, end=self._end)
+            self._cache[key] = (
+                df["basis"].astype(float)
+                if not df.empty
+                else pd.Series(dtype=float, name="basis")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
     def tips_10y(self) -> pd.Series:
         """TIPS 10Y real yield (FRED: DFII10), in percent, weekdays only."""
         key = "tips_10y"
@@ -391,6 +408,75 @@ class FeatureStore:
                 if not df.empty
                 else pd.Series(dtype=float, name="prob")
             )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def copper_gold_ratio(self) -> pd.Series:
+        """Copper/gold ratio 12-week momentum, z-scored.
+
+        Captures global growth expectations vs. safe-haven demand.
+        3-6 month documented lead from copper/gold reversals to BTC trend
+        changes (Chen, Stanford, J Alternative Investments).
+
+        Construction: weekly Friday-sampled ratio momentum, 104-week z-score.
+        Returns tanh-squashed values in (-1, +1).
+        """
+        key = "copper_gold_ratio"
+        if key not in self._cache:
+            df = self._store.query(
+                "commodity_prices", start=self._start, end=self._end
+            )
+            if df.empty or "copper" not in df.columns or "gold" not in df.columns:
+                self._cache[key] = pd.Series(dtype=float, name="copper_gold_ratio")
+            else:
+                # Convert string date index to DatetimeIndex for resampling
+                df.index = pd.to_datetime(df.index)
+                ratio = df["copper"] / df["gold"]
+                # Resample to weekly (Friday) to match rebalance cadence
+                ratio_weekly = ratio.resample("W-FRI").last().dropna()
+                # 12-week momentum (matches documented 3-6mo lead time)
+                ratio_mom = ratio_weekly.pct_change(12)
+                # 2-year (104-week) z-score baseline
+                self._cache[key] = z_score_normalize(
+                    ratio_mom, window=104
+                ).rename("copper_gold_ratio")
+        return self._cache[key]  # type: ignore[return-value]
+
+    def credit_spread(self) -> pd.Series:
+        """HY OAS credit spread signal, z-scored and inverted.
+
+        Blends 10-year percentile rank with 4-week change z-score.
+        Inverted: tight spreads (low OAS) = bullish, wide = bearish.
+        Lee (2026, European Financial Management): state-dependent BTC-credit
+        relationship; BTC bottoms 3-6 months after widening begins.
+
+        Returns tanh-squashed values in (-1, +1).
+        Positive = tight (risk-on), negative = wide (risk-off).
+        """
+        key = "credit_spread_signal"
+        if key not in self._cache:
+            df = self._store.query(
+                "credit_spread", start=self._start, end=self._end
+            )
+            if df.empty or "oas" not in df.columns:
+                self._cache[key] = pd.Series(dtype=float, name="credit_spread")
+            else:
+                # Convert string date index to DatetimeIndex for resampling
+                df.index = pd.to_datetime(df.index)
+                oas = df["oas"].astype(float)
+                # Resample to weekly (Friday)
+                oas_weekly = oas.resample("W-FRI").last().dropna()
+                # 10-year (520-week) percentile rank -- long-term context
+                hy_percentile = oas_weekly.rolling(
+                    520, min_periods=52
+                ).rank(pct=True)
+                # 4-week change, z-scored over 2-year window
+                hy_change_z = z_score_normalize(oas_weekly.diff(4), window=104)
+                # Inverted composite: tight = positive, wide = negative
+                # 0.5/0.5 blend (literature-derived from Lee 2026)
+                composite = -0.5 * hy_percentile - 0.5 * hy_change_z
+                self._cache[key] = z_score_normalize(
+                    composite, window=104
+                ).rename("credit_spread")
         return self._cache[key]  # type: ignore[return-value]
 
     # ------------------------------------------------------------------

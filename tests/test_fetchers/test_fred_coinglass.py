@@ -61,6 +61,7 @@ class TestFredFetcherNoKey:
 
         assert result["tips_10y"].empty
         assert result["recession_prob"].empty
+        assert result["credit_spread"].empty
 
     def test_fetch_all_returns_empty_dfs_when_no_key(self):
         with patch("src.data.fetchers.fred.FRED_API_KEY", None):
@@ -69,6 +70,7 @@ class TestFredFetcherNoKey:
 
         assert result["tips_10y"].empty
         assert result["recession_prob"].empty
+        assert result["credit_spread"].empty
 
     def test_no_api_call_when_no_key(self):
         """No HTTP calls should be made when key is missing."""
@@ -87,20 +89,24 @@ class TestFredFetcherNoKey:
             fetcher = FredFetcher()
             result = fetcher.fetch("", "2024-01-01", "2024-12-31")
 
-        assert set(result.keys()) == {"tips_10y", "recession_prob"}
+        assert set(result.keys()) == {"tips_10y", "recession_prob", "credit_spread"}
 
 
 class TestFredFetcherWithKey:
     """When FRED_API_KEY is present the fetcher makes real HTTP calls."""
 
-    def _make_side_effect(self, tips_obs, recession_obs):
+    def _make_side_effect(self, tips_obs, recession_obs, credit_obs=None):
         """Return a side_effect that routes by series_id param."""
         tips_resp = _make_fred_response(tips_obs)
         recession_resp = _make_fred_response(recession_obs)
+        credit_resp = _make_fred_response(credit_obs or [])
 
         def side_effect(url, params=None, **kwargs):
-            if params and params.get("series_id") == "DFII10":
+            sid = params.get("series_id", "") if params else ""
+            if sid == "DFII10":
                 return tips_resp
+            if sid == "BAMLH0A0HYM2":
+                return credit_resp
             return recession_resp
 
         return side_effect
@@ -206,7 +212,7 @@ class TestFredFetcherWithKey:
                 fetcher = FredFetcher()
                 fetcher.fetch_all(["BTC", "ETH", "SOL"], "2024-01-01", "2024-01-31")
 
-        assert mock_get.call_count == 2  # one for TIPS, one for recession
+        assert mock_get.call_count == 3  # TIPS, recession, credit spread
 
 
 class TestFredFetcherMetadata:
@@ -214,7 +220,7 @@ class TestFredFetcherMetadata:
         assert FredFetcher.source_name == "fred"
 
     def test_tables(self):
-        assert set(FredFetcher.tables) == {"tips_10y", "recession_prob"}
+        assert set(FredFetcher.tables) == {"tips_10y", "recession_prob", "credit_spread"}
 
     def test_requires_api_key(self):
         assert FredFetcher.requires_api_key is True

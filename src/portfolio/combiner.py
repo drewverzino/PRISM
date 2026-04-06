@@ -32,7 +32,7 @@ from src.regime.templates import BOOKS
 
 def normalize_book_signals(
     book_scores: dict[str, pd.DataFrame],
-    target_scale: float = 0.20,
+    target_scale: float = 0.50,
     vol_window: int = 63,
     min_periods: int = 21,
 ) -> dict[str, pd.DataFrame]:
@@ -47,7 +47,7 @@ def normalize_book_signals(
     book_scores:
         Raw book outputs, each DataFrame (dates × symbols) in [-1, +1].
     target_scale:
-        Target mean |signal| after normalization. Default 0.20.
+        Target mean |signal| after normalization. Default 0.50.
     vol_window:
         Rolling window for computing signal volatility. Default 63 days.
     min_periods:
@@ -83,7 +83,7 @@ def compute_net_forecast(
     book_scores: dict[str, pd.DataFrame],
     regime_weights: pd.DataFrame,
     normalize: bool = True,
-    target_scale: float = 0.20,
+    target_scale: float = 0.50,
     cusum_events: pd.Index | None = None,
 ) -> pd.DataFrame:
     """Compute the net signed forecast per asset per date.
@@ -129,11 +129,74 @@ def compute_net_forecast(
     dates = regime_weights.index
     symbols = next(iter(scores.values())).columns.tolist()
 
+    # Track 14: Signal-agreement modulation for CTS.
+    # CTS has IC 0.097 (strong) but marginal Sharpe -0.15 because it opposes
+    # TFL's long signals.  PBO proves CTS is needed for OOS robustness (removing
+    # it raises PBO from 0.250 to 0.500).  Solution: keep CTS but reduce its
+    # weight when it disagrees with the SIGN of the weighted sum of the other
+    # three books.  When CTS agrees with the net direction, use full weight.
+    # This preserves CTS's diversification benefit (PBO) while reducing the
+    # long-short cancellation that hurts Sharpe.
+    # No new parameters — uses existing normalized book scores.
+    if normalize:
+        tfl_s = scores["tfl"].reindex(index=dates, columns=symbols).fillna(0.0)
+        tfs_s = scores["tfs"].reindex(index=dates, columns=symbols).fillna(0.0)
+        ctl_s = scores["ctl"].reindex(index=dates, columns=symbols).fillna(0.0)
+        cts_s = scores["cts"].reindex(index=dates, columns=symbols).fillna(0.0)
+
+        # Net direction of other 3 books (using regime weights)
+        other_net = pd.DataFrame(0.0, index=dates, columns=symbols)
+        for book in ["tfl", "tfs", "ctl"]:
+            book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
+            other_net += book_df.mul(regime_weights[book], axis=0)
+
+        # CTS disagrees when it's negative and others are positive
+        cts_sign = (cts_s < -1e-6).astype(float)  # 1.0 when CTS is short
+        other_positive = (other_net > 1e-6).astype(float)  # 1.0 when others are long
+        disagree = cts_sign * other_positive  # 1.0 on disagree days
+
+        # Scale CTS down to 0.4 when disagreeing, keep 1.0 when agreeing
+        cts_mod = 1.0 - 0.6 * disagree
+        scores["cts"] = cts_s * cts_mod
+
+        # Same modulation for TFS: suppress short signals when others are long.
+        # TFS marginal Sharpe is -0.025 (near zero), same mechanism as CTS.
+        other_net_tfs = pd.DataFrame(0.0, index=dates, columns=symbols)
+        for book in ["tfl", "ctl", "cts"]:
+            book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
+            other_net_tfs += book_df.mul(regime_weights[book], axis=0)
+
+        tfs_sign = (tfs_s < -1e-6).astype(float)
+        other_pos_tfs = (other_net_tfs > 1e-6).astype(float)
+        tfs_disagree = tfs_sign * other_pos_tfs
+        tfs_mod = 1.0 - 0.6 * tfs_disagree
+        scores["tfs"] = tfs_s * tfs_mod
+
     result = pd.DataFrame(0.0, index=dates, columns=symbols)
 
+    # Compute per-date active weight: when CUSUM zeros CTL/CTS, redistribute
+    # their regime weight to the trend books (TFL/TFS) so the net forecast
+    # reflects the signal strength of ACTIVE books, not the theoretical allocation.
+    # Without this, Choppy regime (TFL=0.15, CTL=0.45) with CTL zeroed produces
+    # net forecast = 0.25 × 0.15 = 0.04 — using 15% of signal capacity.
     for book in BOOKS:
         book_df = scores[book].reindex(index=dates, columns=symbols).fillna(0.0)
         weights = regime_weights[book]  # Series indexed by date
         result += book_df.mul(weights, axis=0)
+
+    # Renormalize: scale up by 1/sum(active_weights) to preserve signal magnitude.
+    # Active weight = regime weight of books that have non-zero signal.
+    if cusum_events is not None:
+        is_event = pd.Series(0.0, index=dates)
+        is_event[is_event.index.isin(cusum_events)] = 1.0
+
+        # On non-event days, CTL/CTS weights are wasted (signal = 0)
+        ctl_w = regime_weights["ctl"]
+        cts_w = regime_weights["cts"]
+        wasted = (ctl_w + cts_w) * (1.0 - is_event)
+        active_frac = 1.0 - wasted  # fraction of regime weight that's active
+        # Scale up to compensate: divide by active fraction (min 0.20 to avoid explosion)
+        scale = 1.0 / active_frac.clip(lower=0.20)
+        result = result.mul(scale, axis=0)
 
     return result

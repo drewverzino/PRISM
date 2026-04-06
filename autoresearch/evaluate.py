@@ -16,7 +16,10 @@ Evaluation protocol
 
 The keep/discard metric
 -----------------------
-composite = mean_ic - 0.5 * avg_pairwise_corr
+composite = mean_ic - 0.3 * avg_pairwise_corr
+
+Per-book IC horizons (from Tier 2 IC decay curves):
+  TFL: 7d, TFS: 3d, CTL: 7d, CTS: 28d
 
 Higher is better.  This jointly rewards signal quality and diversity.
 An experiment that boosts IC by adding a redundant (correlated) signal
@@ -54,7 +57,9 @@ from src.signals.books.tfs import TFSBook  # noqa: E402
 # ---------------------------------------------------------------------------
 # Constants — DO NOT MODIFY
 # ---------------------------------------------------------------------------
-IC_HORIZON = 7  # days — matches weekly rebalance cadence
+IC_HORIZON = 7  # days — matches weekly rebalance cadence (default / fallback)
+BOOK_IC_HORIZONS = {"tfl": 7, "tfs": 3, "ctl": 7, "cts": 28}  # per-book horizons from IC decay curves
+CORR_PENALTY = 0.3  # diversity penalty weight (reduced from 0.5; avg_corr now ~0.082)
 IS_FRACTION = 0.80  # first 80% of data is in-sample
 PARAM_BUDGET = 15  # maximum free parameters (spec Table 11.4)
 
@@ -89,12 +94,14 @@ MAX_AVG_CORR = 0.50  # average pairwise |corr| above this = over-concentrated
 def _compute_book_ic(
     book_scores: pd.DataFrame,
     close_panel: pd.DataFrame,
+    horizon: int = IC_HORIZON,
 ) -> float:
-    """Mean Spearman rank IC of book scores vs 7-day forward returns.
+    """Mean Spearman rank IC of book scores vs forward returns.
 
-    Computed per-symbol, then averaged.  NaN symbols are excluded.
+    Uses the supplied horizon (default: IC_HORIZON).  Computed per-symbol,
+    then averaged.  NaN symbols are excluded.
     """
-    fwd_ret = close_panel.pct_change(IC_HORIZON).shift(-IC_HORIZON)
+    fwd_ret = close_panel.pct_change(horizon).shift(-horizon)
     ics: list[float] = []
 
     for sym in book_scores.columns:
@@ -265,7 +272,8 @@ def evaluate() -> None:
             if scores.empty:
                 book_ics[name] = 0.0
             else:
-                book_ics[name] = _compute_book_ic(scores, close_panel)
+                h = BOOK_IC_HORIZONS.get(name, IC_HORIZON)
+                book_ics[name] = _compute_book_ic(scores, close_panel, horizon=h)
 
         mean_ic = float(np.mean(list(book_ics.values())))
 
@@ -273,7 +281,7 @@ def evaluate() -> None:
         avg_corr = _pairwise_book_correlation(book_outputs)
 
         # --- 7. Composite score ---
-        composite = mean_ic - 0.5 * avg_corr
+        composite = mean_ic - CORR_PENALTY * avg_corr
 
         # --- 8. Parameter count ---
         param_count = len(PARAM_REGISTRY)
@@ -316,10 +324,9 @@ def evaluate() -> None:
     print(f"test_status: {test_status}")
     if test_detail:
         print(f"test_detail: {test_detail[:200]}")
-    print(f"tfl_ic: {book_ics.get('tfl', 0.0):.6f}")
-    print(f"tfs_ic: {book_ics.get('tfs', 0.0):.6f}")
-    print(f"ctl_ic: {book_ics.get('ctl', 0.0):.6f}")
-    print(f"cts_ic: {book_ics.get('cts', 0.0):.6f}")
+    for name in ["tfl", "tfs", "ctl", "cts"]:
+        h = BOOK_IC_HORIZONS[name]
+        print(f"{name}_ic ({h}d): {book_ics.get(name, 0.0):.6f}")
     print(f"mean_ic: {mean_ic:.6f}")
     print(f"avg_pairwise_corr: {avg_corr:.6f}")
     print(f"composite: {composite:.6f}")

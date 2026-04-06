@@ -8,6 +8,7 @@ Statistical gates that must pass sequentially before live deployment:
 5. Holdout — final OOS evaluation (touch exactly once)
 """
 
+from src.validation.bootstrap_ci import sharpe_bootstrap_ci
 from src.validation.cpcv import generate_cpcv_splits, run_cpcv
 from src.validation.dsr import deflated_sharpe_ratio
 from src.validation.holdout import evaluate_holdout
@@ -15,6 +16,7 @@ from src.validation.pbo import compute_pbo
 from src.validation.regime_stability import regime_stability_test
 
 __all__ = [
+    "sharpe_bootstrap_ci",
     "generate_cpcv_splits",
     "run_cpcv",
     "compute_pbo",

@@ -9,7 +9,7 @@ Signal budget
 35%  CTL-1  MVRV/NUPL undervaluation composite   (BTC/ETH only)
 30%  CTL-2  Extreme negative funding (crowded shorts)
 20%  CTL-3  Post-liquidation-cascade mean reversion
-15%  CTL-4  DVOL implied-vol fear spike           (BTC/ETH only)
+15%  CTL-4  VIX-spike risk-off fear              (BTC/ETH only)
 
 Activation gate
 ---------------
@@ -51,14 +51,37 @@ class CTLBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``[0, +1]``.
             (CTL is a long-only book; negative blend values are floored at 0.)
         """
+        # VIX is a market-wide signal — load once outside the loop
+        vix = fs.vix()
+
+        # Track 5: Cross-asset vol dispersion as regime metric.
+        # High vol dispersion = assets diverging (some crashing, some stable)
+        # = contrarian opportunities more differentiated.
+        # Low vol dispersion = assets correlated = less signal differentiation.
+        # Uses existing Parkinson vol (21d window) — no new parameters.
+        vol_panel = pd.DataFrame({
+            sym: fs.parkinson_vol(sym, window=21)
+            for sym in fs._symbols
+        })
+        vol_dispersion = vol_panel.std(axis=1) / (vol_panel.mean(axis=1) + 1e-8)
+        # Normalize: z-score then sigmoid to [0.5, 1.5] range
+        vol_disp_z = z_score_normalize(vol_dispersion, window=63)
+        # Increased sensitivity from 0.5 to 0.8 — CTL's contrarian edge is
+        # most valuable when assets are diverging (high dispersion).
+        vol_disp_scale = (1.0 + 0.8 * vol_disp_z).clip(0.3, 1.8)
+
+        # Vol term structure inversion scaling: when short-term vol (7d) > long-term
+        # vol (30d), the vol curve is inverted = stress/dislocation.  This is exactly
+        # when contrarian long signals are most valuable (capitulation).
+        # Computed per-asset (not market-wide) to avoid common factor inflation.
+        # No new parameters — uses existing Parkinson vol windows.
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
             liq = fs.liquidations(sym)
             mvrv_fd = fs.mvrv_fd(sym)
-            dvol = fs.dvol(sym)
-            park_vol_30 = fs.parkinson_vol(sym, window=30)
 
             # Component signals (NaN when data unavailable)
             c1 = _ctl_cycle_position(mvrv_fd)  # BTC/ETH only, frac-diff input
@@ -68,7 +91,11 @@ class CTLBook(BaseBook):
                 liq.get("liq_short", pd.Series(dtype=float)),
                 close,
             )
-            c4 = _ctl_dvol_fear(dvol, park_vol_30)    # BTC/ETH only
+            # CTL-4: VIX fear for BTC/ETH only (same scope as prior DVOL)
+            if sym in ("BTC", "ETH"):
+                c4 = _ctl_vix_fear(vix, close)
+            else:
+                c4 = pd.Series(np.nan, index=close.index)
 
             # Activation gate: count components in extreme range
             components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
@@ -83,7 +110,21 @@ class CTLBook(BaseBook):
                 + 0.15 * c4.reindex(close.index).fillna(0)
             ).clip(0, 1)  # CTL is long-only — floor at 0
 
-            scores[sym] = (blend * scale).clip(0, 1)
+            # Apply vol dispersion scaling
+            vd = vol_disp_scale.reindex(close.index).fillna(1.0)
+
+            # Vol term structure inversion: 7d Parkinson vol / 30d Parkinson vol.
+            # Ratio > 1 = inverted = stress/dislocation = amplify CTL.
+            # Ratio < 1 = normal = no additional amplification.
+            # Per-asset, so doesn't inflate cross-book correlation.
+            vol_7d = fs.parkinson_vol(sym, window=7)
+            vol_30d = fs.parkinson_vol(sym, window=30)
+            vol_ratio = (vol_7d / (vol_30d + 1e-8)).reindex(close.index).fillna(1.0)
+            # Z-score the ratio, then sigmoid to [0.8, 1.5] — amplify during inversion
+            vol_ratio_z = z_score_normalize(vol_ratio, window=63).reindex(close.index).fillna(0.0)
+            vol_ts_scale = (1.0 + 0.3 * vol_ratio_z).clip(0.8, 1.5)
+
+            scores[sym] = (blend * scale * vd * vol_ts_scale).clip(0, 1)
 
         return pd.DataFrame(scores)
 
@@ -93,22 +134,30 @@ class CTLBook(BaseBook):
 # ---------------------------------------------------------------------------
 
 def _ctl_cycle_position(mvrv_fd: pd.Series) -> pd.Series:
-    """CTL-1: MVRV undervaluation signal (weight 0.35).
+    """CTL-1: MVRV recovery from undervaluation (weight 0.35).
 
-    CHANGED FROM v1: Input is fractionally-differenced MVRV (d=0.4).
-    Normalization window reduced from 252 → 63 days because frac-diff
-    preserves the long-run memory the 252d window was attempting to capture.
+    CHANGED: Apply recovery gating — same principle as CTS decline-gating
+    but inverted. Instead of firing whenever MVRV is below mean (persistent
+    in bear markets), fires when MVRV is low AND recovering (14d change
+    positive). Captures the actual start of the cycle bottom recovery.
 
-    NUPL removed: r=0.997 with MVRV after frac-diff (NUPL = (MVRV-1)/MVRV,
-    mathematically linked). The 50/50 blend was cosmetically two signals
-    but functionally one. Using MVRV alone is cleaner and avoids
-    double-counting in the activation gate.
+    Input is fractionally-differenced MVRV (d=0.4). NUPL removed (r=0.997).
 
-    Low frac-diff MVRV = realized market cap well below cost basis = bullish.
+    Reuses zscore_window_63d=63 for normalization and tfs_funding_window=14
+    for recovery detection — no new parameters.
     """
     if mvrv_fd.empty:
         return pd.Series(dtype=float)
-    return z_score_normalize(-mvrv_fd, window=63).clip(-1, 1)
+    # MVRV below its 63d mean (undervalued)
+    mvrv_z = z_score_normalize(-mvrv_fd, window=63)
+    mvrv_undervalued = (mvrv_z > 0).astype(float)  # inverted: positive = undervalued
+    # MVRV recovering over 14 days (was low, now rising)
+    mvrv_recovering = (mvrv_fd.diff(14) > 0).astype(float)
+    # Combined: undervalued AND recovering = cycle bottom confirmed
+    recovery = mvrv_undervalued * mvrv_recovering
+    # Scale by how undervalued (higher z = more conviction)
+    raw = recovery * mvrv_z.clip(lower=0)
+    return z_score_normalize(raw, window=63).clip(-1, 1)
 
 
 def _ctl_funding_extreme(
@@ -130,10 +179,17 @@ def _ctl_funding_extreme(
     if funding_8h_ann.empty:
         return pd.Series(dtype=float)
     # How far below the threshold (positive = more extreme short crowding).
-    # Uses absolute level (not z-scored) so a persistently low funding rate
-    # still produces a positive signal rather than collapsing to zero.
     excess = (threshold_ann - funding_8h_ann).clip(lower=0)
-    return (excess / abs(threshold_ann)).clip(0, 1)
+    magnitude = (excess / abs(threshold_ann)).clip(0, 1)
+    # Recovery filter: funding must be recovering (7d diff > 0) from extreme.
+    # This separates CTL-2 from TFS-2 temporally: TFS fires as funding declines,
+    # CTL-2 fires as funding starts recovering from extreme lows (short squeeze
+    # beginning). Without recovery: signal fires during entire distressed period
+    # and overlaps with TFS.
+    funding_recovering = (funding_8h_ann.diff(7) > 0).astype(float)
+    # When funding is extreme AND recovering = contrarian long (squeeze starting)
+    # When funding is extreme but still falling = TFS territory, not CTL
+    return (magnitude * funding_recovering).clip(0, 1)
 
 
 def _ctl_liquidation_cascade(
@@ -162,24 +218,46 @@ def _ctl_liquidation_cascade(
     return z_score_normalize(raw.clip(lower=0), window=14).clip(-1, 1)
 
 
-def _ctl_dvol_fear(dvol: pd.Series, realized_vol_30: pd.Series) -> pd.Series:
-    """CTL-4: Implied vol spike / fear signal (weight 0.15).
+def _ctl_vix_fear(vix: pd.Series, close: pd.Series) -> pd.Series:
+    """CTL-4: VIX-spike risk-off fear signal (weight 0.15).
 
-    VRP spike (implied > realized) = peak fear = contrarian long entry.
-    VRP = DVOL - realized_vol_30 (both annualized percent).
-    Applied to BTC and ETH only (DVOL available only for these).
+    CHANGED: replaces DVOL VRP with VIX spike. Applied to BTC/ETH only
+    (same scope as prior DVOL) to avoid creating a market-wide common
+    factor across all 5 assets.
+
+    VIX above its 63d 2-sigma level indicates equity market panic.
+    Equity panic historically precedes crypto capitulation bottoms —
+    risk-off sells crypto indiscriminately, creating contrarian long
+    entry opportunities.
+
+    Gated by: crypto asset must also be declining (3d return < 0),
+    ensuring the signal fires during cross-asset risk-off events,
+    not during equity-only selloffs where crypto is unaffected.
+
+    Theoretical basis: Borri (2019): crypto returns are significantly
+    predicted by equity market tail risk measures.
+
+    Reuses zscore_window_63d=63 — no new parameters.
 
     Parameters
     ----------
-    dvol:
-        Deribit 30-day implied vol index (annualized percent).
-    realized_vol_30:
-        30-day Parkinson realized vol (annualized, from FeatureStore).
+    vix:
+        VIX close (equity implied vol index). Weekday-frequency.
+    close:
+        Daily close price of the crypto asset.
     """
-    if dvol.empty or realized_vol_30.empty:
+    if vix.empty or close.empty:
         return pd.Series(dtype=float)
-    # Align on common index before subtracting
-    vrp = (dvol - realized_vol_30 * 100).dropna()  # DVOL is %, realized is decimal
-    if vrp.empty:
-        return pd.Series(dtype=float)
-    return z_score_normalize(vrp, window=63).clip(-1, 1)
+    # Z-score VIX: positive when VIX is elevated relative to recent history
+    vix_z = z_score_normalize(vix, window=63)
+    # Gate: crypto bouncing from a recent decline (3d > 0, 14d < -5%).
+    # This separates CTL from TFS temporally: TFS fires during the decline,
+    # CTL-4 fires at the start of recovery when VIX is still elevated.
+    ret_3d = close.pct_change(3)
+    ret_14d = close.pct_change(14)
+    crypto_bounce = ((ret_3d > 0) & (ret_14d < -0.05)).astype(float)
+    # Align VIX (weekday) to crypto (daily) — ffill for weekends
+    vix_aligned = vix_z.reindex(close.index, method="ffill")
+    # Combined: high VIX during bounce from decline = fear + recovery = contrarian long
+    raw = vix_aligned * crypto_bounce
+    return z_score_normalize(raw, window=63).clip(-1, 1)

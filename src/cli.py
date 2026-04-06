@@ -62,6 +62,7 @@ log = logging.getLogger("prism.cli")
 def _open_store_and_fs(args, start="2022-01-01"):
     """Open DataStore + FeatureStore from CLI args."""
     symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
+    start = getattr(args, "start", None) or start
     end = getattr(args, "end", None) or date.today().isoformat()
     store = DataStore(DB_PATH)
     fs = FeatureStore(store, symbols, start, end)
@@ -317,9 +318,25 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
         vol_t = pd.Series({sym: fs.parkinson_vol(sym, 21).iloc[-1] for sym in symbols})
         exposure = regime_weights.loc[last_date, "exposure_scalar"]
 
+        # Rolling avg pairwise correlation for diversification divisor
+        returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+        dt_idx = returns_panel.index.searchsorted(last_date)
+        if dt_idx >= 30:
+            tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+            if tail.shape[1] >= 2:
+                corr_matrix = tail.corr().values.copy()
+                np.fill_diagonal(corr_matrix, 0)
+                nn = corr_matrix.shape[0]
+                avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+            else:
+                avg_corr = 0.5
+        else:
+            avg_corr = 0.5
+
         weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=nav,
             exposure_scalar=exposure,
+            avg_correlation=avg_corr,
         )
         weights = apply_granularity_filter(weights, nav)
 
@@ -354,6 +371,7 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         from src.portfolio.conviction import compute_conviction
         from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
         from src.portfolio.risk import RiskManager
+        from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
         nav = args.nav
         log.info("Running weekly backtest, NAV=$%.0f", nav)
@@ -382,7 +400,14 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         rm = RiskManager(nav)
         current_nav = nav
         equity = [nav]
+        prev_weights: pd.Series | None = None
         returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+
+        # Build annualised funding rate panel for carry computation
+        funding_panel = pd.DataFrame({
+            sym: fs.funding_rate(sym) * 3 * 365  # 8h rate → annualised
+            for sym in symbols
+        })
 
         for i, dt in enumerate(rebal_dates[:-1]):
             next_dt = rebal_dates[i + 1]
@@ -395,9 +420,24 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
             })
             exposure = regime_weights.loc[dt, "exposure_scalar"] if dt in regime_weights.index else 0.7
 
+            # Rolling avg pairwise correlation for diversification divisor
+            dt_idx = returns_panel.index.searchsorted(dt)
+            if dt_idx >= 30:
+                tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+                if tail.shape[1] >= 2:
+                    corr_matrix = tail.corr().values.copy()
+                    np.fill_diagonal(corr_matrix, 0)
+                    nn = corr_matrix.shape[0]
+                    avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+                else:
+                    avg_corr = 0.5
+            else:
+                avg_corr = 0.5
+
             weights = compute_target_weights(
                 forecasts_t, conviction_t, vol_t, nav=current_nav,
                 exposure_scalar=exposure,
+                avg_correlation=avg_corr,
             )
             weights = apply_granularity_filter(weights, current_nav)
             weights = rm.apply(weights, current_nav)
@@ -411,10 +451,18 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 
             period_total = period_rets.sum()
             port_ret = sum(weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
-            # Deduct costs (12 bps per rebalance on turnover)
-            turnover = weights.abs().sum() / 2
-            cost = turnover * 0.0012
-            current_nav = current_nav * (1 + port_ret - cost)
+            # Tiered per-asset transaction costs
+            txn_cost = compute_tiered_cost(weights, prev_weights, DEFAULT_COST_BPS)
+            # Funding carry on short perp leg
+            fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
+            fund_rates = (
+                funding_panel.iloc[fund_idx]
+                if fund_idx >= 0
+                else pd.Series(0.0, index=symbols)
+            )
+            funding_pnl = compute_funding_carry(weights, fund_rates)
+            current_nav = current_nav * (1 + port_ret - txn_cost + funding_pnl)
+            prev_weights = weights.copy()
             equity.append(current_nav)
 
         # Summary
@@ -448,7 +496,7 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 def _compute_cusum_events(fs):
     """Compute CUSUM filter events from BTC daily log returns."""
     from src.portfolio.cusum import symmetric_cusum_filter
-    btc_returns = fs.log_returns("BTC", 1)
+    btc_returns = fs.log_returns("BTC", horizon=1).dropna()
     return symmetric_cusum_filter(btc_returns, threshold=0.05)
 
 
@@ -464,6 +512,7 @@ def _run_pipeline(fs, symbols):
     from src.portfolio.combiner import compute_net_forecast
     from src.portfolio.conviction import compute_conviction
     from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
+    from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
     book_scores = {
         "tfl": TFLBook().compute(fs),
@@ -485,7 +534,14 @@ def _run_pipeline(fs, symbols):
     dates = net_forecast.index[100:]
     rebal_dates = dates[::7]
     returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    prev_weights: pd.Series | None = None
     weekly_rets = []
+
+    # Build annualised funding rate panel for carry computation
+    funding_panel = pd.DataFrame({
+        sym: fs.funding_rate(sym) * 3 * 365  # 8h rate → annualised
+        for sym in symbols
+    })
 
     for i, dt in enumerate(rebal_dates[:-1]):
         next_dt = rebal_dates[i + 1]
@@ -498,9 +554,24 @@ def _run_pipeline(fs, symbols):
         })
         exposure = regime_weights.loc[dt, "exposure_scalar"] if dt in regime_weights.index else 0.7
 
+        # Compute rolling avg pairwise correlation for diversification adjustment
+        dt_idx = returns_panel.index.searchsorted(dt)
+        if dt_idx >= 30:
+            tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+            if tail.shape[1] >= 2:
+                corr_matrix = tail.corr().values.copy()
+                np.fill_diagonal(corr_matrix, 0)
+                nn = corr_matrix.shape[0]
+                avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+            else:
+                avg_corr = 0.5
+        else:
+            avg_corr = 0.5
+
         weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=20000,
             exposure_scalar=exposure,
+            avg_correlation=avg_corr,
         )
         weights = apply_granularity_filter(weights, 20000)
 
@@ -512,9 +583,18 @@ def _run_pipeline(fs, symbols):
 
         period_total = period_rets.sum()
         port_ret = sum(weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
-        turnover = weights.abs().sum() / 2
-        cost = turnover * 0.0012
-        weekly_rets.append(port_ret - cost)
+        # Tiered per-asset transaction costs
+        txn_cost = compute_tiered_cost(weights, prev_weights, DEFAULT_COST_BPS)
+        # Funding carry on short perp leg
+        fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
+        fund_rates = (
+            funding_panel.iloc[fund_idx]
+            if fund_idx >= 0
+            else pd.Series(0.0, index=symbols)
+        )
+        funding_pnl = compute_funding_carry(weights, fund_rates)
+        weekly_rets.append(port_ret - txn_cost + funding_pnl)
+        prev_weights = weights.copy()
 
     return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return"), rule_states, fs
 
@@ -523,7 +603,7 @@ def _handle_validate_cpcv(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
         from src.validation.cpcv import run_cpcv
-        log.info("Running CPCV (N=6, k=2, purge=1, embargo=1)...")
+        log.info("Running CPCV (N=6, k=2, purge=1, embargo=2)...")
         weekly_rets, _, _ = _run_pipeline(fs, symbols)
         result = run_cpcv(weekly_rets, cost_per_period=0.0)  # costs already in _run_pipeline
 
@@ -612,6 +692,31 @@ def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
     finally:
         store.close()
     return 0 if result["passed"] else 1
+
+
+def _handle_validate_bootstrap(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.validation.bootstrap_ci import sharpe_bootstrap_ci
+        log.info("Running stationary bootstrap CI (n=%d, block=%d)...", args.n_reps, args.block_length)
+        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        result = sharpe_bootstrap_ci(
+            weekly_rets,
+            n_reps=args.n_reps,
+            block_length=args.block_length,
+        )
+
+        print(f"\n=== Bootstrap Sharpe CI ===")
+        print(f"  Point Sharpe: {result['point_sharpe']:.3f}")
+        print(f"  95% CI:       [{result['ci_lower']:.3f}, {result['ci_upper']:.3f}]")
+        print(f"  Replications: {result['n_reps']}")
+        print(f"  Block length: {result['block_length']} weeks")
+        ci_includes_zero = result["ci_lower"] <= 0
+        print(f"  CI includes zero: {'YES — not significant' if ci_includes_zero else 'NO — significant'}")
+        print(f"\n  NOTE: This is a supplementary diagnostic, not a validation gate.")
+    finally:
+        store.close()
+    return 0
 
 
 def _handle_validate_full(args: argparse.Namespace) -> int:
@@ -722,6 +827,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     pb = port_sub.add_parser("backtest", help="Weekly rebalance backtest (IS)")
     pb.add_argument("--nav", type=float, default=20000, help="Starting NAV")
+    pb.add_argument("--start", metavar="DATE", default=None, help="Backtest start date")
+    pb.add_argument("--end", metavar="DATE", default=None, help="Backtest end date")
     _add_common(pb)
     pb.set_defaults(handler=_handle_portfolio_backtest)
 
@@ -746,6 +853,12 @@ def _build_parser() -> argparse.ArgumentParser:
     vr = val_sub.add_parser("regime-grid", help="2x2 regime stability test")
     _add_common(vr)
     vr.set_defaults(handler=_handle_validate_regime_grid)
+
+    vb = val_sub.add_parser("bootstrap-ci", help="Stationary bootstrap Sharpe CI")
+    vb.add_argument("--n-reps", type=int, default=10000, help="Bootstrap replications")
+    vb.add_argument("--block-length", type=int, default=6, help="Expected block length (weeks)")
+    _add_common(vb)
+    vb.set_defaults(handler=_handle_validate_bootstrap)
 
     vf = val_sub.add_parser("full", help="Run all validation gates sequentially")
     vf.add_argument("--trials", type=int, default=1, help="DSR trial count")

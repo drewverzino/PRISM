@@ -11,7 +11,7 @@ from src.signals.books.cts import (
     _cts_cycle_top,
     _cts_sustained_funding,
     _cts_oi_exhaustion,
-    _cts_attention_fomo,
+    _cts_recession_momentum,
 )
 from src.signals.base import validate_forecast
 
@@ -27,31 +27,32 @@ class TestCTSBookOutput:
         result = book.compute(fs)
         assert set(result.columns) == set(fs._symbols)
 
-    def test_btc_eth_values_leq_zero(self, fs):
+    def test_eligible_values_leq_zero(self, fs):
         """CTS is short-only — all non-NaN values must be <= 0."""
         book = CTSBook()
         result = book.compute(fs)
-        for sym in ["BTC", "ETH"]:
+        for sym in ["BTC", "ETH", "SOL", "LINK"]:
             valid = result[sym].dropna()
             assert (valid <= 0).all(), f"{sym} has positive CTS values"
 
-    def test_alts_are_nan(self, fs):
-        """SOL, AVAX, LINK must be all NaN (CFM constraint)."""
+    def test_avax_is_nan(self, fs):
+        """AVAX must be all NaN (insufficient funding rate data)."""
         book = CTSBook()
         result = book.compute(fs)
-        for sym in ["SOL", "AVAX", "LINK"]:
-            assert result[sym].isna().all(), f"{sym} should be all NaN in CTS"
+        assert result["AVAX"].isna().all(), "AVAX should be all NaN in CTS"
 
     def test_values_in_range(self, fs):
         book = CTSBook()
         result = book.compute(fs)
-        valid = result[["BTC", "ETH"]].stack().dropna()
+        eligible = ["BTC", "ETH", "SOL", "LINK"]
+        valid = result[eligible].stack().dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
 
     def test_validate_forecast_passes(self, fs):
         book = CTSBook()
         result = book.compute(fs)
-        validate_forecast(result[["BTC", "ETH"]], book_name="cts")
+        eligible = [c for c in result.columns if c != "AVAX"]
+        validate_forecast(result[eligible], book_name="cts")
 
 
 class TestCTSComponents:
@@ -100,17 +101,16 @@ class TestCTSComponents:
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()
 
-    def test_attention_fomo_empty_when_no_trends(self, fs):
-        """When google_svi is empty, CTS-4 should return empty Series."""
-        trend = fs.log_returns("BTC", horizon=1)  # reuse as proxy
-        signal = _cts_attention_fomo(pd.Series(dtype=float), trend)
+    def test_recession_momentum_empty_when_no_data(self):
+        """When recession_prob is empty, CTS-4 should return empty Series."""
+        signal = _cts_recession_momentum(pd.Series(dtype=float), pd.Series(dtype=float))
         assert signal.empty
 
-    def test_attention_fomo_in_range(self, fs):
-        svi = fs.google_trends()
-        if svi.empty:
-            pytest.skip("No google_trends data in fixture")
-        trend = fs.log_returns("BTC", horizon=1)
-        signal = _cts_attention_fomo(svi, trend)
+    def test_recession_momentum_in_range(self, fs):
+        rec_prob = fs.recession_prob()
+        close = fs.close("BTC")
+        if rec_prob.empty:
+            pytest.skip("No recession probability data in fixture")
+        signal = _cts_recession_momentum(rec_prob, close)
         valid = signal.dropna()
         assert (valid >= -1).all() and (valid <= 0).all()

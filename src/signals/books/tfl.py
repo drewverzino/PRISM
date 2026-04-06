@@ -7,11 +7,12 @@ Signal budget
 35%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
 25%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
 15%  TFL-3  OI delta confirmation
-10%  TFL-4  Volume-trend confirmation (asset-specific; volume surge in uptrend)
+10%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
 15%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
 
 No multi-confirm gate — TFL fires on any non-zero blend.
 Applies to all universe assets.
+
 """
 
 from __future__ import annotations
@@ -46,6 +47,37 @@ class TFLBook(BaseBook):
 
         # Panel-level signals (computed once)
         xsmom_panel = _tfl_xsmom(log_ret_panel, price_panel, fs)
+        # CME basis (BTC only) — loaded once outside the loop
+        cme_basis = fs.cme_basis()
+
+        # Track 5: Cross-asset vol dispersion (same as CTL).
+        # When assets diverge, TFL's asset-specific signals are more differentiated.
+        vol_panel = pd.DataFrame({
+            sym: fs.parkinson_vol(sym, window=21)
+            for sym in fs._symbols
+        })
+        vol_dispersion = vol_panel.std(axis=1) / (vol_panel.mean(axis=1) + 1e-8)
+        vol_disp_z = z_score_normalize(vol_dispersion, window=63)
+        vol_disp_scale = (1.0 + 0.5 * vol_disp_z).clip(0.5, 1.5)
+
+        # Breadth confirmation scaling: fraction of universe above 50d MA.
+        # High breadth = broad-based trend = TFL more reliable (amplify).
+        # Low breadth = narrow market = TFL less reliable (suppress).
+        # Market-wide, but used as a SCALER (not a component) to avoid
+        # adding a directional common factor to book output.
+        # Z-score then sigmoid to [0.7, 1.3] — moderate range.
+        # No new parameters (reuses breadth_ma_window=50 from param registry).
+        breadth = fs.breadth(ma_window=50)
+        breadth_z = z_score_normalize(breadth, window=63)
+        breadth_scale = (1.0 + 0.3 * breadth_z).clip(0.7, 1.3)
+
+        # Track 11: BTC lead-lag for alt signals.
+        # BTC momentum changes lead alt price moves by 1-3 days because BTC
+        # is the market bellwether.  Use BTC 7d TSMOM as a confirmation
+        # scaler for non-BTC assets.  No new parameters.
+        btc_ret = fs.log_returns("BTC", horizon=1)
+        btc_mom_7d = btc_ret.rolling(7, min_periods=4).sum()
+        btc_mom_z = z_score_normalize(btc_mom_7d, window=63)
 
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
@@ -60,19 +92,51 @@ class TFLBook(BaseBook):
                 dtype=float, index=tsmom.index
             )
             oi_confirm = _tfl_oi_confirm(oi, close)
-            vol_trend = _tfl_volume_trend(ohlcv, close)
+            # TFL-4: CME basis carry for BTC; volume-trend for all others
+            if sym == "BTC" and not cme_basis.empty:
+                trend_confirm = _tfl_cme_basis_carry(cme_basis, close)
+            else:
+                trend_confirm = _tfl_volume_trend(ohlcv, close)
             carry = _tfl_funding_carry(funding_ann)
+
+            # Track 5: Autocorrelation trend confirmation.
+            # Scale TSMOM weight by 20d return autocorrelation.
+            # Positive autocorr = trending = TSMOM reliable.
+            # Negative autocorr = mean-reverting = TSMOM unreliable.
+            # No new parameters — 20d matches HMM autocorr feature.
+            autocorr = log_ret.rolling(20, min_periods=10).apply(
+                lambda x: x.autocorr(lag=1) if len(x) >= 10 else 0.0,
+                raw=False,
+            ).fillna(0)
+            tsmom_scale = (1.0 + 0.5 * autocorr).clip(0.5, 1.5)
+
             # Reindex onto tsmom's index (handles both empty and aligned series)
             oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
-            vol_t = vol_trend.reindex(tsmom.index).fillna(0)
+            vol_t = trend_confirm.reindex(tsmom.index).fillna(0)
             carry_r = carry.reindex(tsmom.index).fillna(0)
+            ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
+
+            vd = vol_disp_scale.reindex(tsmom.index).fillna(1.0)
+
+            # BTC lead-lag: for non-BTC assets, scale by BTC momentum direction.
+            # When BTC momentum is positive, alts tend to follow → amplify.
+            # When BTC momentum is negative, alts face headwinds → suppress.
+            # For BTC itself, no scaling (would just double-count own momentum).
+            if sym != "BTC":
+                btc_lead = btc_mom_z.reindex(tsmom.index).fillna(0)
+                btc_scale = (1.0 + 0.3 * btc_lead).clip(0.5, 1.5)
+            else:
+                btc_scale = pd.Series(1.0, index=tsmom.index)
+
+            bs = breadth_scale.reindex(tsmom.index).fillna(1.0)
 
             scores[sym] = (
-                0.35 * tsmom
+                (0.35 * tsmom * ac
                 + 0.25 * xsmom
                 + 0.15 * oi_c
                 + 0.10 * vol_t
                 + 0.15 * carry_r
+                ) * vd * btc_scale * bs
             ).clip(-1, 1)
 
         return pd.DataFrame(scores)
@@ -185,3 +249,37 @@ def _tfl_volume_trend(ohlcv: dict, close: pd.Series) -> pd.Series:
     vol_z = z_score_normalize(vol, window=50)
     price_dir = np.sign(close.pct_change(21))
     return (vol_z * price_dir).clip(-1, 1)
+
+
+def _tfl_cme_basis_carry(cme_basis: pd.Series, close: pd.Series) -> pd.Series:
+    """TFL-4 (BTC only): CME basis carry — institutional demand signal.
+
+    Positive CME futures basis (contango) = institutions paying a premium
+    for BTC futures exposure = institutional demand confirmation.  Captures
+    a different risk factor from TSMOM (price momentum) and funding rate
+    carry (retail perpetual market): the CME futures market is dominated
+    by institutional participants whose positioning intent is expressed
+    through the basis.
+
+    Used only for BTC (CME BTC=F futures contract). Non-BTC assets use
+    the volume-trend signal, preserving asset-specific diversity.
+
+    Theoretical basis: Cong, Li, Tang & Yang (2021): CME futures premium
+    captures institutional flow that predicts BTC returns.
+
+    Reuses zscore_window_63d=63 — no new parameters.
+
+    Parameters
+    ----------
+    cme_basis:
+        CME BTC futures basis (premium/spot - 1), weekday-frequency.
+    close:
+        BTC daily close price (used for index alignment).
+    """
+    if cme_basis.empty or close.empty:
+        return pd.Series(dtype=float)
+    # Z-score the basis: positive = contango (bullish institutional demand)
+    basis_z = z_score_normalize(cme_basis, window=63)
+    # Align weekday CME data to crypto daily index
+    basis_aligned = basis_z.reindex(close.index, method="ffill")
+    return basis_aligned.clip(-1, 1)

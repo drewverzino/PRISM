@@ -93,3 +93,5 @@ class TestTFLComponents:
         sig_eth = _tfl_volume_trend(ohlcv_eth, close_eth).dropna()
         common = sig_btc.index.intersection(sig_eth.index)
         assert not (sig_btc.loc[common] == sig_eth.loc[common]).all()
+
+
