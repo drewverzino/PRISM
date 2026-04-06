@@ -24,6 +24,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.portfolio.absorption import apply_absorption_scaling
+
 
 # ---------------------------------------------------------------------------
 # Core sizing
@@ -57,6 +59,7 @@ def compute_target_weights(
     avg_correlation: float = 0.50,
     max_per_asset: float = 0.30,
     max_gross_leverage: float = 2.0,
+    absorption_ratio_z: float | None = None,
 ) -> pd.Series:
     """Compute target portfolio weights for a single date.
 
@@ -87,6 +90,10 @@ def compute_target_weights(
         Maximum absolute weight per asset (default 30% of NAV).
     max_gross_leverage:
         Maximum sum of |weights| (default 2.0x).
+    absorption_ratio_z:
+        Absorption ratio z-score for systemic risk scaling. When provided,
+        scales down portfolio weights proportionally to the z-score.
+        Default None (no absorption scaling applied).
 
     Returns
     -------
@@ -119,6 +126,10 @@ def compute_target_weights(
     gross = raw.abs().sum()
     if gross > max_gross_leverage:
         raw = raw * (max_gross_leverage / gross)
+
+    # Absorption ratio scaling (if available)
+    if absorption_ratio_z is not None:
+        raw = apply_absorption_scaling(raw, absorption_ratio_z)
 
     return raw
 

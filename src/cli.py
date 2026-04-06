@@ -62,6 +62,7 @@ log = logging.getLogger("prism.cli")
 def _open_store_and_fs(args, start="2022-01-01"):
     """Open DataStore + FeatureStore from CLI args."""
     symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
+    start = getattr(args, "start", None) or start
     end = getattr(args, "end", None) or date.today().isoformat()
     store = DataStore(DB_PATH)
     fs = FeatureStore(store, symbols, start, end)
@@ -494,9 +495,9 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 
 def _compute_cusum_events(fs):
     """Compute CUSUM filter events from BTC daily log returns."""
-    from src.portfolio.cusum import symmetric_cusum_filter
-    btc_returns = fs.log_returns("BTC", 1)
-    return symmetric_cusum_filter(btc_returns, threshold=0.05)
+    from src.portfolio.cusum import adaptive_cusum_filter
+    btc_returns = fs.log_returns("BTC", horizon=1).dropna()
+    return adaptive_cusum_filter(btc_returns, k=2.5, ewm_span=63)
 
 
 def _run_pipeline(fs, symbols):
@@ -826,6 +827,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     pb = port_sub.add_parser("backtest", help="Weekly rebalance backtest (IS)")
     pb.add_argument("--nav", type=float, default=20000, help="Starting NAV")
+    pb.add_argument("--start", metavar="DATE", default=None, help="Backtest start date")
+    pb.add_argument("--end", metavar="DATE", default=None, help="Backtest end date")
     _add_common(pb)
     pb.set_defaults(handler=_handle_portfolio_backtest)
 
