@@ -1,0 +1,112 @@
+{
+  "baseline_5": {
+    "symbols": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "AVAX",
+      "LINK"
+    ],
+    "n_assets": 5,
+    "sharpe": 1.515,
+    "cagr": 0.3137,
+    "max_dd": -0.162,
+    "calmar": 1.936,
+    "sortino": 1.952,
+    "n_weeks": 152,
+    "cpcv_pct_positive": 1.0,
+    "cpcv_mean_sharpe": 1.588,
+    "pbo": 0.75
+  },
+  "add_atom": {
+    "symbols": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "AVAX",
+      "LINK",
+      "ATOM"
+    ],
+    "n_assets": 6,
+    "sharpe": 1.195,
+    "cagr": 0.2797,
+    "max_dd": -0.1927,
+    "calmar": 1.451,
+    "sortino": 1.413,
+    "n_weeks": 152
+  },
+  "add_near": {
+    "symbols": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "AVAX",
+      "LINK",
+      "NEAR"
+    ],
+    "n_assets": 6,
+    "sharpe": 0.948,
+    "cagr": 0.2202,
+    "max_dd": -0.2245,
+    "calmar": 0.981,
+    "sortino": 1.053,
+    "n_weeks": 152
+  },
+  "add_xrp": {
+    "symbols": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "AVAX",
+      "LINK",
+      "XRP"
+    ],
+    "n_assets": 6,
+    "sharpe": 1.356,
+    "cagr": 0.3245,
+    "max_dd": -0.1831,
+    "calmar": 1.773,
+    "sortino": 1.914,
+    "n_weeks": 152
+  },
+  "add_dot": {
+    "symbols": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "AVAX",
+      "LINK",
+      "DOT"
+    ],
+    "n_assets": 6,
+    "sharpe": 1.238,
+    "cagr": 0.3106,
+    "max_dd": -0.2345,
+    "calmar": 1.324,
+    "sortino": 1.337,
+    "n_weeks": 152
+  },
+  "gated_9": {
+    "symbols": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "AVAX",
+      "LINK",
+      "ATOM",
+      "NEAR",
+      "XRP",
+      "DOT"
+    ],
+    "n_assets": 9,
+    "sharpe": 0.64,
+    "cagr": 0.1756,
+    "max_dd": -0.5011,
+    "calmar": 0.35,
+    "sortino": 0.661,
+    "n_weeks": 152,
+    "cpcv_pct_positive": 0.867,
+    "cpcv_mean_sharpe": 0.859,
+    "pbo": 0.75
+  }
+}

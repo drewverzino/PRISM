@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.signals.books.tfl import TFLBook, _tfl_tsmom, _tfl_oi_confirm, _tfl_volume_trend
+from src.signals.books.tfl import TFLBook, _tfl_tsmom, _tfl_oi_confirm, _tfl_volume_trend, _TFL_EXCLUDE
 from src.signals.base import validate_forecast
 
 
@@ -48,6 +48,32 @@ class TestTFLBookOutput:
         result = book.compute(fs)
         for sym in ["BTC", "ETH", "SOL", "AVAX", "LINK"]:
             assert sym in result.columns
+
+
+class TestTFLPerBookGating:
+    """Tests for 9-asset per-book gating: DOT excluded from TFL."""
+
+    def test_dot_in_exclude_set(self):
+        assert "DOT" in _TFL_EXCLUDE
+
+    def test_dot_is_all_nan_in_9asset(self, fs9):
+        """DOT must produce all-NaN in TFL (anti-predictive IC)."""
+        result = TFLBook().compute(fs9)
+        assert "DOT" in result.columns
+        assert result["DOT"].isna().all(), "DOT should be all NaN in TFL"
+
+    def test_atom_near_xrp_are_active_in_9asset(self, fs9):
+        """ATOM, NEAR, XRP must produce non-NaN TFL signals (after burn-in)."""
+        result = TFLBook().compute(fs9)
+        for sym in ["ATOM", "NEAR", "XRP"]:
+            assert sym in result.columns
+            active = result[sym].iloc[100:].dropna()
+            assert len(active) > 0, f"{sym} has no non-NaN TFL values after burn-in"
+
+    def test_9asset_values_in_range(self, fs9):
+        result = TFLBook().compute(fs9)
+        valid = result.drop(columns=["DOT"]).stack().dropna()
+        assert (valid >= -1).all() and (valid <= 1).all()
 
 
 class TestTFLComponents:

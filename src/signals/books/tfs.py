@@ -17,8 +17,13 @@ Multi-confirm gate (hard constraint, not a parameter)
 3/4 agree → 50% size
 ≤2/4 agree → 0 (no position)
 
-Applies to BTC, ETH, SOL, LINK (CFM nano perps).
-AVAX excluded pending funding rate data backfill.
+Asset eligibility (9-asset universe per-book gating)
+-----------------------------------------------------
+Applies to: BTC, ETH, SOL, LINK, ATOM, NEAR (IC-validated at 3d horizon).
+Excluded:   XRP  — TFS IC marginal/negative at 3d (positive only at 7d+);
+                    TFL, CTL, CTS retain XRP.
+            DOT  — TFS IC negative at all horizons; CTL, CTS retain DOT.
+            AVAX — excluded pending funding rate data backfill.
 """
 
 from __future__ import annotations
@@ -34,8 +39,10 @@ from src.signals.books.tfl import _tfl_tsmom
 # Allows a tiny tolerance around zero.
 _ACTIVE_THRESHOLD: float = -1e-6
 
-# Assets this book applies to (CFM nano perps available)
-_TFS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK"})
+# Assets this book applies to (CFM nano perps available + IC-validated alts).
+# XRP excluded (IC marginal/negative at 3d), DOT excluded (IC negative at all
+# horizons), AVAX excluded (insufficient funding rate data).
+_TFS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK", "ATOM", "NEAR"})
 
 
 class TFSBook(BaseBook):

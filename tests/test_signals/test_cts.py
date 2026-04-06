@@ -12,6 +12,7 @@ from src.signals.books.cts import (
     _cts_sustained_funding,
     _cts_oi_exhaustion,
     _cts_recession_momentum,
+    _CTS_SYMBOLS,
 )
 from src.signals.base import validate_forecast
 
@@ -53,6 +54,36 @@ class TestCTSBookOutput:
         result = book.compute(fs)
         eligible = [c for c in result.columns if c != "AVAX"]
         validate_forecast(result[eligible], book_name="cts")
+
+
+class TestCTSPerBookGating:
+    """Tests for 9-asset per-book gating: ATOM, NEAR, XRP, DOT added to CTS."""
+
+    def test_new_assets_in_cts_symbols(self):
+        for sym in ["ATOM", "NEAR", "XRP", "DOT"]:
+            assert sym in _CTS_SYMBOLS, f"{sym} should be in _CTS_SYMBOLS"
+
+    def test_avax_not_in_cts_symbols(self):
+        assert "AVAX" not in _CTS_SYMBOLS
+
+    def test_new_assets_produce_nonnan_in_9asset(self, fs9):
+        """ATOM, NEAR, XRP, DOT must produce non-NaN CTS signals after burn-in."""
+        result = CTSBook().compute(fs9)
+        for sym in ["ATOM", "NEAR", "XRP", "DOT"]:
+            assert sym in result.columns
+            active = result[sym].iloc[100:].dropna()
+            assert len(active) > 0, f"{sym} should have non-NaN CTS values"
+
+    def test_new_assets_values_leq_zero(self, fs9):
+        """CTS is short-only — all new asset non-NaN values must be <= 0."""
+        result = CTSBook().compute(fs9)
+        for sym in ["ATOM", "NEAR", "XRP", "DOT"]:
+            valid = result[sym].dropna()
+            assert (valid <= 0).all(), f"{sym} has positive CTS values"
+
+    def test_avax_still_nan_in_9asset(self, fs9):
+        result = CTSBook().compute(fs9)
+        assert result["AVAX"].isna().all(), "AVAX should remain all NaN in CTS"
 
 
 class TestCTSComponents:

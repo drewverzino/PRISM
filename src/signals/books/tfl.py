@@ -11,8 +11,13 @@ Signal budget
 15%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
 
 No multi-confirm gate — TFL fires on any non-zero blend.
-Applies to all universe assets.
+Applies to all universe assets except those in _TFL_EXCLUDE.
 
+Asset exclusions (9-asset universe per-book gating)
+----------------------------------------------------
+DOT excluded: TFL IC is anti-predictive at 28d (−0.074). Including DOT
+degrades trend-follow quality.  DOT is retained in CTL and CTS where its
+IC is strongly positive.  Excluded assets return all-NaN columns.
 """
 
 from __future__ import annotations
@@ -22,6 +27,11 @@ import pandas as pd
 
 from src.data.features import FeatureStore, cross_sectional_rank, z_score_normalize
 from src.signals.base import BaseBook
+
+
+# Assets excluded from TFL due to anti-predictive IC diagnostics.
+# Excluded assets get all-NaN columns; they remain eligible for CTL/CTS.
+_TFL_EXCLUDE: frozenset[str] = frozenset({"DOT"})
 
 
 class TFLBook(BaseBook):
@@ -81,6 +91,11 @@ class TFLBook(BaseBook):
 
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
+            if sym in _TFL_EXCLUDE:
+                close = fs.close(sym)
+                scores[sym] = pd.Series(np.nan, index=close.index)
+                continue
+
             log_ret = fs.log_returns(sym, horizon=1)
             oi = fs.open_interest(sym)
             close = fs.close(sym)

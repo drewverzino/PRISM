@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.signals.books.tfs import TFSBook, _tfs_tsmom, _tfs_funding_decline
+from src.signals.books.tfs import TFSBook, _tfs_tsmom, _tfs_funding_decline, _TFS_SYMBOLS
 from src.signals.base import validate_forecast
 
 
@@ -47,6 +47,41 @@ class TestTFSBookOutput:
         result = book.compute(fs)
         eligible = [c for c in result.columns if c != "AVAX"]
         validate_forecast(result[eligible], book_name="tfs")
+
+
+class TestTFSPerBookGating:
+    """Tests for 9-asset per-book gating: ATOM/NEAR included, XRP/DOT/AVAX excluded."""
+
+    def test_atom_near_in_tfs_symbols(self):
+        assert "ATOM" in _TFS_SYMBOLS
+        assert "NEAR" in _TFS_SYMBOLS
+
+    def test_xrp_dot_avax_not_in_tfs_symbols(self):
+        assert "XRP" not in _TFS_SYMBOLS
+        assert "DOT" not in _TFS_SYMBOLS
+        assert "AVAX" not in _TFS_SYMBOLS
+
+    def test_atom_near_produce_nonnan_in_9asset(self, fs9):
+        """ATOM and NEAR must produce non-NaN TFS signals after burn-in."""
+        result = TFSBook().compute(fs9)
+        for sym in ["ATOM", "NEAR"]:
+            assert sym in result.columns
+            active = result[sym].iloc[100:].dropna()
+            assert len(active) > 0, f"{sym} should have non-NaN TFS values"
+
+    def test_xrp_dot_are_nan_in_9asset(self, fs9):
+        """XRP and DOT must be all-NaN in TFS (excluded by per-book gating)."""
+        result = TFSBook().compute(fs9)
+        for sym in ["XRP", "DOT"]:
+            assert sym in result.columns
+            assert result[sym].isna().all(), f"{sym} should be all NaN in TFS"
+
+    def test_atom_near_values_leq_zero(self, fs9):
+        """TFS is short-only — ATOM and NEAR non-NaN values must be <= 0."""
+        result = TFSBook().compute(fs9)
+        for sym in ["ATOM", "NEAR"]:
+            valid = result[sym].dropna()
+            assert (valid <= 0).all(), f"{sym} has positive TFS values"
 
 
 class TestTFSMultiConfirm:

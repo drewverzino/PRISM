@@ -8,7 +8,7 @@ Signal budget
 30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
 30%  CTS-2  Sustained elevated funding
 25%  CTS-3  OI exhaustion at price highs (event-driven distribution signal)
-15%  CTS-4  Recession probability momentum       (BTC/ETH only)
+15%  CTS-4  Recession probability momentum
 
 Activation gate
 ---------------
@@ -16,9 +16,12 @@ Same ≥2/4 logic as CTL: fires at full strength when ≥2 components are
 in their extreme range (|value| > ACTIVATION_THRESHOLD ≈ 0.46).
 With only 1 active: 30% size.
 
-Applies to BTC, ETH, SOL, LINK (CFM nano perps).
+Asset eligibility (9-asset universe per-book gating)
+-----------------------------------------------------
+Applies to: BTC, ETH, SOL, LINK, ATOM, NEAR, XRP, DOT (IC-validated).
 AVAX excluded pending funding rate data backfill.
-For SOL/LINK: CTS-1 (MVRV) unavailable — activation gate adjusts to 3 components.
+For alts without MVRV: CTS-1 is NaN, activation gate adjusts to 3 components.
+XRP CTS IC +0.144 (very strong), DOT CTS IC +0.116 (strong) at 28d.
 """
 
 from __future__ import annotations
@@ -30,8 +33,10 @@ from src.data.features import FeatureStore, z_score_normalize
 from src.signals.base import ACTIVATION_THRESHOLD, BaseBook
 from src.signals.books.tfl import _tfl_tsmom
 
-# Assets this book applies to (CFM nano perps available)
-_CTS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK"})
+# Assets this book applies to (IC-validated across 9-asset universe).
+# AVAX excluded pending funding rate data backfill.
+# XRP (+0.144 28d IC) and DOT (+0.116 28d IC) added in 9-asset expansion.
+_CTS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK", "ATOM", "NEAR", "XRP", "DOT"})
 # Assets with MVRV data (Coin Metrics only covers BTC/ETH)
 _MVRV_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
 
