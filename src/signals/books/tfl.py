@@ -4,18 +4,18 @@ Captures sustained uptrends across the full universe.
 
 Signal budget
 -------------
-28%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
-20%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
-12%  TFL-3  OI delta confirmation
- 8%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
-12%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
+31%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
+22%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
+13%  TFL-3  OI delta confirmation
+ 9%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
+13%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
  8%  TFL-6  Copper/gold ratio momentum (macro growth vs. safe-haven)
- 7%  TFL-7  Credit spread signal (HY OAS, inverted: tight = bullish)
+ -   TFL-7  (removed — credit spread moved to TFS-only to avoid common factor)
  5%  TFL-8  (reserved for VRP, Wave 2)
 
-Weights sum to 100%.  TFL-8 is reserved but not yet implemented, so the
-active blend uses 7 components summing to 95%.  The 5% gap is filled by VRP
-in Wave 2; until then the signal is slightly conservative by design.
+Weights sum to 101% (rounding).  TFL-8 is reserved but not yet implemented,
+so the active blend uses 6 components summing to 96%.  The gap is filled by
+VRP in Wave 2; until then the signal is slightly conservative by design.
 
 No multi-confirm gate — TFL fires on any non-zero blend.
 Applies to all universe assets.
@@ -79,7 +79,6 @@ class TFLBook(BaseBook):
 
         # Macro signals (market-wide, weekly) — loaded once before per-symbol loop
         cu_au_ratio = fs.copper_gold_ratio()
-        credit_signal = fs.credit_spread()
 
         # Track 11: BTC lead-lag for alt signals.
         # BTC momentum changes lead alt price moves by 1-3 days because BTC
@@ -126,8 +125,6 @@ class TFLBook(BaseBook):
             carry_r = carry.reindex(tsmom.index).fillna(0)
             # TFL-6: Copper/gold ratio — risk-on tailwind
             cu_au = cu_au_ratio.reindex(tsmom.index, method="ffill").fillna(0)
-            # TFL-7: Credit spread — tight credit = strong risk appetite
-            credit = credit_signal.reindex(tsmom.index, method="ffill").fillna(0)
             ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
 
             vd = vol_disp_scale.reindex(tsmom.index).fillna(1.0)
@@ -145,13 +142,12 @@ class TFLBook(BaseBook):
             bs = breadth_scale.reindex(tsmom.index).fillna(1.0)
 
             scores[sym] = (
-                (0.28 * tsmom * ac
-                + 0.20 * xsmom
-                + 0.12 * oi_c
-                + 0.08 * vol_t
-                + 0.12 * carry_r
+                (0.31 * tsmom * ac
+                + 0.22 * xsmom
+                + 0.13 * oi_c
+                + 0.09 * vol_t
+                + 0.13 * carry_r
                 + 0.08 * cu_au
-                + 0.07 * credit
                 ) * vd * btc_scale * bs
             ).clip(-1, 1)
 

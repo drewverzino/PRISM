@@ -106,7 +106,7 @@ class TestProbabilityBlendingIntegration:
 
     def test_beta_default(self):
         b = RegimeBlender()
-        assert b.beta == 0.3
+        assert b.beta == 0.0
 
     def test_alpha_default(self):
         b = RegimeBlender()

@@ -13,13 +13,13 @@ Signal budget (core gate)
 
 Additive post-gate (macro context, not gate participants)
 ---------------------------------------------------------
-10%  TFS-5  Copper/gold ratio momentum (risk-off = gold outperforming)
+ -   TFS-5  (removed — copper/gold moved to TFL-only to avoid common factor)
 10%  TFS-6  HY credit spread (risk-off = wide spreads)
 
-The additive blend is: 80% gated core + 10% TFS-5 + 10% TFS-6.
-Core signals pass through the multi-confirm gate; macro signals are
+The additive blend is: 90% gated core + 10% TFS-6.
+Core signals pass through the multi-confirm gate; the macro signal is
 continuous and applied AFTER the gate. When the gate outputs 0
-(≤2 active), macro signals provide a small residual (up to -0.20).
+(≤2 active), the macro signal provides a small residual (up to -0.10).
 
 Multi-confirm gate (hard constraint, not a parameter)
 -----------------------------------------------------
@@ -72,8 +72,7 @@ class TFSBook(BaseBook):
         # DXY is market-wide — load once outside the loop
         dxy = fs.dxy()
 
-        # Macro signals (market-wide, additive post-gate)
-        cu_au_ratio = fs.copper_gold_ratio()
+        # Macro signal (market-wide, additive post-gate)
         credit_signal = fs.credit_spread()
 
         # Track 5: Cross-asset vol dispersion (same metric as TFL/CTL).
@@ -128,19 +127,15 @@ class TFSBook(BaseBook):
 
             gated_blend = (blend * scale * vd * rs).clip(-1, 0)
 
-            # Additive macro components (post-gate, continuous, not binary).
-            # Negative copper/gold ratio = gold outperforming = risk-off → short signal.
+            # Additive macro component (post-gate, continuous, not binary).
             # Negative credit spread = wide spreads = risk-off → short signal.
             # Clip to [0, 1] range to extract only the risk-off direction.
-            cu_au = cu_au_ratio.reindex(blend.index, method="ffill").fillna(0)
             credit = credit_signal.reindex(blend.index, method="ffill").fillna(0)
-            macro_cu_au = (-cu_au).clip(0, 1)    # Negative ratio → positive short conviction
             macro_credit = (-credit).clip(0, 1)   # Negative credit → positive short conviction
 
-            # Additive blend: 80% gated core + 10% copper/gold + 10% credit
+            # Additive blend: 90% gated core + 10% credit
             scores[sym] = (
-                0.80 * gated_blend
-                - 0.10 * macro_cu_au
+                0.90 * gated_blend
                 - 0.10 * macro_credit
             ).clip(-1, 0)
 

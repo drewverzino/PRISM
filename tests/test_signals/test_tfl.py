@@ -107,12 +107,12 @@ class TestTFLMacroSignals:
             book.compute(fs)
             mock_cg.assert_called_once()
 
-    def test_credit_spread_called(self, fs):
-        """TFL compute() invokes fs.credit_spread()."""
+    def test_credit_spread_not_called(self, fs):
+        """TFL compute() must NOT invoke fs.credit_spread() (moved to TFS-only)."""
         book = TFLBook()
         with patch.object(fs, "credit_spread", wraps=fs.credit_spread) as mock_cs:
             book.compute(fs)
-            mock_cs.assert_called_once()
+            mock_cs.assert_not_called()
 
     def test_output_shape_unchanged(self, fs):
         """Adding TFL-6/7 does not change output shape (dates x symbols)."""
@@ -133,12 +133,11 @@ class TestTFLMacroSignals:
         """TFL book produces valid output when macro signals return empty Series."""
         book = TFLBook()
         with patch.object(fs, "copper_gold_ratio", return_value=pd.Series(dtype=float)):
-            with patch.object(fs, "credit_spread", return_value=pd.Series(dtype=float)):
-                result = book.compute(fs)
-                assert isinstance(result, pd.DataFrame)
-                assert set(result.columns) == set(fs._symbols)
-                valid = result.stack().dropna()
-                assert (valid >= -1).all() and (valid <= 1).all()
+            result = book.compute(fs)
+            assert isinstance(result, pd.DataFrame)
+            assert set(result.columns) == set(fs._symbols)
+            valid = result.stack().dropna()
+            assert (valid >= -1).all() and (valid <= 1).all()
 
     def test_validate_forecast_with_macro_signals(self, fs):
         """validate_forecast still passes with new components."""

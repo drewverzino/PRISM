@@ -92,15 +92,25 @@ class TestAgreementLogic:
         expected_exp = 0.5 * EXPOSURE_SCALAR[TRENDING] + 0.5 * hmm_exp
         assert abs(result["exposure_scalar"].iloc[0] - expected_exp) < 1e-9
 
-    def test_disagreement_uses_beta_blended_weights(self):
-        """When HMM disagrees (says CHOPPY, rule says TRENDING) → beta-blended."""
+    def test_disagreement_default_beta_falls_back_to_rule(self):
+        """Default beta=0.0: disagreement falls back to pure rule-based weights."""
         rule = _make_states([TRENDING])
         post = _make_posteriors([[0.1, 0.8, 0.1]])  # HMM primary = CHOPPY
-        blender = RegimeBlender()  # default beta=0.3
+        blender = RegimeBlender()  # default beta=0.0
+        result = blender.blend(rule, post)
+
+        # With beta=0.0, disagreement → pure rule-based
+        expected_tfl = BOOK_WEIGHTS[TRENDING]["tfl"]
+        assert abs(result["tfl"].iloc[0] - expected_tfl) < 1e-9
+
+    def test_disagreement_uses_beta_blended_weights(self):
+        """When beta>0 and HMM disagrees → beta-blended weights."""
+        rule = _make_states([TRENDING])
+        post = _make_posteriors([[0.1, 0.8, 0.1]])  # HMM primary = CHOPPY
+        blender = RegimeBlender(beta=0.3)  # explicit non-zero beta
         result = blender.blend(rule, post)
 
         # Compute expected: (1-beta)*rule + beta*(post @ templates)
-        post_arr = np.array([0.1, 0.8, 0.1])
         hmm_tfl = (
             0.1 * BOOK_WEIGHTS[TRENDING]["tfl"]
             + 0.8 * BOOK_WEIGHTS[CHOPPY]["tfl"]

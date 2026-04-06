@@ -29,10 +29,10 @@ class TestBetaParameter:
         assert blender.alpha == 0.5
         assert blender.beta == 0.3
 
-    def test_beta_default_is_0_3(self):
-        """Default beta is 0.3."""
+    def test_beta_default_is_0_0(self):
+        """Default beta is 0.0 (pure rule-based fallback on disagree)."""
         blender = RegimeBlender()
-        assert blender.beta == 0.3
+        assert blender.beta == 0.0
 
     def test_disagree_no_longer_pure_fallback(self):
         """When HMM disagrees, beta=0.3 produces different weights than beta=0.0."""

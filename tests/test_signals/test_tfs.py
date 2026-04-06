@@ -80,12 +80,12 @@ class TestTFSMultiConfirm:
 class TestTFSMacroAdditive:
     """Tests for TFS-5 (copper/gold) and TFS-6 (credit) additive post-gate."""
 
-    def test_calls_copper_gold_ratio(self, fs):
-        """TFS.compute() must call fs.copper_gold_ratio()."""
+    def test_copper_gold_not_called(self, fs):
+        """TFS.compute() must NOT call fs.copper_gold_ratio() (moved to TFL-only)."""
         book = TFSBook()
         with patch.object(fs, "copper_gold_ratio", wraps=fs.copper_gold_ratio) as mock_cg:
             book.compute(fs)
-            mock_cg.assert_called_once()
+            mock_cg.assert_not_called()
 
     def test_calls_credit_spread(self, fs):
         """TFS.compute() must call fs.credit_spread()."""
@@ -111,22 +111,22 @@ class TestTFSMacroAdditive:
     def test_gate_still_blocks_with_macro_signals(self, fs):
         """Multi-confirm gate (<=2 → 0) still produces zeros even with macro present.
 
-        When the gate outputs 0, gated_blend is 0. The macro signals can
-        produce up to -0.20 residual, but the gate itself is not affected.
+        When the gate outputs 0, gated_blend is 0. The macro signal can
+        produce up to -0.10 residual, but the gate itself is not affected.
         """
         book = TFSBook()
         result = book.compute(fs)
         btc = result["BTC"].dropna()
         # With random data, many periods have <=2 active signals → zeros or
-        # small macro-only residuals (>= -0.20)
-        near_zero = btc[btc.abs() <= 0.20 + 1e-8]
+        # small macro-only residuals (>= -0.10)
+        near_zero = btc[btc.abs() <= 0.10 + 1e-8]
         assert len(near_zero) > 0, "Expected some gated (near-zero) periods"
 
     def test_macro_provides_residual_when_gate_zero(self, fs):
-        """When gate=0 but macro signals fire, output can be slightly negative.
+        """When gate=0 but macro signal fires, output can be slightly negative.
 
         This tests the design intent: macro context alone provides a small
-        nudge (up to -0.20) even when core signals disagree.
+        nudge (up to -0.10) even when core signals disagree.
         """
         # Create a FeatureStore with commodity/credit data to test non-empty macro
         from src.data.store import DataStore
@@ -190,21 +190,21 @@ class TestTFSMacroAdditive:
         store.close()
 
     def test_empty_macro_matches_scaled_core(self, fs):
-        """With empty macro signals, output = 0.80 * gated_blend (not 1.0).
+        """With empty macro signal, output = 0.90 * gated_blend (not 1.0).
 
-        The additive decomposition means core is always scaled by 0.80 even
-        when macro is zero (empty).  This is by design — the macro slots
-        exist but happen to be zero when data is unavailable.
+        The additive decomposition means core is always scaled by 0.90 even
+        when macro is zero (empty).  This is by design — the macro slot
+        exists but happens to be zero when data is unavailable.
         """
         book = TFSBook()
         result = book.compute(fs)
         # We can't directly compare to gated_blend (internal), but we know
-        # that outputs should be dampened: max magnitude <= 0.80
-        # (when macro is zero, result = 0.80 * gated_core which is in [-0.80, 0])
+        # that outputs should be dampened: max magnitude <= 0.90
+        # (when macro is zero, result = 0.90 * gated_core which is in [-0.90, 0])
         eligible = ["BTC", "ETH", "SOL", "LINK"]
         valid = result[eligible].stack().dropna()
-        # All values should be >= -0.80 when macro is empty (core scaled by 0.80)
-        assert (valid >= -0.80 - 1e-9).all(), (
-            f"Expected all values >= -0.80 with empty macro, "
+        # All values should be >= -0.90 when macro is empty (core scaled by 0.90)
+        assert (valid >= -0.90 - 1e-9).all(), (
+            f"Expected all values >= -0.90 with empty macro, "
             f"but min was {valid.min():.4f}"
         )

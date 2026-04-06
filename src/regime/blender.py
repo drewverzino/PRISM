@@ -10,7 +10,7 @@ Blending logic (per date)
    - Blended exposure:
        ``exposure = alpha × EXPOSURE_SCALAR[rule_state] + (1-alpha) × Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
 3. If they **disagree** and HMM posteriors are available:
-   - Confidence-discounted blend using ``beta`` (default 0.3):
+   - Confidence-discounted blend using ``beta`` (default 0.0):
    - ``w_B = (1-beta) × BOOK_WEIGHTS[rule_state][B] + beta × Σ_r posterior[r] × BOOK_WEIGHTS[r][B]``
    - ``exposure = (1-beta) × EXPOSURE_SCALAR[rule_state] + beta × Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
    - Nystrup et al. (2016): linear interpolation with any reasonable weight
@@ -45,13 +45,13 @@ class RegimeBlender:
         Default 0.5 (v2 spec §6.3).
     beta:
         Mixing weight for HMM posteriors when HMM and rule-based disagree.
-        ``beta=0.3`` means 30% HMM influence even on disagreement, discounted
-        from the full ``(1-alpha)`` influence used when they agree.
+        ``beta=0.0`` means pure rule-based fallback on disagreement (proven
+        behavior).  Kept as a parameter for future experimentation.
         Nystrup et al. (2016): linear interpolation with any reasonable weight
-        is near-optimal. Default 0.3.
+        is near-optimal. Default 0.0.
     """
 
-    def __init__(self, alpha: float = 0.5, beta: float = 0.3) -> None:
+    def __init__(self, alpha: float = 0.5, beta: float = 0.0) -> None:
         self.alpha = alpha
         self.beta = beta
 
