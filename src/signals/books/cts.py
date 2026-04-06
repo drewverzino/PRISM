@@ -59,6 +59,11 @@ class CTSBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``[-1, 0]`` for
             eligible assets.  All NaN for ineligible assets.
         """
+        # Credit spread stress scaler: wide HY OAS spreads confirm stress.
+        # credit_signal < -0.75 → stress confirmed → amplify CTS by 1.2×.
+        # Loaded once outside the loop (market-wide signal).
+        credit_signal = fs.credit_spread()
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             if sym not in _CTS_SYMBOLS:
@@ -117,7 +122,13 @@ class CTSBook(BaseBook):
             cts_regime_scale = (1.0 - 0.5 * autocorr).clip(0.5, 1.5)
             regime_s = cts_regime_scale.reindex(close.index).fillna(1.0)
 
-            scores[sym] = (blend * scale * regime_s).clip(-1, 0)
+            # Credit stress scaler: wide credit spreads confirm contrarian opportunity.
+            # credit_signal < -0.75 → stress confirmed → amplify CTS by 1.2×.
+            credit = credit_signal.reindex(close.index, method="ffill").fillna(0)
+            credit_stress_scale = pd.Series(1.0, index=close.index)
+            credit_stress_scale[credit < -0.75] = 1.2
+
+            scores[sym] = (blend * scale * regime_s * credit_stress_scale).clip(-1, 0)
 
         return pd.DataFrame(scores)
 
