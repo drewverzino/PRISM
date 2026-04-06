@@ -1,6 +1,7 @@
 # Deep Research Integration Design
 
 **Date:** 2026-04-05
+**Updated:** 2026-04-06 (Wave 1 post-mortem)
 **Source documents:**
 - "Novel Feature Families for the PRISM Crypto Long-Short Strategy" (Document 1)
 - "PRISM Systematic Crypto Long-Short Strategy: Deep Research Assessment and Critical Recalibrations" (Document 2)
@@ -8,7 +9,32 @@
 **Approach:** Staged Eval (Approach C) — 3 waves with go/no-go gates
 **Constraint:** Free-data-only signals first
 **Parameter budget:** Soft cap 20 (from 13 current → 19 projected)
-**Integration pattern:** Embed new signals in existing 4-book architecture
+**Integration pattern:** ~~Embed new signals in existing 4-book architecture~~
+
+## Wave 1 Post-Mortem (2026-04-06)
+
+**Result: ALL signal book integrations reverted. Every metric degraded.**
+
+Embedding macro signals as book COMPONENTS (replacing weight from proven signals)
+was the wrong integration pattern. Copper/gold at 8% of TFL displaced TSMOM weight
+(35%→31%), and credit at 10% of TFS displaced gated core output. Both signals have
+lower IC than the components they replaced, causing net dilution.
+
+Additional findings:
+- Regime blending beta=0.3 caused PBO 0.250→0.500 (smoothed CSCV splits)
+- Same macro signal in both TFL+TFS created cross-book common factor → PBO failure
+- Adaptive CUSUM k=2.5 too restrictive → Sharpe 1.25→0.73
+- CTL/CTS credit scaler (1.2×) was neutral — no help, no harm
+
+**Correct integration pattern for future waves:** Use macro signals as SCALERS
+(like autocorrelation or vol-dispersion scaling) that amplify existing proven signals
+rather than replacing them. Test via autoresearch diagnostic loop with IC validation
+BEFORE embedding in books.
+
+**Infrastructure retained:** Fetchers, FeatureStore methods, schema tables, absorption
+ratio module, adaptive CUSUM function — all available for autoresearch experimentation.
+
+**Pipeline state unchanged:** Sharpe 1.25, CAGR 23.3%, MaxDD -15.6%, PBO 0.250, params 13.
 
 ---
 
