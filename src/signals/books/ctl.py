@@ -54,11 +54,6 @@ class CTLBook(BaseBook):
         # VIX is a market-wide signal — load once outside the loop
         vix = fs.vix()
 
-        # Credit spread stress scaler: wide HY OAS spreads confirm stress.
-        # credit_signal < -0.75 → stress confirmed → amplify CTL by 1.2×.
-        # Loaded once outside the loop (market-wide signal).
-        credit_signal = fs.credit_spread()
-
         # Track 5: Cross-asset vol dispersion as regime metric.
         # High vol dispersion = assets diverging (some crashing, some stable)
         # = contrarian opportunities more differentiated.
@@ -129,13 +124,7 @@ class CTLBook(BaseBook):
             vol_ratio_z = z_score_normalize(vol_ratio, window=63).reindex(close.index).fillna(0.0)
             vol_ts_scale = (1.0 + 0.3 * vol_ratio_z).clip(0.8, 1.5)
 
-            # Credit stress scaler: wide credit spreads confirm contrarian opportunity.
-            # credit_signal < -0.75 → stress confirmed → amplify CTL by 1.2×.
-            credit = credit_signal.reindex(close.index, method="ffill").fillna(0)
-            credit_stress_scale = pd.Series(1.0, index=close.index)
-            credit_stress_scale[credit < -0.75] = 1.2
-
-            scores[sym] = (blend * scale * vd * vol_ts_scale * credit_stress_scale).clip(0, 1)
+            scores[sym] = (blend * scale * vd * vol_ts_scale).clip(0, 1)
 
         return pd.DataFrame(scores)
 

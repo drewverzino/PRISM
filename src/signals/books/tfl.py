@@ -4,21 +4,15 @@ Captures sustained uptrends across the full universe.
 
 Signal budget
 -------------
-31%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
-22%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
-13%  TFL-3  OI delta confirmation
- 9%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
-13%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
- 8%  TFL-6  Copper/gold ratio momentum (macro growth vs. safe-haven)
- -   TFL-7  (removed — credit spread moved to TFS-only to avoid common factor)
- 5%  TFL-8  (reserved for VRP, Wave 2)
-
-Weights sum to 101% (rounding).  TFL-8 is reserved but not yet implemented,
-so the active blend uses 6 components summing to 96%.  The gap is filled by
-VRP in Wave 2; until then the signal is slightly conservative by design.
+35%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
+25%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
+15%  TFL-3  OI delta confirmation
+10%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
+15%  TFL-5  Funding rate carry (asset-specific; positive carry = trend health)
 
 No multi-confirm gate — TFL fires on any non-zero blend.
 Applies to all universe assets.
+
 """
 
 from __future__ import annotations
@@ -77,9 +71,6 @@ class TFLBook(BaseBook):
         breadth_z = z_score_normalize(breadth, window=63)
         breadth_scale = (1.0 + 0.3 * breadth_z).clip(0.7, 1.3)
 
-        # Macro signals (market-wide, weekly) — loaded once before per-symbol loop
-        cu_au_ratio = fs.copper_gold_ratio()
-
         # Track 11: BTC lead-lag for alt signals.
         # BTC momentum changes lead alt price moves by 1-3 days because BTC
         # is the market bellwether.  Use BTC 7d TSMOM as a confirmation
@@ -123,8 +114,6 @@ class TFLBook(BaseBook):
             oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
             vol_t = trend_confirm.reindex(tsmom.index).fillna(0)
             carry_r = carry.reindex(tsmom.index).fillna(0)
-            # TFL-6: Copper/gold ratio — risk-on tailwind
-            cu_au = cu_au_ratio.reindex(tsmom.index, method="ffill").fillna(0)
             ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
 
             vd = vol_disp_scale.reindex(tsmom.index).fillna(1.0)
@@ -142,12 +131,11 @@ class TFLBook(BaseBook):
             bs = breadth_scale.reindex(tsmom.index).fillna(1.0)
 
             scores[sym] = (
-                (0.31 * tsmom * ac
-                + 0.22 * xsmom
-                + 0.13 * oi_c
-                + 0.09 * vol_t
-                + 0.13 * carry_r
-                + 0.08 * cu_au
+                (0.35 * tsmom * ac
+                + 0.25 * xsmom
+                + 0.15 * oi_c
+                + 0.10 * vol_t
+                + 0.15 * carry_r
                 ) * vd * btc_scale * bs
             ).clip(-1, 1)
 

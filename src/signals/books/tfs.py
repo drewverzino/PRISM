@@ -4,22 +4,12 @@ Captures sustained downtrends. Short-side momentum earns significantly
 less than long-side in crypto (Dobrynskaya 2021), so TFS receives 50%
 of the capital budget allocated to TFL.
 
-Signal budget (core gate)
--------------------------
+Signal budget
+-------------
 35%  TFS-1  Short-term negative momentum (7d only, faster response)
 25%  TFS-2  Funding decline from elevated levels
 25%  TFS-3  Asset-specific price-vs-63d-MA deviation (clipped to short)
 15%  TFS-4  DXY momentum (dollar strength as macro risk-off)
-
-Additive post-gate (macro context, not gate participants)
----------------------------------------------------------
- -   TFS-5  (removed — copper/gold moved to TFL-only to avoid common factor)
-10%  TFS-6  HY credit spread (risk-off = wide spreads)
-
-The additive blend is: 90% gated core + 10% TFS-6.
-Core signals pass through the multi-confirm gate; the macro signal is
-continuous and applied AFTER the gate. When the gate outputs 0
-(≤2 active), the macro signal provides a small residual (up to -0.10).
 
 Multi-confirm gate (hard constraint, not a parameter)
 -----------------------------------------------------
@@ -72,9 +62,6 @@ class TFSBook(BaseBook):
         # DXY is market-wide — load once outside the loop
         dxy = fs.dxy()
 
-        # Macro signal (market-wide, additive post-gate)
-        credit_signal = fs.credit_spread()
-
         # Track 5: Cross-asset vol dispersion (same metric as TFL/CTL).
         vol_panel = pd.DataFrame({
             sym: fs.parkinson_vol(sym, window=21)
@@ -125,19 +112,7 @@ class TFSBook(BaseBook):
             tfs_regime_scale = (1.0 - 0.5 * autocorr).clip(0.5, 1.5)
             rs = tfs_regime_scale.reindex(blend.index).fillna(1.0)
 
-            gated_blend = (blend * scale * vd * rs).clip(-1, 0)
-
-            # Additive macro component (post-gate, continuous, not binary).
-            # Negative credit spread = wide spreads = risk-off → short signal.
-            # Clip to [0, 1] range to extract only the risk-off direction.
-            credit = credit_signal.reindex(blend.index, method="ffill").fillna(0)
-            macro_credit = (-credit).clip(0, 1)   # Negative credit → positive short conviction
-
-            # Additive blend: 90% gated core + 10% credit
-            scores[sym] = (
-                0.90 * gated_blend
-                - 0.10 * macro_credit
-            ).clip(-1, 0)
+            scores[sym] = (blend * scale * vd * rs).clip(-1, 0)
 
         return pd.DataFrame(scores)
 
