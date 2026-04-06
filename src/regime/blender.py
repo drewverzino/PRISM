@@ -9,7 +9,13 @@ Blending logic (per date)
        ``w_B = alpha × BOOK_WEIGHTS[rule_state][B] + (1-alpha) × Σ_r posterior[r] × BOOK_WEIGHTS[r][B]``
    - Blended exposure:
        ``exposure = alpha × EXPOSURE_SCALAR[rule_state] + (1-alpha) × Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
-3. If they **disagree** (or HMM is NaN — burn-in period):
+3. If they **disagree** and HMM posteriors are available:
+   - Confidence-discounted blend using ``beta`` (default 0.3):
+   - ``w_B = (1-beta) × BOOK_WEIGHTS[rule_state][B] + beta × Σ_r posterior[r] × BOOK_WEIGHTS[r][B]``
+   - ``exposure = (1-beta) × EXPOSURE_SCALAR[rule_state] + beta × Σ_r posterior[r] × EXPOSURE_SCALAR[r]``
+   - Nystrup et al. (2016): linear interpolation with any reasonable weight
+     is near-optimal for disagreement blending.
+4. If HMM is NaN (burn-in period):
    - Fall back to the rule-based state as a one-hot weight vector.
    - ``w_B = BOOK_WEIGHTS[rule_state][B]``
    - ``exposure = EXPOSURE_SCALAR[rule_state]``
@@ -37,10 +43,17 @@ class RegimeBlender:
         Mixing weight for rule-based vs HMM when they agree.
         ``alpha=0.5`` means equal blend of rule-based one-hot and HMM posteriors.
         Default 0.5 (v2 spec §6.3).
+    beta:
+        Mixing weight for HMM posteriors when HMM and rule-based disagree.
+        ``beta=0.3`` means 30% HMM influence even on disagreement, discounted
+        from the full ``(1-alpha)`` influence used when they agree.
+        Nystrup et al. (2016): linear interpolation with any reasonable weight
+        is near-optimal. Default 0.3.
     """
 
-    def __init__(self, alpha: float = 0.5) -> None:
+    def __init__(self, alpha: float = 0.5, beta: float = 0.3) -> None:
         self.alpha = alpha
+        self.beta = beta
 
     def blend(
         self,
@@ -104,8 +117,17 @@ class RegimeBlender:
                 hmm_exposure = float(post @ scalar_vec)
                 book_weights = self.alpha * rule_weights + (1 - self.alpha) * hmm_weights
                 exposure = self.alpha * rule_exposure + (1 - self.alpha) * hmm_exposure
+            elif hmm_available and not agree:
+                # Confidence-discounted blend: HMM disagrees, reduce its
+                # influence by beta.  Nystrup et al. (2016): linear
+                # interpolation with any reasonable weight is near-optimal.
+                post = post_row.values.astype(float)
+                hmm_weights = post @ weight_matrix
+                hmm_exposure = float(post @ scalar_vec)
+                book_weights = (1 - self.beta) * rule_weights + self.beta * hmm_weights
+                exposure = (1 - self.beta) * rule_exposure + self.beta * hmm_exposure
             else:
-                # Fall back to rule-based one-hot (disagree or HMM unavailable)
+                # HMM unavailable (burn-in) — pure rule-based
                 book_weights = rule_weights
                 exposure = rule_exposure
 

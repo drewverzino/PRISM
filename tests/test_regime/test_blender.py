@@ -92,13 +92,21 @@ class TestAgreementLogic:
         expected_exp = 0.5 * EXPOSURE_SCALAR[TRENDING] + 0.5 * hmm_exp
         assert abs(result["exposure_scalar"].iloc[0] - expected_exp) < 1e-9
 
-    def test_disagreement_falls_back_to_rule_based(self):
-        """When HMM disagrees (says CHOPPY, rule says TRENDING) → use rule weights."""
+    def test_disagreement_uses_beta_blended_weights(self):
+        """When HMM disagrees (says CHOPPY, rule says TRENDING) → beta-blended."""
         rule = _make_states([TRENDING])
         post = _make_posteriors([[0.1, 0.8, 0.1]])  # HMM primary = CHOPPY
-        result = RegimeBlender().blend(rule, post)
+        blender = RegimeBlender()  # default beta=0.3
+        result = blender.blend(rule, post)
 
-        expected_tfl = BOOK_WEIGHTS[TRENDING]["tfl"]
+        # Compute expected: (1-beta)*rule + beta*(post @ templates)
+        post_arr = np.array([0.1, 0.8, 0.1])
+        hmm_tfl = (
+            0.1 * BOOK_WEIGHTS[TRENDING]["tfl"]
+            + 0.8 * BOOK_WEIGHTS[CHOPPY]["tfl"]
+            + 0.1 * BOOK_WEIGHTS[STRESS]["tfl"]
+        )
+        expected_tfl = (1 - 0.3) * BOOK_WEIGHTS[TRENDING]["tfl"] + 0.3 * hmm_tfl
         assert abs(result["tfl"].iloc[0] - expected_tfl) < 1e-9
 
     def test_nan_posteriors_fall_back_to_rule_based(self):
