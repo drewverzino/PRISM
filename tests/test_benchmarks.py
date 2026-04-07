@@ -134,3 +134,47 @@ def test_active_metrics_short_series():
     short_b = pd.Series([0.02, 0.01], index=pd.date_range("2024-01-01", periods=2, freq="7D"))
     m = compute_active_metrics(short_r, short_b, "X")
     assert m == {}
+
+
+# ---------------------------------------------------------------------------
+# Task 3: Benchmark data loaders and full report
+# ---------------------------------------------------------------------------
+
+from src.validation.benchmarks import (
+    load_btc_benchmark,
+    compute_full_benchmark_report,
+    compute_drawdown_episodes,
+)
+from src.config import DB_PATH
+
+
+def test_load_btc_benchmark():
+    dates = pd.date_range("2023-01-06", periods=53, freq="7D")
+    btc = load_btc_benchmark(dates, db_path=DB_PATH)
+    assert isinstance(btc, pd.Series)
+    assert len(btc) == 52
+    assert btc.name == "BTC B&H"
+
+
+def test_full_benchmark_report_structure(known_returns, benchmark_returns):
+    spy = benchmark_returns.copy()
+    spy.name = "SPY"
+    report = compute_full_benchmark_report(
+        known_returns, benchmark_returns, spy, rf_annual=0.0,
+    )
+    assert "PRISM" in report
+    assert "BTC B&H" in report
+    assert "SPY B&H" in report
+    assert "Sharpe Ratio" in report["PRISM"]
+    assert "IR vs BTC" in report["PRISM"]
+    assert "IR vs SPY" in report["PRISM"]
+    assert "Sharpe Ratio" in report["BTC B&H"]
+    assert "IR vs BTC" not in report["BTC B&H"]
+
+
+def test_drawdown_episodes(known_returns):
+    eps = compute_drawdown_episodes(known_returns, "TEST")
+    assert isinstance(eps, pd.DataFrame)
+    assert "Max Depth" in eps.columns
+    assert len(eps) >= 1
+    assert eps["Max Depth"].min() < 0

@@ -299,3 +299,180 @@ def compute_active_metrics(
         f"Down Capture vs {lbl}": dn_capture,
         f"Capture Ratio vs {lbl}": capture_ratio,
     }
+
+
+# ---------------------------------------------------------------------------
+# Benchmark data loaders
+# ---------------------------------------------------------------------------
+
+def _align_returns(close: pd.Series, rebal_idx: pd.DatetimeIndex) -> pd.Series:
+    """Weekly simple returns aligned to rebalance fenceposts."""
+    rets = []
+    for i in range(len(rebal_idx) - 1):
+        dt, next_dt = rebal_idx[i], rebal_idx[i + 1]
+        i0 = close.index.searchsorted(dt, side="right") - 1
+        i1 = close.index.searchsorted(next_dt, side="right") - 1
+        if 0 <= i0 < len(close) and 0 <= i1 < len(close) and close.iloc[i0] > 0:
+            rets.append(float(close.iloc[i1] / close.iloc[i0] - 1))
+        else:
+            rets.append(0.0)
+    return pd.Series(rets, index=rebal_idx[:-1])
+
+
+def load_btc_benchmark(
+    rebalance_dates: pd.DatetimeIndex,
+    db_path: Path | None = None,
+) -> pd.Series:
+    """Load BTC B&H weekly returns aligned to PRISM rebalance dates.
+
+    Parameters
+    ----------
+    rebalance_dates:
+        Full set of rebalance fenceposts (N+1 dates for N periods).
+    db_path:
+        Path to prism.db. Defaults to project DB_PATH.
+    """
+    from src.data.store import DataStore
+    from src.config import DB_PATH as DEFAULT_DB
+
+    db = db_path or DEFAULT_DB
+    store = DataStore(db)
+    try:
+        start = str(rebalance_dates[0].date() if hasattr(rebalance_dates[0], "date") else rebalance_dates[0])
+        end = str(rebalance_dates[-1].date() if hasattr(rebalance_dates[-1], "date") else rebalance_dates[-1])
+        ohlcv = store.query("ohlcv_spot", symbol="BTC", start=start, end=end)
+    finally:
+        store.close()
+
+    if ohlcv.empty:
+        import warnings
+        warnings.warn("No BTC OHLCV data found - returning zeros.", stacklevel=2)
+        return pd.Series(0.0, index=rebalance_dates[:-1], name="BTC B&H")
+
+    close = ohlcv["close"].sort_index()
+    close.index = pd.to_datetime(close.index).normalize()
+    rets = _align_returns(close, rebalance_dates)
+    rets.name = "BTC B&H"
+    return rets
+
+
+# Module-level cache for SPY data (download once per process)
+_spy_cache: pd.Series | None = None
+
+
+def load_spy_benchmark(
+    rebalance_dates: pd.DatetimeIndex,
+) -> pd.Series:
+    """Load SPY B&H weekly returns aligned to PRISM rebalance dates."""
+    global _spy_cache
+
+    if _spy_cache is None:
+        try:
+            import yfinance as yf
+            start = str(rebalance_dates[0].date() if hasattr(rebalance_dates[0], "date") else rebalance_dates[0])
+            end_dt = rebalance_dates[-1] + pd.Timedelta(days=7)
+            end = str(end_dt.date() if hasattr(end_dt, "date") else end_dt)
+            spy_raw = yf.download("SPY", start=start, end=end, progress=False, auto_adjust=True)
+            _spy_cache = spy_raw["Close"].squeeze()
+            _spy_cache.index = pd.to_datetime(_spy_cache.index).normalize()
+        except Exception:
+            import warnings
+            warnings.warn("SPY download failed - returning zeros.", stacklevel=2)
+            rets = pd.Series(0.0, index=rebalance_dates[:-1], name="SPY B&H")
+            return rets
+
+    rets = _align_returns(_spy_cache, rebalance_dates)
+    rets.name = "SPY B&H"
+    return rets
+
+
+# ---------------------------------------------------------------------------
+# Drawdown episode detection
+# ---------------------------------------------------------------------------
+
+def compute_drawdown_episodes(
+    returns: pd.Series,
+    label: str,
+    threshold: float = 0.001,
+) -> pd.DataFrame:
+    """Compute all drawdown episodes for a return series."""
+    if len(returns) < 2:
+        return pd.DataFrame()
+
+    eq = (1 + returns).cumprod()
+    dd = eq / eq.cummax() - 1
+
+    episodes = []
+    in_dd = False
+    start_i = 0
+
+    for i, d in enumerate(dd):
+        if not in_dd and d < -threshold:
+            in_dd = True
+            start_i = i
+        elif in_dd and d >= -threshold:
+            seg = dd.iloc[start_i:i]
+            trough_i = seg.idxmin()
+            episodes.append({
+                "Strategy": label,
+                "Start": dd.index[start_i].date(),
+                "Trough": trough_i.date(),
+                "End": dd.index[i].date(),
+                "Max Depth": float(seg.min()),
+                "Duration (wks)": i - start_i,
+                "Recovered": True,
+            })
+            in_dd = False
+
+    if in_dd:
+        seg = dd.iloc[start_i:]
+        trough_i = seg.idxmin()
+        episodes.append({
+            "Strategy": label,
+            "Start": dd.index[start_i].date(),
+            "Trough": trough_i.date(),
+            "End": dd.index[-1].date(),
+            "Max Depth": float(seg.min()),
+            "Duration (wks)": len(dd) - start_i,
+            "Recovered": False,
+        })
+
+    return pd.DataFrame(episodes)
+
+
+# ---------------------------------------------------------------------------
+# Public: full benchmark report
+# ---------------------------------------------------------------------------
+
+def compute_full_benchmark_report(
+    prism_returns: pd.Series,
+    btc_returns: pd.Series,
+    spy_returns: pd.Series,
+    rf_annual: float = RF_ANNUAL_DEFAULT,
+) -> dict[str, dict[str, float]]:
+    """Compute the full metric suite for all 3 strategies.
+
+    Returns dict with keys "PRISM", "BTC B&H", "SPY B&H".
+    PRISM includes active management metrics vs both benchmarks.
+    """
+    common = (
+        prism_returns.index
+        .intersection(btc_returns.index)
+        .intersection(spy_returns.index)
+    )
+    p = prism_returns.reindex(common)
+    b = btc_returns.reindex(common)
+    s = spy_returns.reindex(common)
+
+    prism_m = compute_strategy_metrics(p, rf_annual)
+    btc_m = compute_strategy_metrics(b, rf_annual)
+    spy_m = compute_strategy_metrics(s, rf_annual)
+
+    prism_m.update(compute_active_metrics(p, b, "BTC", rf_annual))
+    prism_m.update(compute_active_metrics(p, s, "SPY", rf_annual))
+
+    return {
+        "PRISM": prism_m,
+        "BTC B&H": btc_m,
+        "SPY B&H": spy_m,
+    }
