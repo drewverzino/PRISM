@@ -308,6 +308,11 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
         _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
         regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
 
+        from src.portfolio.ic_book_weights import compute_rolling_book_ic, apply_rolling_ic_weights
+        close_panel_ic = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
+        book_ic_df = compute_rolling_book_ic(book_scores, close_panel_ic)
+        regime_weights = apply_rolling_ic_weights(regime_weights, book_ic_df)
+
         net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
         conviction = compute_conviction(net_forecast, regime_weights, fs)
 
@@ -389,6 +394,11 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         features = build_hmm_features(fs)
         _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
         regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+
+        from src.portfolio.ic_book_weights import compute_rolling_book_ic, apply_rolling_ic_weights
+        close_panel_ic = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
+        book_ic_df = compute_rolling_book_ic(book_scores, close_panel_ic)
+        regime_weights = apply_rolling_ic_weights(regime_weights, book_ic_df)
 
         net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
         conviction = compute_conviction(net_forecast, regime_weights, fs)
@@ -527,6 +537,12 @@ def _run_pipeline(fs, symbols):
     features = build_hmm_features(fs)
     _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
     regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+
+    from src.portfolio.ic_book_weights import compute_rolling_book_ic, apply_rolling_ic_weights
+    close_panel_ic = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
+    book_ic_df = compute_rolling_book_ic(book_scores, close_panel_ic)
+    regime_weights = apply_rolling_ic_weights(regime_weights, book_ic_df)
+
     net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
     conviction = compute_conviction(net_forecast, regime_weights, fs)
 
