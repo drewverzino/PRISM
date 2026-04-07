@@ -201,3 +201,101 @@ def compute_strategy_metrics(
         "Pain Index": _pain_index(returns),
         "Gain-to-Pain Ratio": _gain_to_pain(returns),
     }
+
+
+# ---------------------------------------------------------------------------
+# CAPM regression
+# ---------------------------------------------------------------------------
+
+def _capm_regression(
+    returns: pd.Series,
+    benchmark: pd.Series,
+    rf_annual: float = RF_ANNUAL_DEFAULT,
+) -> dict[str, float]:
+    rf_w = (1 + rf_annual) ** (1 / 52) - 1
+    excess_r = returns - rf_w
+    excess_b = benchmark - rf_w
+    mask = excess_r.notna() & excess_b.notna()
+    er = excess_r[mask].values
+    eb = excess_b[mask].values
+    if len(er) < 5:
+        return dict(alpha=float("nan"), beta=float("nan"), r2=float("nan"),
+                    t_stat=float("nan"), p_value=float("nan"))
+    if np.ptp(eb) < 1e-10:
+        # Benchmark has zero variance — beta = 0 by convention; alpha = mean excess return
+        alpha_ann = float(np.mean(er) * 52)
+        return dict(alpha=alpha_ann, beta=0.0, r2=0.0,
+                    t_stat=float("nan"), p_value=float("nan"))
+    slope, intercept, r_value, p_value, std_err = stats.linregress(eb, er)
+    alpha_ann = float(intercept * 52)
+    t_stat = float(intercept / std_err) if std_err > 1e-10 else float("nan")
+    return dict(
+        alpha=alpha_ann,
+        beta=float(slope),
+        r2=float(r_value**2),
+        t_stat=t_stat,
+        p_value=float(p_value),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Public: active management metrics vs one benchmark
+# ---------------------------------------------------------------------------
+
+def compute_active_metrics(
+    returns: pd.Series,
+    benchmark: pd.Series,
+    benchmark_label: str,
+    rf_annual: float = RF_ANNUAL_DEFAULT,
+) -> dict[str, float]:
+    """Compute 11 active management metrics vs one benchmark."""
+    common = returns.index.intersection(benchmark.index)
+    r = returns.reindex(common).dropna()
+    b = benchmark.reindex(common).dropna()
+    common2 = r.index.intersection(b.index)
+    r, b = r.loc[common2], b.loc[common2]
+
+    if len(r) < 5:
+        return {}
+
+    active = r - b
+    tracking_error = float(active.std() * np.sqrt(52))
+    ir = float(active.mean() * 52 / max(tracking_error, 1e-10))
+    capm = _capm_regression(r, b, rf_annual)
+
+    treynor = (
+        float((_cagr(r) - rf_annual) / abs(capm["beta"]))
+        if np.isfinite(capm["beta"]) and abs(capm["beta"]) > 1e-6
+        else float("nan")
+    )
+
+    up_mask = b > 0
+    down_mask = b < 0
+    bench_up_avg = float(b[up_mask].mean()) if up_mask.any() else 1e-10
+    bench_dn_avg = float(b[down_mask].mean()) if down_mask.any() else -1e-10
+    up_capture = (
+        float(r[up_mask].mean() / bench_up_avg) if abs(bench_up_avg) > 1e-10 else float("nan")
+    )
+    dn_capture = (
+        float(r[down_mask].mean() / bench_dn_avg) if abs(bench_dn_avg) > 1e-10 else float("nan")
+    )
+    capture_ratio = (
+        float(up_capture / dn_capture)
+        if (np.isfinite(up_capture) and np.isfinite(dn_capture) and abs(dn_capture) > 1e-6)
+        else float("nan")
+    )
+
+    lbl = benchmark_label
+    return {
+        f"IR vs {lbl}": ir,
+        f"Tracking Error vs {lbl}": tracking_error,
+        f"Jensen Alpha vs {lbl} (ann)": capm["alpha"],
+        f"Beta to {lbl}": capm["beta"],
+        f"R-squared vs {lbl}": capm["r2"],
+        f"Alpha t-stat vs {lbl}": capm["t_stat"],
+        f"Alpha p-value vs {lbl}": capm["p_value"],
+        f"Treynor Ratio vs {lbl}": treynor,
+        f"Up Capture vs {lbl}": up_capture,
+        f"Down Capture vs {lbl}": dn_capture,
+        f"Capture Ratio vs {lbl}": capture_ratio,
+    }

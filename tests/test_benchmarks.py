@@ -85,3 +85,52 @@ def test_strategy_metrics_short_series():
     short = pd.Series([0.01, 0.02, -0.01], index=pd.date_range("2024-01-01", periods=3, freq="7D"))
     m = compute_strategy_metrics(short)
     assert m == {}
+
+
+# ---------------------------------------------------------------------------
+# Task 2: Active management metrics (CAPM, IR, capture ratios)
+# ---------------------------------------------------------------------------
+
+from src.validation.benchmarks import compute_active_metrics
+
+
+@pytest.fixture
+def benchmark_returns() -> pd.Series:
+    """Benchmark with known beta relationship to known_returns."""
+    rets = [0.02] * 52
+    idx = pd.date_range("2024-01-05", periods=52, freq="7D")
+    return pd.Series(rets, index=idx, name="bench")
+
+
+def test_active_metrics_keys(known_returns, benchmark_returns):
+    m = compute_active_metrics(known_returns, benchmark_returns, "BTC")
+    expected_keys = {
+        "IR vs BTC", "Tracking Error vs BTC",
+        "Jensen Alpha vs BTC (ann)", "Beta to BTC",
+        "R-squared vs BTC", "Alpha t-stat vs BTC", "Alpha p-value vs BTC",
+        "Treynor Ratio vs BTC",
+        "Up Capture vs BTC", "Down Capture vs BTC", "Capture Ratio vs BTC",
+    }
+    assert set(m.keys()) == expected_keys
+
+
+def test_active_metrics_ir_sign(known_returns, benchmark_returns):
+    m = compute_active_metrics(known_returns, benchmark_returns, "BTC", rf_annual=0.0)
+    assert m["IR vs BTC"] < 0
+
+
+def test_active_metrics_beta_finite(known_returns, benchmark_returns):
+    m = compute_active_metrics(known_returns, benchmark_returns, "BTC")
+    assert np.isfinite(m["Beta to BTC"])
+
+
+def test_active_metrics_capture_finite(known_returns, benchmark_returns):
+    m = compute_active_metrics(known_returns, benchmark_returns, "BTC")
+    assert np.isfinite(m["Up Capture vs BTC"])
+
+
+def test_active_metrics_short_series():
+    short_r = pd.Series([0.01, 0.02], index=pd.date_range("2024-01-01", periods=2, freq="7D"))
+    short_b = pd.Series([0.02, 0.01], index=pd.date_range("2024-01-01", periods=2, freq="7D"))
+    m = compute_active_metrics(short_r, short_b, "X")
+    assert m == {}
