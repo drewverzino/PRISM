@@ -1,4 +1,4 @@
-import csv, json, textwrap
+import csv
 from pathlib import Path
 import pytest
 from src.wiki.ingesters.experiments import (
@@ -68,9 +68,12 @@ def test_assign_sessions_groups_by_session_id(tmp_path):
     # Session 7 should contain the A1 row
     assert 7 in session_map
     assert any("Session 7" in r["description"] for r in session_map[7])
-    # Non-letter tracks should be in sessions 1-6
-    non_s7 = [s for s in session_map if s != 7]
-    assert len(non_s7) >= 1
+    # Both numeric rows land in session 1 (budget is 10, we only passed 2 rows)
+    assert 1 in session_map
+    assert len(session_map[1]) == 2
+    # Session 7 contains exactly the A1 row
+    assert len(session_map[7]) == 1
+    assert session_map[7][0]["track"] == "A1"
 
 
 def test_build_session_page_contains_key_fields(tmp_path):
@@ -78,13 +81,10 @@ def test_build_session_page_contains_key_fields(tmp_path):
         _make_tsv_row(1, "1", "keep", "TFL-1 TSMOM improvement", tfl_ic=0.071),
         _make_tsv_row(2, "1", "discard", "TFL-2 failed test"),
     ]
-    notes_dir = tmp_path / "notes"
-    notes_dir.mkdir()
     page = build_session_page(
         session_num=3,
         rows=rows,
         morning_report_text="Session 3 was about CTL improvements.",
-        notes_dir=notes_dir,
     )
     assert "# Autoresearch Session 3" in page
     assert "**Type:** experiments" in page

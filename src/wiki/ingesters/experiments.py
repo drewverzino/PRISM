@@ -4,12 +4,10 @@
 from __future__ import annotations
 
 import csv
-import json
 import re
 from datetime import date
 from pathlib import Path
 
-_LETTER_TRACK_RE = re.compile(r"^[A-Z]\d*$")
 _BOOKS = ["tfl", "tfs", "ctl", "cts"]
 
 # Session 7 uses letter-prefixed tracks; sessions 1-6 use numeric tracks.
@@ -54,6 +52,14 @@ def assign_sessions(rows: list[dict]) -> dict[int, list[dict]]:
         if idx >= len(numeric_rows):
             break
 
+    if idx < len(numeric_rows):
+        import warnings
+        warnings.warn(
+            f"assign_sessions: {len(numeric_rows) - idx} numeric rows exceeded "
+            f"_SESSION_TOTALS budget and were not assigned to any session.",
+            stacklevel=2,
+        )
+
     return {k: v for k, v in session_map.items() if v}
 
 
@@ -76,7 +82,6 @@ def build_session_page(
     session_num: int,
     rows: list[dict],
     morning_report_text: str,
-    notes_dir: Path,
 ) -> str:
     """Generate markdown for one autoresearch session page."""
     today = date.today().isoformat()
@@ -230,7 +235,7 @@ def build_signal_page(book: str, all_rows: list[dict]) -> str:
         "- [[architecture/signal_books]]",
     ]
     for i in range(1, 8):
-        lines.append(f"- [[experiments/sessions/session_0{i}]]")
+        lines.append(f"- [[experiments/sessions/session_{i:02d}]]")
 
     return "\n".join(lines)
 
@@ -271,7 +276,6 @@ def ingest_experiments(
             session_num=snum,
             rows=srows,
             morning_report_text=morning_report,
-            notes_dir=notes_dir,
         )
         page_path = sessions_dir / f"session_{snum:02d}.md"
         page_path.write_text(page_content, encoding="utf-8")
