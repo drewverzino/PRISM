@@ -59,7 +59,7 @@ log = logging.getLogger("prism.cli")
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _open_store_and_fs(args, start="2022-01-01"):
+def _open_store_and_fs(args, start="2019-11-01"):
     """Open DataStore + FeatureStore from CLI args."""
     symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
     start = getattr(args, "start", None) or start
