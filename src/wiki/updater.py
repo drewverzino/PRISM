@@ -9,6 +9,13 @@ from pathlib import Path
 
 _WIKI_ROOT_FILES = {"index.md", "log.md", "SCHEMA.md"}
 _CATEGORY_ORDER = ["experiments", "analysis", "architecture", "performance", "user"]
+_SECTION_LABELS = {
+    "experiments": "## Experiments",
+    "analysis": "## Analysis",
+    "architecture": "## Architecture",
+    "performance": "## Performance",
+    "user": "## User",
+}
 
 
 def scan_wiki_pages(wiki_dir: Path) -> list[dict]:
@@ -19,7 +26,7 @@ def scan_wiki_pages(wiki_dir: Path) -> list[dict]:
     """
     pages = []
     for md_file in sorted(wiki_dir.rglob("*.md")):
-        if md_file.name in _WIKI_ROOT_FILES:
+        if md_file.parent == wiki_dir and md_file.name in _WIKI_ROOT_FILES:
             continue
         rel_path = md_file.relative_to(wiki_dir).as_posix()
         pages.append(_parse_page_header(md_file, rel_path))
@@ -28,8 +35,9 @@ def scan_wiki_pages(wiki_dir: Path) -> list[dict]:
 
 def _parse_page_header(path: Path, rel_path: str) -> dict:
     """Extract metadata from a wiki page's header block (first ~12 lines)."""
-    lines = path.read_text(encoding="utf-8").splitlines()[:12]
-    title = lines[0].lstrip("# ").strip() if lines else rel_path
+    all_lines = path.read_text(encoding="utf-8").splitlines()
+    lines = all_lines[:12]
+    title = re.sub(r"^#+\s*", "", lines[0]).strip() if lines else rel_path
 
     type_val = updated_val = tags_val = summary_val = ""
     for line in lines:
@@ -44,9 +52,8 @@ def _parse_page_header(path: Path, rel_path: str) -> dict:
             tags_val = m.group(1).strip()
 
     # Summary: first non-empty line after "## Summary"
-    full_lines = path.read_text(encoding="utf-8").splitlines()
     in_summary = False
-    for line in full_lines:
+    for line in all_lines:
         if line.strip() == "## Summary":
             in_summary = True
             continue
@@ -89,14 +96,6 @@ def regenerate_index(wiki_dir: Path) -> None:
         "---\n",
     ]
 
-    _SECTION_LABELS = {
-        "experiments": "## Experiments",
-        "analysis": "## Analysis",
-        "architecture": "## Architecture",
-        "performance": "## Performance",
-        "user": "## User",
-    }
-
     for cat in _CATEGORY_ORDER:
         cat_pages = grouped.get(cat, [])
         if not cat_pages:
@@ -112,7 +111,7 @@ def regenerate_index(wiki_dir: Path) -> None:
             if sub:
                 lines.append(f"\n### {sub.replace('_', ' ').title()}\n")
             for p in sorted(sub_pages, key=lambda x: x["rel_path"]):
-                link = p["rel_path"].replace(".md", "")
+                link = p["rel_path"].removesuffix(".md")
                 summary = p["summary"] or "*(no summary)*"
                 lines.append(f"- [[{link}]] — {summary}\n")
         lines.append("\n")
@@ -120,7 +119,7 @@ def regenerate_index(wiki_dir: Path) -> None:
     if other:
         lines.append("## Other\n")
         for p in other:
-            link = p["rel_path"].replace(".md", "")
+            link = p["rel_path"].removesuffix(".md")
             lines.append(f"- [[{link}]] — {p['summary'] or '*(no summary)*'}\n")
 
     (wiki_dir / "index.md").write_text("".join(lines), encoding="utf-8")

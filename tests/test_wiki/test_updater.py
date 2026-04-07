@@ -73,3 +73,13 @@ def test_append_log_is_truly_append_only(tmp_path):
     assert "First entry." in content
     assert "Second entry." in content
     assert content.index("First entry.") < content.index("Second entry.")
+
+
+def test_scan_wiki_pages_does_not_exclude_subdirectory_named_index(tmp_path):
+    _make_page(tmp_path, "performance/index.md", "performance", "2026-04-07", "#perf", "Perf index page.")
+    (tmp_path / "index.md").write_text("", encoding="utf-8")
+    (tmp_path / "log.md").write_text("", encoding="utf-8")
+    (tmp_path / "SCHEMA.md").write_text("", encoding="utf-8")
+    pages = scan_wiki_pages(tmp_path)
+    paths = [p["rel_path"] for p in pages]
+    assert "performance/index.md" in paths
