@@ -80,7 +80,7 @@ def read_analysis_outputs(project_root: Path, module: str) -> dict:
 
     summary_text = None
     if cfg.get("summary_file") and (analysis_dir / cfg["summary_file"]).exists():
-        summary_text = (analysis_dir / cfg["summary_file"]).read_text(encoding="utf-8")
+        summary_text = (analysis_dir / cfg["summary_file"]).read_text(encoding="utf-8", errors="replace")
 
     summary_json = None
     json_file = cfg.get("summary_json")

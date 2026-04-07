@@ -43,22 +43,19 @@ def assign_sessions(rows: list[dict]) -> dict[int, list[dict]]:
 
     session_map[7] = s7_rows
 
-    # Distribute numeric rows into sessions 1-6 by cumulative count
+    # Distribute numeric rows into sessions 1-6 by cumulative count.
+    # Session 6 (the last numeric session) captures all remaining rows so no
+    # rows are silently dropped when the actual TSV has more rows than the budget.
     idx = 0
     for session_num in range(1, 7):
+        if session_num == 6:
+            session_map[session_num] = numeric_rows[idx:]
+            break
         count = _SESSION_TOTALS.get(session_num, len(numeric_rows))
         session_map[session_num] = numeric_rows[idx: idx + count]
         idx += count
         if idx >= len(numeric_rows):
             break
-
-    if idx < len(numeric_rows):
-        import warnings
-        warnings.warn(
-            f"assign_sessions: {len(numeric_rows) - idx} numeric rows exceeded "
-            f"_SESSION_TOTALS budget and were not assigned to any session.",
-            stacklevel=2,
-        )
 
     return {k: v for k, v in session_map.items() if v}
 
@@ -148,7 +145,7 @@ def build_session_page(
         lines += ["| Description | Track | Rationale |",
                   "|-------------|-------|-----------|"]
         for r in discarded:
-            rationale = r.get("rationale", r.get("description", ""))[:80]
+            rationale = (r.get("rationale") or r.get("description") or "")[:80]
             lines.append(
                 f"| {r.get('description', '')} | {r.get('track', '')} | {rationale} |"
             )
@@ -224,7 +221,7 @@ def build_signal_page(book: str, all_rows: list[dict]) -> str:
         "|-------------|--------|-----------|",
     ]
     for r in book_experiments:
-        rationale = r.get("rationale", r.get("description", ""))[:80]
+        rationale = (r.get("rationale") or r.get("description") or "")[:80]
         lines.append(
             f"| {r.get('description','')[:60]} | {r.get('status','')} | {rationale} |"
         )
