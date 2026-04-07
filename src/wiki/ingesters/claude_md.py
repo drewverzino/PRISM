@@ -7,6 +7,7 @@ Does NOT overwrite CLAUDE.md. Writes CLAUDE.md.proposed for manual review.
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 
 # Section header substrings that should be RETAINED in the slim CLAUDE.md.
@@ -135,8 +136,6 @@ def ingest_claude_md(wiki_dir: Path, project_root: Path) -> None:
     Writes CLAUDE.md.proposed to project_root for manual review.
     Also writes extracted research content to wiki/architecture/ pages.
     """
-    import datetime
-
     claude_md_path = project_root / "CLAUDE.md"
     if not claude_md_path.exists():
         return
@@ -155,7 +154,7 @@ def ingest_claude_md(wiki_dir: Path, project_root: Path) -> None:
         arch_dir = wiki_dir / "architecture"
         arch_dir.mkdir(parents=True, exist_ok=True)
         research_page = arch_dir / "claude_md_research.md"
-        today = datetime.date.today().isoformat()
+        today = date.today().isoformat()
         content_lines = [
             "# CLAUDE.md Research Findings (Migrated)",
             f"**Type:** architecture  **Updated:** {today}  ",

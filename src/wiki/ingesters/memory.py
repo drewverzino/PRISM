@@ -137,7 +137,7 @@ def ingest_memory(wiki_dir: Path, memory_dir: Path) -> None:
 
     # Overwrite MEMORY.md with pointer
     memory_md = memory_dir / "MEMORY.md"
-    if memory_md.exists() or memory_dir.exists():
+    if memory_md.exists():
         memory_md.write_text(
             "# PRISM Memory\n\n"
             "This memory system has been migrated to the project wiki.\n\n"

@@ -83,8 +83,8 @@ def read_analysis_outputs(project_root: Path, module: str) -> dict:
         summary_text = (analysis_dir / cfg["summary_file"]).read_text(encoding="utf-8")
 
     summary_json = None
-    json_file = cfg.get("summary_json", "summary_statistics.json")
-    if (analysis_dir / json_file).exists():
+    json_file = cfg.get("summary_json")
+    if json_file and (analysis_dir / json_file).exists():
         try:
             summary_json = json.loads((analysis_dir / json_file).read_text(encoding="utf-8"))
         except json.JSONDecodeError:
