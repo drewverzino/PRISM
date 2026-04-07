@@ -15,3 +15,5 @@ analysis/*/charts/
 analysis/*/data/
 analysis/*/*.txt
 worktrees/
+CLAUDE.md.proposed
+CLAUDE.md.backup
