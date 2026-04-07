@@ -270,6 +270,7 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
     )
 
     weekly_rets: list[float] = []
+    prev_weights: dict | None = None
 
     for i, dt in enumerate(rebal_dates[:-1]):
         next_dt = rebal_dates[i + 1]
@@ -312,7 +313,7 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
         else:
             avg_corr = 0.5
 
-        weights = compute_target_weights(
+        target_weights = compute_target_weights(
             forecasts_t,
             conviction_t,
             vol_t,
@@ -320,7 +321,29 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
             exposure_scalar=exposure,
             avg_correlation=avg_corr,
         )
-        weights = apply_granularity_filter(weights, NAV)
+        target_weights = apply_granularity_filter(target_weights, NAV)
+
+        # Adaptive rebalance: skip if no asset weight changes by >= 2%.
+        rebal_threshold = 0.02
+        if prev_weights is not None:
+            max_delta = max(
+                abs(target_weights.get(sym, 0) - prev_weights.get(sym, 0))
+                for sym in symbols
+            )
+            if max_delta < rebal_threshold:
+                actual_weights = prev_weights
+                cost = 0.0
+            else:
+                actual_weights = target_weights
+                turnover = sum(
+                    abs(actual_weights.get(sym, 0) - prev_weights.get(sym, 0))
+                    for sym in symbols
+                ) / 2
+                cost = turnover * COST_PER_TURNOVER
+        else:
+            actual_weights = target_weights
+            turnover = sum(abs(v) for v in actual_weights.values()) / 2
+            cost = turnover * COST_PER_TURNOVER
 
         period_mask = (
             (returns_panel.index > dt) & (returns_panel.index <= next_dt)
@@ -328,15 +351,15 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
         period_rets = returns_panel.loc[period_mask]
         if period_rets.empty:
             weekly_rets.append(0.0)
+            prev_weights = actual_weights
             continue
 
         period_total = period_rets.sum()
         port_ret = sum(
-            weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols
+            actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols
         )
-        turnover = weights.abs().sum() / 2
-        cost = turnover * COST_PER_TURNOVER
         weekly_rets.append(port_ret - cost)
+        prev_weights = actual_weights
 
     return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return")
 

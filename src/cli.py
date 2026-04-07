@@ -568,12 +568,32 @@ def _run_pipeline(fs, symbols):
         else:
             avg_corr = 0.5
 
-        weights = compute_target_weights(
+        target_weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=20000,
             exposure_scalar=exposure,
             avg_correlation=avg_corr,
         )
-        weights = apply_granularity_filter(weights, 20000)
+        target_weights = apply_granularity_filter(target_weights, 20000)
+
+        # Adaptive rebalance: skip if no asset weight changes by >= 2% of NAV.
+        # Saves transaction costs on weeks where signals are stable.
+        # Spec: CLAUDE.md "Only rebalance if |target - current| >= 0.02".
+        rebal_threshold = 0.02
+        if prev_weights is not None:
+            max_delta = max(
+                abs(target_weights.get(sym, 0) - prev_weights.get(sym, 0))
+                for sym in symbols
+            )
+            if max_delta < rebal_threshold:
+                # Skip rebalance — hold existing positions, zero cost
+                actual_weights = prev_weights
+                txn_cost = 0.0
+            else:
+                actual_weights = target_weights
+                txn_cost = compute_tiered_cost(actual_weights, prev_weights, DEFAULT_COST_BPS)
+        else:
+            actual_weights = target_weights
+            txn_cost = compute_tiered_cost(actual_weights, prev_weights, DEFAULT_COST_BPS)
 
         period_mask = (returns_panel.index > dt) & (returns_panel.index <= next_dt)
         period_rets = returns_panel.loc[period_mask]
@@ -582,19 +602,17 @@ def _run_pipeline(fs, symbols):
             continue
 
         period_total = period_rets.sum()
-        port_ret = sum(weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
-        # Tiered per-asset transaction costs
-        txn_cost = compute_tiered_cost(weights, prev_weights, DEFAULT_COST_BPS)
-        # Funding carry on short perp leg
+        port_ret = sum(actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
+        # Funding carry on short perp leg (applies to actual positions)
         fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
         fund_rates = (
             funding_panel.iloc[fund_idx]
             if fund_idx >= 0
             else pd.Series(0.0, index=symbols)
         )
-        funding_pnl = compute_funding_carry(weights, fund_rates)
+        funding_pnl = compute_funding_carry(actual_weights, fund_rates)
         weekly_rets.append(port_ret - txn_cost + funding_pnl)
-        prev_weights = weights.copy()
+        prev_weights = actual_weights.copy()
 
     return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return"), rule_states, fs
 
