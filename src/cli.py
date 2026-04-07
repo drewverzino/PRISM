@@ -917,6 +917,62 @@ def _handle_live_status(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Wiki handlers
+# ---------------------------------------------------------------------------
+
+def _handle_wiki_ingest(args: argparse.Namespace) -> int:
+    """Handle: uv run python -m src wiki ingest --source <source> [options]"""
+    from src.wiki.ingest import ingest
+    try:
+        ingest(
+            source=args.source,
+            session=getattr(args, "session", None),
+            module=getattr(args, "module", None),
+        )
+        log.info("Wiki ingest complete: source=%s", args.source)
+        return 0
+    except Exception as exc:
+        log.error("Wiki ingest failed: %s", exc)
+        return 1
+
+
+def _handle_wiki_lint(args: argparse.Namespace) -> int:
+    """Handle: uv run python -m src wiki lint"""
+    from src.wiki.lint import lint
+    from pathlib import Path
+    wiki_dir = Path(__file__).resolve().parent.parent / "wiki"
+    issues = lint(wiki_dir)
+    if not issues:
+        print("Wiki lint: no issues found.")
+        return 0
+    print(f"Wiki lint: {len(issues)} issue(s) found:")
+    for issue in issues:
+        print(f"  {issue}")
+    return 1
+
+
+def _handle_wiki_status(args: argparse.Namespace) -> int:
+    """Handle: uv run python -m src wiki status"""
+    from src.wiki.updater import scan_wiki_pages
+    from pathlib import Path
+    from collections import Counter
+    wiki_dir = Path(__file__).resolve().parent.parent / "wiki"
+    if not wiki_dir.exists():
+        print("Wiki directory not found. Run: uv run python -m src wiki ingest --source all")
+        return 1
+    pages = scan_wiki_pages(wiki_dir)
+    type_counts = Counter(p["type"] for p in pages)
+    print(f"Wiki status: {len(pages)} pages")
+    for page_type, count in sorted(type_counts.items()):
+        print(f"  {page_type}: {count} pages")
+    latest = sorted(pages, key=lambda p: p["updated"], reverse=True)[:3]
+    print("Recently updated:")
+    for p in latest:
+        print(f"  [{p['updated']}] {p['rel_path']}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # Parser construction
 # ---------------------------------------------------------------------------
 
@@ -1058,6 +1114,30 @@ def _build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--json", action="store_true",
                     help="Print JSON report only (no human-readable text)")
     ls.set_defaults(handler=_handle_live_status)
+
+    # --- wiki ---
+    wiki_p = subparsers.add_parser("wiki", help="Knowledge base management")
+    wiki_sub = wiki_p.add_subparsers(dest="subcommand", metavar="SUB")
+    wiki_sub.required = True
+
+    wi = wiki_sub.add_parser("ingest", help="Ingest data sources into wiki")
+    wi.add_argument(
+        "--source",
+        choices=["experiments", "analysis", "memory", "claude-md", "all"],
+        default="all",
+        help="Data source to ingest (default: all)",
+    )
+    wi.add_argument("--session", type=int, default=None,
+                    help="Limit experiment ingest to a specific session number")
+    wi.add_argument("--module", default=None,
+                    help="Limit analysis ingest to a specific module name")
+    wi.set_defaults(handler=_handle_wiki_ingest)
+
+    wl = wiki_sub.add_parser("lint", help="Validate wiki page structure and cross-references")
+    wl.set_defaults(handler=_handle_wiki_lint)
+
+    ws = wiki_sub.add_parser("status", help="Print wiki page count and recent updates")
+    ws.set_defaults(handler=_handle_wiki_status)
 
     return parser
 
