@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.data.fetchers.alternative import AlternativeMeFetcher
+from src.data.fetchers.binance import BinanceFetcher
 from src.data.fetchers.coinmetrics import CoinMetricsFetcher
 from src.data.fetchers.coinglass import CoinGlassFetcher
 from src.data.fetchers.commodities import CommoditiesFetcher
@@ -15,6 +16,7 @@ from src.data.fetchers.yfinance import YFinanceFetcher
 FETCHER_REGISTRY: dict[str, type] = {
     "yfinance": YFinanceFetcher,
     "gate": GateFetcher,
+    "binance": BinanceFetcher,
     "coinmetrics": CoinMetricsFetcher,
     "deribit": DeribitFetcher,
     "alternative": AlternativeMeFetcher,

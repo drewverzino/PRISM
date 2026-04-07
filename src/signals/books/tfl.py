@@ -4,7 +4,7 @@ Captures sustained uptrends across the full universe.
 
 Signal budget
 -------------
-35%  TFL-1  Multi-speed TSMOM (7d / 14d / 28d blend)
+35%  TFL-1  Multi-speed TSMOM — 3 IC-gated horizons (7d / 14d / 28d)
 25%  TFL-2  Cross-sectional momentum, OI-growth-weighted (XSMOM)
 15%  TFL-3  OI delta confirmation
 10%  TFL-4  Trend confirmation: CME basis carry (BTC) / volume-trend (others)
@@ -20,8 +20,143 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from scipy.stats import spearmanr
+
 from src.data.features import FeatureStore, cross_sectional_rank, z_score_normalize
 from src.signals.base import BaseBook
+
+# ---------------------------------------------------------------------------
+# Adaptive IC-weighted component gating (Carver forecast combination)
+# ---------------------------------------------------------------------------
+
+_IC_WINDOW = 63      # trailing days for IC estimation (reuses zscore_window_63d)
+_IC_HORIZON = 7      # forward return horizon (matches TFL IC evaluation)
+_IC_MIN_OBS = 30     # minimum observations for a valid IC estimate
+_IC_THRESHOLD = 0.02 # minimum IC to stay active (filter noise from zero-IC signals)
+
+# Unequal prior weights: originals (5) get 2x weight of new signals (2).
+# Rationale: originals survived 89 autoresearch experiments; new signals have
+# zero track record.  Adaptive IC gating adjusts from this prior as evidence
+# accumulates.  Total sums to 1.0: 5*(2/12) + 2*(1/12) = 12/12.
+_W_ORIG = 2.0 / 12.0   # ~0.167 per original component
+_W_NEW = 1.0 / 12.0    # ~0.083 per new component
+
+# Level 1 adaptive horizon blend: TSMOM split into 3 sub-components so
+# _adaptive_blend() can gate each horizon independently via trailing IC.
+# Prior weights preserve Han, Kang & Ryu (2024) hierarchy: 0.25 / 0.35 / 0.40.
+# Total TSMOM budget = _W_ORIG (unchanged from pre-split).
+_BASE_WEIGHTS = {
+    "tsmom_7d": _W_ORIG * 0.25,      # 0.5/12 — most stable IC
+    "tsmom_14d": _W_ORIG * 0.35,     # 0.7/12 — moderate decay
+    "tsmom_28d": _W_ORIG * 0.40,     # 0.8/12 — IC crossed zero; gating handles
+    "xsmom": _W_ORIG,
+    "oi_confirm": _W_ORIG,
+    "trend_confirm": _W_ORIG,
+    "funding_carry": _W_ORIG,
+    "fg_trend": _W_NEW,
+    "dvol_compression": _W_NEW,
+}
+
+
+def _adaptive_blend(
+    components: dict[str, pd.Series],
+    close: pd.Series,
+    dynamic_tsmom_weights: dict[str, pd.Series] | None = None,
+) -> pd.Series:
+    """Compute IC-adaptive weighted blend of TFL sub-components.
+
+    Monthly IC gating: every 21 trading days, recompute trailing 63-day
+    Spearman IC for each component vs realized 7-day forward returns.
+    Components with IC <= 0 are gated off until the next refit.
+    Remaining component weights are renormalized to preserve budget.
+
+    This is a LAGGED IC: at refit day ``t``, uses signals from
+    [t-63-7, t-7] paired with returns from [t-63, t].  No future data.
+
+    Reuses the existing 63-day z-score window — zero new parameters.
+
+    Parameters
+    ----------
+    components : dict mapping component name to full daily signal Series
+    close : daily close price Series (same index as components)
+    dynamic_tsmom_weights : optional dict of per-horizon dynamic weight Series
+        If provided, replaces the fixed TSMOM prior weights (0.25/0.35/0.40)
+        with autocorrelation-derived weights that shift toward shorter horizons
+        during choppy regimes.  Keys: "tsmom_7d", "tsmom_14d", "tsmom_28d".
+        IC gating still operates on top (bad-IC horizons gated regardless).
+        Baltas & Kosowski (2015, Quantitative Finance).
+
+    Returns
+    -------
+    pd.Series : daily blended signal
+    """
+    idx = close.index
+    n = len(idx)
+    fwd_ret = close.pct_change(_IC_HORIZON)
+
+    # Precompute: monthly refit schedule (every 21 days)
+    refit_interval = 21
+    warmup = _IC_WINDOW + _IC_HORIZON + _IC_MIN_OBS
+
+    # Build weight series for each component (daily, updated monthly)
+    weight_series = {name: np.full(n, w) for name, w in _BASE_WEIGHTS.items()}
+
+    for refit_idx in range(warmup, n, refit_interval):
+        # Lagged IC: signal window is [refit_idx - 63 - 7, refit_idx - 7]
+        sig_start = refit_idx - _IC_WINDOW - _IC_HORIZON
+        sig_end = refit_idx - _IC_HORIZON
+        if sig_start < 0:
+            continue
+
+        # Determine base weights at this refit point: use dynamic TSMOM weights
+        # if available, otherwise fall back to static _BASE_WEIGHTS.
+        if dynamic_tsmom_weights is not None:
+            current_base = dict(_BASE_WEIGHTS)
+            for hk in ("tsmom_7d", "tsmom_14d", "tsmom_28d"):
+                dw = dynamic_tsmom_weights.get(hk)
+                if dw is not None and refit_idx < len(dw):
+                    val = dw.iloc[refit_idx]
+                    if not np.isnan(val):
+                        current_base[hk] = val
+        else:
+            current_base = dict(_BASE_WEIGHTS)
+
+        # Determine which components have positive trailing IC
+        active = {}
+        for name, base_w in current_base.items():
+            sig = components.get(name)
+            if sig is None or sig.empty:
+                continue
+            sig_win = sig.iloc[sig_start:sig_end].dropna()
+            ret_win = fwd_ret.iloc[sig_start:sig_end].dropna()
+            common = sig_win.index.intersection(ret_win.index)
+            if len(common) < _IC_MIN_OBS:
+                active[name] = base_w  # benefit of the doubt
+                continue
+            rho, _ = spearmanr(sig_win.loc[common].values, ret_win.loc[common].values)
+            active[name] = base_w if (not np.isnan(rho) and rho > _IC_THRESHOLD) else 0.0
+
+        # Renormalize
+        total = sum(active.values())
+        if total < 1e-8:
+            for name in _BASE_WEIGHTS:
+                weight_series[name][refit_idx:] = 0.0
+        else:
+            scale = 1.0 / total
+            for name, w in active.items():
+                next_refit = min(refit_idx + refit_interval, n)
+                weight_series[name][refit_idx:next_refit] = w * scale
+
+    # Build the blended signal
+    blend = pd.Series(0.0, index=idx)
+    for name, comp in components.items():
+        w_arr = weight_series.get(name)
+        if w_arr is None:
+            continue
+        comp_aligned = comp.reindex(idx).fillna(0).values
+        blend += w_arr * comp_aligned
+
+    return blend
 
 
 class TFLBook(BaseBook):
@@ -79,6 +214,10 @@ class TFLBook(BaseBook):
         btc_mom_7d = btc_ret.rolling(7, min_periods=4).sum()
         btc_mom_z = z_score_normalize(btc_mom_7d, window=63)
 
+        # New data sources (loaded once outside per-symbol loop)
+        fear_greed = fs.fear_greed()
+        # dvol loaded per-symbol inside the loop (BTC/ETH only)
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             log_ret = fs.log_returns(sym, horizon=1)
@@ -86,10 +225,12 @@ class TFLBook(BaseBook):
             close = fs.close(sym)
             funding_ann = fs.funding_rate(sym) * 3 * 365
             ohlcv = fs.ohlcv(sym)
+            dvol = fs.dvol(sym)  # BTC/ETH only; empty for others
 
-            tsmom = _tfl_tsmom(log_ret)
+            s7, s14, s28 = _tfl_tsmom(log_ret)
+            ref_idx = s7.index  # all 3 horizons share the same index
             xsmom = xsmom_panel[sym] if sym in xsmom_panel.columns else pd.Series(
-                dtype=float, index=tsmom.index
+                dtype=float, index=ref_idx
             )
             oi_confirm = _tfl_oi_confirm(oi, close)
             # TFL-4: CME basis carry for BTC; volume-trend for all others
@@ -110,34 +251,80 @@ class TFLBook(BaseBook):
             ).fillna(0)
             tsmom_scale = (1.0 + 0.5 * autocorr).clip(0.5, 1.5)
 
-            # Reindex onto tsmom's index (handles both empty and aligned series)
-            oi_c = oi_confirm.reindex(tsmom.index).fillna(0)
-            vol_t = trend_confirm.reindex(tsmom.index).fillna(0)
-            carry_r = carry.reindex(tsmom.index).fillna(0)
-            ac = tsmom_scale.reindex(tsmom.index).fillna(1.0)
+            # Reindex onto ref_idx (handles both empty and aligned series)
+            oi_c = oi_confirm.reindex(ref_idx).fillna(0)
+            vol_t = trend_confirm.reindex(ref_idx).fillna(0)
+            carry_r = carry.reindex(ref_idx).fillna(0)
+            ac = tsmom_scale.reindex(ref_idx).fillna(1.0)
 
-            vd = vol_disp_scale.reindex(tsmom.index).fillna(1.0)
+            vd = vol_disp_scale.reindex(ref_idx).fillna(1.0)
 
             # BTC lead-lag: for non-BTC assets, scale by BTC momentum direction.
             # When BTC momentum is positive, alts tend to follow → amplify.
             # When BTC momentum is negative, alts face headwinds → suppress.
             # For BTC itself, no scaling (would just double-count own momentum).
             if sym != "BTC":
-                btc_lead = btc_mom_z.reindex(tsmom.index).fillna(0)
+                btc_lead = btc_mom_z.reindex(ref_idx).fillna(0)
                 btc_scale = (1.0 + 0.3 * btc_lead).clip(0.5, 1.5)
             else:
-                btc_scale = pd.Series(1.0, index=tsmom.index)
+                btc_scale = pd.Series(1.0, index=ref_idx)
 
-            bs = breadth_scale.reindex(tsmom.index).fillna(1.0)
+            bs = breadth_scale.reindex(ref_idx).fillna(1.0)
 
-            scores[sym] = (
-                (0.35 * tsmom * ac
-                + 0.25 * xsmom
-                + 0.15 * oi_c
-                + 0.10 * vol_t
-                + 0.15 * carry_r
-                ) * vd * btc_scale * bs
-            ).clip(-1, 1)
+            # ── New components ────────────────────────────────────────
+            fg_trend = _tfl_fear_greed_trend(fear_greed).reindex(ref_idx).fillna(0)
+            dvol_comp = _tfl_dvol_compression(dvol, close).reindex(ref_idx).fillna(0)
+
+            # ── Adaptive IC-weighted component gating ────────────────
+            # Level 1: TSMOM horizons split into 3 independent sub-components
+            # so _adaptive_blend() gates each horizon by trailing IC.
+            sym_components = {
+                "tsmom_7d": s7 * ac,      # autocorr scaling on each horizon
+                "tsmom_14d": s14 * ac,
+                "tsmom_28d": s28 * ac,
+                "xsmom": xsmom.reindex(ref_idx).fillna(0),
+                "oi_confirm": oi_c,
+                "trend_confirm": vol_t,
+                "funding_carry": carry_r,
+                "fg_trend": fg_trend,
+                "dvol_compression": dvol_comp,
+            }
+            sym_close = close.reindex(ref_idx)
+
+            # Phase 4: Adaptive TSMOM horizon weights (Baltas & Kosowski 2015).
+            # Use per-asset autocorrelation at each horizon's natural lag to
+            # determine prior weights.  Positive autocorrelation at lag k
+            # means the k-day horizon is currently informative.  Negative or
+            # zero autocorrelation → suppress that horizon's prior weight.
+            # IC gating still operates on top.  Zero new parameters.
+            ac_raw_7 = log_ret.rolling(14, min_periods=7).apply(
+                lambda x: pd.Series(x).autocorr(lag=1) if len(x) >= 7 else 0.0,
+                raw=False,
+            ).clip(lower=0.01)
+            ac_raw_14 = log_ret.rolling(28, min_periods=14).apply(
+                lambda x: pd.Series(x).autocorr(lag=2) if len(x) >= 14 else 0.0,
+                raw=False,
+            ).clip(lower=0.01)
+            ac_raw_28 = log_ret.rolling(56, min_periods=28).apply(
+                lambda x: pd.Series(x).autocorr(lag=4) if len(x) >= 28 else 0.0,
+                raw=False,
+            ).clip(lower=0.01)
+            # Normalize to weights (sum to _W_ORIG, matching total TSMOM budget)
+            ac_sum = ac_raw_7 + ac_raw_14 + ac_raw_28
+            dyn_w7 = (ac_raw_7 / ac_sum * _W_ORIG).reindex(ref_idx).fillna(_W_ORIG * 0.25)
+            dyn_w14 = (ac_raw_14 / ac_sum * _W_ORIG).reindex(ref_idx).fillna(_W_ORIG * 0.35)
+            dyn_w28 = (ac_raw_28 / ac_sum * _W_ORIG).reindex(ref_idx).fillna(_W_ORIG * 0.40)
+
+            dynamic_tsmom = {
+                "tsmom_7d": dyn_w7,
+                "tsmom_14d": dyn_w14,
+                "tsmom_28d": dyn_w28,
+            }
+
+            # Compute adaptive blend using monthly IC gating + dynamic priors
+            blend = _adaptive_blend(sym_components, sym_close, dynamic_tsmom)
+
+            scores[sym] = (blend * vd * btc_scale * bs).clip(-1, 1)
 
         return pd.DataFrame(scores)
 
@@ -146,12 +333,28 @@ class TFLBook(BaseBook):
 # Signal component functions (spec §4 / TFL-1 through TFL-4)
 # ---------------------------------------------------------------------------
 
-def _tfl_tsmom(log_returns: pd.Series) -> pd.Series:
-    """TFL-1: Multi-speed TSMOM (weight 0.40).
+def _tfl_tsmom(
+    log_returns: pd.Series,
+) -> tuple[pd.Series, pd.Series, pd.Series]:
+    """TFL-1: Multi-speed TSMOM horizon components.
 
-    Blend of 7d, 14d, 28d cumulative return signals, each normalized via
-    rolling z-score + tanh.  Weights: 0.25 / 0.35 / 0.40 (longer = more weight).
-    Han, Kang & Ryu (2024): optimal crypto TSMOM at 28d; blending reduces variance.
+    Returns individually z-score-normalized 7d, 14d, 28d cumulative return
+    signals.  Horizon blending is handled by ``_adaptive_blend()`` via IC
+    gating (Carver 2015 forecast combination at the sub-horizon level).
+
+    Prior weights in ``_BASE_WEIGHTS``: 0.25 / 0.35 / 0.40
+    (Han, Kang & Ryu 2024).  IC gating overrides when trailing IC < 0.02.
+
+    Tested and reverted approaches:
+    - Signal-level vol-management (dividing by trailing signal std): dampened
+      signals in trending regimes.  B&SC (2015) should apply at PORTFOLIO level.
+    - BTC-beta stripping (Blitz et al. 2011): removed signal, not noise.
+      In crypto, BTC-correlated momentum IS the trend — stripping it removes
+      TFL's alpha source.  Idiosyncratic residuals are small and mean-reverting.
+      BTC-beta stripping is appropriate for CONTRARIAN books (CTL), not TFL.
+    - CTREND-lite replacement for TFL-2: with K=5 assets, cross-sectional
+      volume ranking has insufficient information.  IC gating already handles
+      XSMOM's IC=-0.072 by zeroing it out.
     """
     r7 = log_returns.rolling(7, min_periods=4).sum()
     r14 = log_returns.rolling(14, min_periods=7).sum()
@@ -159,7 +362,7 @@ def _tfl_tsmom(log_returns: pd.Series) -> pd.Series:
     s7 = z_score_normalize(r7, window=63)
     s14 = z_score_normalize(r14, window=63)
     s28 = z_score_normalize(r28, window=63)
-    return 0.25 * s7 + 0.35 * s14 + 0.40 * s28
+    return s7, s14, s28
 
 
 def _tfl_xsmom(
@@ -177,8 +380,11 @@ def _tfl_xsmom(
     new parameters added.  OI data is not used in TFS/CTL/CTS, so this change
     does not increase cross-book correlation.
 
-    Replaces market-cap inverse weighting: OI growth is a more direct measure
-    of demand-driven momentum sustainability than the small-cap premium.
+    Note: CTREND-lite replacement (volume-augmented XS ranking) was tested and
+    REVERTED — with K=5 assets, cross-sectional volume ranking has insufficient
+    information content (volume is too correlated across crypto assets in bull
+    markets).  The adaptive IC gating already handles XSMOM's IC=-0.072 by
+    zeroing it out when IC < 0.02.
     """
     r21 = log_ret_panel.rolling(21, min_periods=11).sum()
     xs = cross_sectional_rank(r21)
@@ -283,3 +489,46 @@ def _tfl_cme_basis_carry(cme_basis: pd.Series, close: pd.Series) -> pd.Series:
     # Align weekday CME data to crypto daily index
     basis_aligned = basis_z.reindex(close.index, method="ffill")
     return basis_aligned.clip(-1, 1)
+
+
+# ---------------------------------------------------------------------------
+# New components added under adaptive IC gating framework
+# ---------------------------------------------------------------------------
+
+def _tfl_fear_greed_trend(fear_greed: pd.Series) -> pd.Series:
+    """TFL-6: Fear & Greed trend momentum.
+
+    Rising Fear & Greed index (28d momentum) signals improving retail
+    confidence — confirms trend health.  Declining F&G = retail getting
+    scared = TFL suppressor.
+
+    Uses fear_greed() which is daily.  Z-scored over 63d window.
+    Under adaptive IC gating: zeroed when F&G momentum has no predictive
+    power (e.g., choppy sideways sentiment).
+    """
+    if fear_greed.empty:
+        return pd.Series(dtype=float)
+    fg_mom = fear_greed.diff(28)
+    return z_score_normalize(fg_mom, window=63).clip(-1, 1)
+
+
+def _tfl_dvol_compression(dvol: pd.Series, close: pd.Series) -> pd.Series:
+    """TFL-7: DVOL compression during uptrend (BTC/ETH only).
+
+    Declining implied volatility while price is rising = healthy uptrend
+    with decreasing uncertainty.  High IV during uptrend = nervous market
+    that could reverse.
+
+    Theoretical basis: declining IV during directional moves indicates
+    market consensus building around the trend (Christoffersen & Pan 2018).
+    BTC/ETH only (DVOL availability).  Returns empty for other assets.
+    """
+    if dvol.empty or close.empty:
+        return pd.Series(dtype=float)
+    # DVOL 21d change (negative = compression)
+    dvol_change = -dvol.diff(21)  # invert: compression = positive
+    # Price direction: positive = uptrend
+    price_dir = np.sign(close.pct_change(21))
+    # Signal: vol compression in uptrend direction
+    raw = dvol_change * price_dir
+    return z_score_normalize(raw, window=63).clip(-1, 1)

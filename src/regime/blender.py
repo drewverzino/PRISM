@@ -49,16 +49,36 @@ class RegimeBlender:
         behavior).  Kept as a parameter for future experimentation.
         Nystrup et al. (2016): linear interpolation with any reasonable weight
         is near-optimal. Default 0.0.
+    transition_pctile:
+        Rolling percentile lookback (in days) for transition probability
+        early warning. When P(Trending→Choppy) exceeds its trailing
+        ``transition_pctile``-th percentile, the Trending exposure scalar
+        is reduced by ``transition_discount``. Default 252 (1 year).
+    transition_discount:
+        Multiplicative discount on Trending exposure when transition
+        probability is elevated. Default 0.85.
     """
 
-    def __init__(self, alpha: float = 0.5, beta: float = 0.0) -> None:
+    def __init__(
+        self,
+        alpha: float = 0.5,
+        beta: float = 0.0,
+        transition_pctile: int = 252,
+        transition_discount: float = 0.85,
+    ) -> None:
         self.alpha = alpha
         self.beta = beta
+        self.transition_pctile = transition_pctile
+        self.transition_discount = transition_discount
 
     def blend(
         self,
         rule_states: pd.Series,
         hmm_posteriors: pd.DataFrame,
+        transition_probs: pd.DataFrame | None = None,
+        bocpd_probs: pd.Series | None = None,
+        bocpd_threshold: float = 0.8,
+        bocpd_hold_days: int = 5,
     ) -> pd.DataFrame:
         """Compute per-date blended book weights and exposure scalars.
 
@@ -71,6 +91,14 @@ class RegimeBlender:
             Soft posterior probabilities from :class:`~src.regime.hmm.RegimeHMM`,
             columns ``[0, 1, 2]``, same index as ``rule_states``.
             NaN rows (burn-in) trigger fall-back to rule-based.
+        transition_probs:
+            Optional DataFrame of HMM transition probabilities with columns
+            ``["t2c", "t2s", "c2t", "c2s"]``.  When provided, the blender
+            applies an early-warning discount: if P(Trending→Choppy) exceeds
+            its trailing 75th percentile (rolling 252-day window), the
+            Trending exposure scalar is multiplied by ``transition_discount``
+            (default 0.85).  This pre-emptively derisks before regime switches.
+            Default None (no transition-based adjustment).
 
         Returns
         -------
@@ -135,4 +163,42 @@ class RegimeBlender:
             row["exposure_scalar"] = exposure
             records.append(row)
 
-        return pd.DataFrame(records, index=rule_states.index)
+        result = pd.DataFrame(records, index=rule_states.index)
+
+        # Transition probability early warning: when P(Trending→Choppy) is
+        # elevated relative to its rolling history, reduce Trending exposure.
+        # This provides pre-emptive derisking before regime switches.
+        if transition_probs is not None and "t2c" in transition_probs.columns:
+            t2c = transition_probs["t2c"].reindex(rule_states.index)
+            t2c_pctile = t2c.rolling(
+                self.transition_pctile, min_periods=63,
+            ).quantile(0.75)
+            # Apply discount when current t2c exceeds its trailing 75th pctile
+            # AND the current regime is Trending (only discount Trending exposure)
+            elevated = (t2c > t2c_pctile) & t2c.notna() & t2c_pctile.notna()
+            is_trending = rule_states == TRENDING
+            discount_mask = elevated & is_trending
+            result.loc[discount_mask, "exposure_scalar"] *= self.transition_discount
+
+        # BOCPD supplementary alarm: when P(changepoint) exceeds threshold,
+        # force Stress-level book weights and exposure for bocpd_hold_days.
+        # Adams & MacKay (2007).  This provides fast reaction to structural
+        # breaks — much faster than the HMM's 21-day refit + 2-day persistence.
+        if bocpd_probs is not None:
+            from src.regime.templates import STRESS as _STRESS
+            stress_weights = np.array(
+                [BOOK_WEIGHTS[_STRESS][b] for b in BOOKS]
+            )
+            stress_exposure = EXPOSURE_SCALAR[_STRESS]
+
+            cp_above = bocpd_probs.reindex(rule_states.index) > bocpd_threshold
+            # Expand: hold Stress override for bocpd_hold_days after each trigger
+            override_mask = cp_above.rolling(
+                bocpd_hold_days, min_periods=1,
+            ).max().fillna(0).astype(bool)
+
+            for i, b in enumerate(BOOKS):
+                result.loc[override_mask, b] = float(stress_weights[i])
+            result.loc[override_mask, "exposure_scalar"] = stress_exposure
+
+        return result

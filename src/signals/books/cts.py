@@ -3,12 +3,16 @@
 Identifies overextension / extreme overvaluation to short against a
 late-stage uptrend. Captures cycle tops and FOMO blow-offs.
 
-Signal budget
--------------
-30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
-30%  CTS-2  Sustained elevated funding
-25%  CTS-3  OI exhaustion at price highs (event-driven distribution signal)
-15%  CTS-4  Recession probability momentum       (BTC/ETH only)
+Signal budget (6 components, adaptive IC-gated min-of-components)
+-----------------------------------------------------------------
+Core (activation gate):
+  30%  CTS-1  MVRV/NUPL overvaluation composite   (BTC/ETH only)
+  30%  CTS-2  Sustained elevated funding
+  25%  CTS-3  OI exhaustion at price highs (event-driven distribution signal)
+  15%  CTS-4  Recession probability momentum       (BTC/ETH only)
+Supplementary (IC-gated, no activation gate contribution):
+  --   CTS-5  Fear & Greed euphoria topping        (market-wide)
+  --   CTS-6  Google Trends mania peak             (market-wide)
 
 Activation gate
 ---------------
@@ -25,6 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 
 from src.data.features import FeatureStore, z_score_normalize
 from src.signals.base import ACTIVATION_THRESHOLD, BaseBook
@@ -34,6 +39,88 @@ from src.signals.books.tfl import _tfl_tsmom
 _CTS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "LINK"})
 # Assets with MVRV data (Coin Metrics only covers BTC/ETH)
 _MVRV_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
+
+# ---------------------------------------------------------------------------
+# Adaptive IC-weighted component gating (CTS uses 28d horizon)
+# ---------------------------------------------------------------------------
+
+_IC_WINDOW = 63       # trailing days for IC estimation (reuses zscore_window_63d)
+_IC_HORIZON = 28      # CTS uses 28-day forward returns
+_IC_MIN_OBS = 30      # minimum observations for a valid IC estimate
+_IC_THRESHOLD = 0.02  # minimum IC to stay active
+
+
+def _adaptive_gate_components(
+    components: dict[str, pd.Series],
+    close: pd.Series,
+) -> dict[str, pd.Series]:
+    """Gate off CTS components with negative trailing IC.
+
+    Unlike TFL's weighted blend, CTS uses min-of-components.
+    This function zeros out components that have negative trailing IC,
+    so the min operation only selects from components with positive IC.
+
+    Refit monthly (every 21 trading days).  Reuses 63-day IC window.
+
+    This is a LAGGED IC: at refit day ``t``, uses signals from
+    [t-63-28, t-28] paired with returns from [t-63, t].  No future data.
+
+    Parameters
+    ----------
+    components : dict mapping component name to daily signal Series
+    close : daily close price Series (same index as components)
+
+    Returns
+    -------
+    dict[str, pd.Series] : gated component dict (negative-IC components zeroed)
+    """
+    idx = close.index
+    n = len(idx)
+    fwd_ret = close.pct_change(_IC_HORIZON)
+
+    refit_interval = 21
+    warmup = _IC_WINDOW + _IC_HORIZON + _IC_MIN_OBS
+
+    # Track gate state per component: True = active, False = gated off
+    # Initialise all as active (benefit of the doubt before first refit)
+    gate_state: dict[str, list[bool]] = {
+        name: [True] * n for name in components
+    }
+
+    for refit_idx in range(warmup, n, refit_interval):
+        sig_start = refit_idx - _IC_WINDOW - _IC_HORIZON
+        sig_end = refit_idx - _IC_HORIZON
+        if sig_start < 0:
+            continue
+
+        next_refit = min(refit_idx + refit_interval, n)
+
+        for name, comp in components.items():
+            if comp.empty:
+                continue
+            sig_win = comp.iloc[sig_start:sig_end].dropna()
+            ret_win = fwd_ret.iloc[sig_start:sig_end].dropna()
+            common = sig_win.index.intersection(ret_win.index)
+            if len(common) < _IC_MIN_OBS:
+                # Insufficient data — keep active (benefit of the doubt)
+                for i in range(refit_idx, next_refit):
+                    gate_state[name][i] = True
+                continue
+            rho, _ = spearmanr(
+                sig_win.loc[common].values, ret_win.loc[common].values,
+            )
+            is_active = not np.isnan(rho) and rho > _IC_THRESHOLD
+            for i in range(refit_idx, next_refit):
+                gate_state[name][i] = is_active
+
+    # Apply gates: zero out components where gate is False
+    gated: dict[str, pd.Series] = {}
+    for name, comp in components.items():
+        aligned = comp.reindex(idx).fillna(0)
+        mask = pd.Series(gate_state[name], index=idx)
+        gated[name] = aligned.where(mask, 0.0)
+
+    return gated
 
 
 class CTSBook(BaseBook):
@@ -48,6 +135,16 @@ class CTSBook(BaseBook):
         For alts without MVRV data, CTS-1 is skipped and the activation
         gate adjusts to require >=2/3 components (same pattern as CTL).
 
+        New in this version:
+        - CTS-5 (Fear & Greed euphoria) and CTS-6 (Google Trends mania)
+          are included in the min-of-components blend via adaptive IC gating.
+        - ``_adaptive_gate_components()`` zeros out any component whose
+          trailing 63-day Spearman IC (vs 28d forward returns) is <= 0.
+          The min operation then only selects from IC-positive components.
+        - The activation gate still counts only the original 4 core
+          components (CTS-1 through CTS-4) to preserve the existing
+          gate calibration.
+
         Parameters
         ----------
         fs:
@@ -59,6 +156,12 @@ class CTSBook(BaseBook):
             Shape ``(dates × symbols)``, values in ``[-1, 0]`` for
             eligible assets.  All NaN for ineligible assets.
         """
+        # Market-wide sentiment data (loaded once outside symbol loop)
+        fear_greed = fs.fear_greed()
+        google_trends = fs.google_trends()
+        # Google Trends is weekly (string index) — forward-fill happens
+        # per-symbol inside the loop via .reindex(close.index)
+
         scores: dict[str, pd.Series] = {}
         for sym in fs._symbols:
             if sym not in _CTS_SYMBOLS:
@@ -82,12 +185,16 @@ class CTSBook(BaseBook):
             c3 = _cts_oi_exhaustion(oi, close)
             c4 = _cts_recession_momentum(fs.recession_prob(), close)
 
-            # Activation gate — component-aware.
-            # BTC/ETH: 4 components available, require >=3 for full strength.
-            # Alts: 3 components (no MVRV), require >=2 for full strength.
-            # Same pattern as CTL (ctl.py lines 94-97).
-            components = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
-            n_active = (components.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
+            # CTS-5 / CTS-6: sentiment components (market-wide, same for all syms)
+            c5 = _cts_fear_greed_euphoria(fear_greed.reindex(close.index, method="ffill"))
+            c6 = _cts_google_trends_mania(google_trends.reindex(close.index, method="ffill"))
+
+            # ── Activation gate — uses ONLY original 4 core components ──
+            # This preserves the existing gate calibration.
+            # BTC/ETH: 4 core components, require >=2 for full strength.
+            # Alts: 3 core components (no MVRV), require >=1 for full strength.
+            core_df = pd.DataFrame({"c1": c1, "c2": c2, "c3": c3, "c4": c4})
+            n_active = (core_df.abs() > ACTIVATION_THRESHOLD).sum(axis=1)
             n_available = 4 if sym in _MVRV_SYMBOLS else 3
             full_threshold = n_available - 2    # 2/4 or 1/3 (relaxed)
             partial_threshold = max(n_available - 3, 0)  # 1/4 or 0/3
@@ -97,14 +204,25 @@ class CTSBook(BaseBook):
                 )
             )
 
+            # ── Adaptive IC gating on ALL 6 components ──────────────────
+            # Build the full component dict, clip to short-only range,
+            # then gate off components with negative trailing IC.
+            all_components = {
+                "c1": c1.reindex(close.index).fillna(0).clip(upper=0),
+                "c2": c2.reindex(close.index).fillna(0).clip(upper=0),
+                "c3": c3.reindex(close.index).fillna(0).clip(upper=0),
+                "c4": c4.reindex(close.index).fillna(0).clip(upper=0),
+                "c5": c5.reindex(close.index).fillna(0).clip(upper=0),
+                "c6": c6.reindex(close.index).fillna(0).clip(upper=0),
+            }
+            gated = _adaptive_gate_components(all_components, close)
+
             # Min-of-components blend: for short-only books, the most extreme
             # single short signal should dominate.  min() on [−1,0] components
             # selects the strongest short conviction on each day.
-            c1_r = c1.reindex(close.index).fillna(0).clip(upper=0)
-            c2_r = c2.reindex(close.index).fillna(0).clip(upper=0)
-            c3_r = c3.reindex(close.index).fillna(0).clip(upper=0)
-            c4_r = c4.reindex(close.index).fillna(0).clip(upper=0)
-            blend = pd.concat([c1_r, c2_r, c3_r, c4_r], axis=1).min(axis=1).clip(-1, 0)
+            blend = pd.concat(
+                list(gated.values()), axis=1,
+            ).min(axis=1).clip(-1, 0)
 
             # Track 5: Mean-reversion regime scaling.
             # Negative autocorr = mean-reverting = contrarian shorts more reliable.
@@ -123,7 +241,7 @@ class CTSBook(BaseBook):
 
 
 # ---------------------------------------------------------------------------
-# Signal component functions (spec §4 / CTS-1 through CTS-4)
+# Signal component functions (spec §4 / CTS-1 through CTS-6)
 # ---------------------------------------------------------------------------
 
 def _cts_cycle_top(mvrv_fd: pd.Series) -> pd.Series:
@@ -282,3 +400,56 @@ def _cts_recession_momentum(
     # Rising recession prob + elevated price = bearish for CTS
     raw = rec_aligned * price_above_mean
     return (-raw).clip(-1, 0)
+
+
+def _cts_fear_greed_euphoria(fear_greed: pd.Series) -> pd.Series:
+    """CTS-5: Fear & Greed euphoria topping.
+
+    Fires when F&G is extremely high (>75) AND declining over 14 days.
+    Peak retail optimism followed by deterioration = classic distribution signal.
+
+    Different risk factor from other CTS components:
+    - CTS-1 = on-chain cycle position (MVRV)
+    - CTS-2 = derivatives positioning (funding)
+    - CTS-3 = microstructure distribution (OI exhaustion)
+    - CTS-4 = macro regime deterioration (recession)
+    - CTS-5 = retail sentiment topping (fear & greed)
+
+    Reuses zscore_window_63d=63 and tfs_funding_window=14 for decline
+    detection.  No new parameters.
+    """
+    if fear_greed.empty:
+        return pd.Series(dtype=float)
+    extreme_greed = fear_greed > 75
+    declining = fear_greed.diff(14) < 0
+    signal = fear_greed.where(extreme_greed & declining, 0)
+    # Higher F&G declining = stronger short signal (invert to negative)
+    return -z_score_normalize(signal, window=63).clip(-1, 1)
+
+
+def _cts_google_trends_mania(google_trends_svi: pd.Series) -> pd.Series:
+    """CTS-6: Google Trends mania peak.
+
+    Fires when Bitcoin search interest hits 63-day high AND starts declining.
+    Retail FOMO peak followed by attention fading = distribution signal.
+
+    Different risk factor from other CTS components:
+    - CTS-5 (F&G) captures aggregate retail sentiment
+    - CTS-6 (this) captures retail ATTENTION specifically (search behaviour)
+    These are related but not identical: F&G incorporates volatility, volume,
+    and social media; Google Trends is pure search demand.
+
+    Reuses zscore_window=26 (half of 52-week SVI cycle) and the 4-week
+    momentum window from the CLAUDE.md SVI convention.  No new parameters.
+    """
+    if google_trends_svi.empty:
+        return pd.Series(dtype=float)
+    # SVI at 63-day high
+    svi_high = google_trends_svi >= google_trends_svi.rolling(
+        63, min_periods=20,
+    ).max()
+    # Declining from peak (4-week momentum negative)
+    declining = google_trends_svi.pct_change(4) < 0
+    signal = google_trends_svi.where(svi_high & declining, 0)
+    # Invert: high and declining SVI = short signal (negative)
+    return -z_score_normalize(signal, window=26).clip(-1, 1)

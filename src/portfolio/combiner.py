@@ -118,6 +118,14 @@ def compute_net_forecast(
     else:
         scores = dict(book_scores)  # copy to avoid mutating input
 
+    # Note: Portfolio-level TFL vol management (Barroso & Santa-Clara 2015)
+    # was tested and REVERTED.  Scaling TFL by inverse of its trailing signal
+    # dispersion reduces CPCV std (0.590→0.542, tightest seen) but at the cost
+    # of CPCV mean (-0.032).  The normalize_book_signals() already handles
+    # signal magnitude equalization via Carver forecast scaling; adding B&SC
+    # on top double-dampens TFL during trending regimes (when TFL has high
+    # magnitude AND high dispersion — both are features, not bugs).
+
     # CUSUM gating: zero out CTL/CTS on non-event days
     if cusum_events is not None:
         from src.portfolio.cusum import gate_ctlcts_on_cusum

@@ -85,6 +85,17 @@ CM_SYMBOL_MAP = {
     "ETH": "eth",
 }
 
+# --- Binance Futures symbol mapping ---
+# Perp contract tickers for historical funding rate backfill.
+# BTC perps launched Sep 2019, ETH Aug 2020, SOL Sep 2021.
+BINANCE_SYMBOL_MAP = {
+    "BTC":  "BTCUSDT",
+    "ETH":  "ETHUSDT",
+    "SOL":  "SOLUSDT",
+    "AVAX": "AVAXUSDT",
+    "LINK": "LINKUSDT",
+}
+
 # --- Deribit symbol mapping ---
 DERIBIT_SYMBOL_MAP = {
     "BTC": "BTC",

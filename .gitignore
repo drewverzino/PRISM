@@ -14,3 +14,4 @@ exports/
 analysis/*/charts/
 analysis/*/data/
 analysis/*/*.txt
+worktrees/

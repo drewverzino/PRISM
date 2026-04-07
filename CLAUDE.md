@@ -534,6 +534,54 @@ max 30% gross notional per asset, max 2.0× gross leverage.
 
 ## Known technical decisions
 
+**Config version system (2026-04-07):** Frozen config snapshots in `configs/`. v1_original
+is the pre-extended-backtest baseline. v2_adaptive_ic added book-level IC gating.
+v3_horizon_ic is the active config with Level 1 horizon IC gating + Level 5 adaptive
+vol target. To switch: `cp configs/vN/books/*.py src/signals/books/` and same for regime/.
+NEVER modify frozen config files. New configs get new directories (v4, v5, etc.).
+
+**Adaptive IC-weighted component gating (v2, 2026-04-06):** Carver (2015) forecast
+combination applied INSIDE each signal book. Monthly refit (every 21 trading days),
+63-day lagged Spearman IC vs book-specific forward returns (TFL 7d, TFS 3d, CTL 7d,
+CTS 28d). Components with IC <= 0.02 gated off until next refit. Remaining weights
+renormalized. IC is LAGGED: at time t, uses signals from [t-70, t-7] paired with
+returns from [t-63, t]. No lookahead. CTS uses gate-then-min (gate off bad components
+before min-of-components blend). Unequal prior weights: original components 2x, new 1x.
+Reuses existing 63d z-score window — zero new lookback parameters.
+
+**Level 1: Adaptive TSMOM horizon blend (v3, 2026-04-07):** TFL-1 TSMOM split from
+one monolithic "tsmom" component into three independent entries ("tsmom_7d", "tsmom_14d",
+"tsmom_28d") in `_BASE_WEIGHTS`. The existing `_adaptive_blend()` gates each horizon
+independently by trailing IC. Prior weights preserve Han et al. (2024): 0.25/0.35/0.40.
+Total TSMOM budget unchanged (`_W_ORIG`). `_tfl_tsmom()` returns `tuple[Series, Series,
+Series]` instead of `Series`. Zero changes to `_adaptive_blend()`.
+Motivation: decay diagnosis showed 28d IC crossed zero (-0.015) and 14d decaying at
+-0.019/yr (p=0.002), but 28d retained 40% weight under Level 3 monolithic gating.
+Result: CPCV improved (1.328→1.405 mean SR), PBO stable (0.125), decay slope unchanged.
+Zero new parameters.
+
+**Level 5: IC-based adaptive vol target (v3, 2026-04-07):** Aggregate portfolio IC
+(mean per-asset Spearman IC of net forecast vs trailing returns, same lagged method as
+book gating) compared to its 252-day rolling mean. Vol target scaled by the ratio,
+clipped to [0.5, 1.5] (fractional Kelly), EWMA smoothed (span=4). Monthly refit (21d).
+Functions: `compute_portfolio_ic()`, `compute_vol_scalar()` in `src/portfolio/constructor.py`.
+Wired into `_run_pipeline()` and `_handle_portfolio_backtest()` in `cli.py`.
+Result: MaxDD improved -19.9%→-16.0%, CPCV improved 1.350→1.405, PBO stable 0.125.
+Decay slope -0.386→-0.354 (directional improvement, still FAIL). Zero new parameters.
+NOT yet wired into `_handle_portfolio_construct` or `paper_trading/runner.py`.
+
+**Binance Futures API geo-block (confirmed 2026-04-06):** GET /fapi/v1/fundingRate
+returns HTTP 451 from US IPs. Binance fetcher built as infrastructure
+(`src/data/fetchers/binance.py`, registered in `__init__.py`, `BINANCE_SYMBOL_MAP` in
+config.py) but NOT used for data. Gate.io provides equivalent funding rate history
+back to Nov 2019 and is US-accessible. See `scripts/extend_backtest_backfill.py`.
+
+**AVAX funding rate data (corrected 2026-04-06):** AVAX previously had only 90 days of
+Gate.io funding (backfill limitation, not API limitation). Extended to 2020-09-22 via
+`scripts/extend_backtest_backfill.py`. AVAX now has full data coverage for the 5-asset
+universe. The binding constraint for the earliest 5-asset backtest start is SOL funding
+(2020-11-09), not AVAX.
+
 **Execution venue:** Coinbase Advanced (spot longs) + Coinbase Financial Markets (CFM)
 nano perpetuals (shorts). CFM nano BTC = 1/100 BTC (~$850 notional). No roll
 required (5-year nominal expiry). US-legal — CFTC-regulated via NFC designation.
@@ -629,16 +677,93 @@ avg_corr: 0.357->0.086. Tier 3 Sharpe: 1.643, CAGR 36.9%, MaxDD -14.7%, Calmar 2
 
 ## Research status
 
-**Latest state (as of 2026-04-06, Paper Trading Phase):** All five layers + CLI + CUSUM
-complete. 567 tests passing. Holdout touched once (see below). Forward test running Jan–Apr
-2026. Paper trading infrastructure live (src/paper_trading/, MCP server, 3 scheduled tasks).
-7 autoresearch sessions complete (89 exp, 29 kept, 0 params added). Architecture at diminishing
-returns — macro scalers exhausted, structural gates stable. Phase 1 honest-number recalibrations in.
-Next step: walk-forward OOS test, then paper trading evaluation at 26-week mark.
+**Latest state (as of 2026-04-07):** Config v3 (horizon IC + adaptive vol) is active.
+321-week backtest (6.2 years). Two new IC adaptivity layers implemented:
+Level 1 (TSMOM horizon blend IC gating) and Level 5 (strategy-level adaptive vol target).
+Both improve CPCV robustness without adding parameters. Decay slope still FAIL (-0.354
+SR/yr, p=0.000) — structural, driven by Q3/4 2023-2024 period concentration.
+Config v3 frozen in `configs/v3_horizon_ic/`. v2 in `configs/v2_adaptive_ic/`. v1 in
+`configs/v1_original/`.
+
+**Active config: v3_horizon_ic** (PBO 0.125, CPCV mean 1.405, MaxDD -16.0%, 321 weeks)
+**Previous config: v2_adaptive_ic** (PBO 0.125, CPCV mean 1.328, MaxDD -22.6%)
+**Original config: v1_original** (PBO 0.250, Sharpe 1.568, 321 weeks)
+
+Next step: paper trading with v3 config. 26-week evaluation at ~Oct 2026.
+
+All five layers + CLI + CUSUM complete. 628 tests passing. Holdout touched once (see below).
+Paper trading infrastructure live (src/paper_trading/, MCP server, 3 scheduled tasks).
+7 autoresearch sessions complete (89 exp, 29 kept, 0 params added).
 Wave 1 macro integration attempted and fully reverted — all signal book changes degraded
 every metric. Infrastructure retained (fetchers, FeatureStore methods, absorption ratio,
 adaptive CUSUM) for future autoresearch use as scalers. See "Wave 1 macro signal
 integration" in Known technical decisions for full post-mortem.
+
+**Multi-level IC adaptivity hierarchy (v3, 2026-04-07):**
+Five levels identified; three implemented, two deferred:
+Level 1 (horizon blend): IMPLEMENTED. TSMOM 7d/14d/28d IC-gated independently.
+Level 2 (asset weights): DEFERRED. K=5 too small for reliable per-asset IC estimates.
+Level 3 (book component weights): IMPLEMENTED (v2). Monthly IC gating across all books.
+Level 4 (cross-book regime scalars): DEFERRED. Violates Rule 6 (locked template weights).
+Level 5 (strategy-level vol target): IMPLEMENTED. Aggregate IC → adaptive vol target.
+Finding: decay slope is structural (period concentration), not fixable by IC gating.
+
+**Extended backtest data (backfilled 2026-04-06):**
+Binance Futures API geo-blocked (HTTP 451). Gate.io has full funding rate history:
+BTC from 2019-11-18, ETH from 2019-11-20, SOL from 2020-11-09, AVAX from 2020-09-22,
+LINK from 2020-02-24. OHLCV extended via yfinance: BTC/ETH/LINK from 2019-01-01,
+SOL from 2020-04-10, AVAX from 2020-09-22. CoinMetrics MVRV from 2019-01-01.
+Deribit DVOL from 2021-03-24. Fear & Greed from 2018-02-01. FRED/VIX/DXY from 2019-01-02.
+Script: `scripts/extend_backtest_backfill.py` (reruns cleanly, idempotent).
+Binance fetcher built as infrastructure (`src/data/fetchers/binance.py`) but unused (geo-block).
+
+**Config v2 — Adaptive IC-Weighted Signal Gating:**
+Addresses TFL IC decay via Carver (2015) forecast combination with adaptive weights.
+Monthly refit (21d), 63-day lagged Spearman IC, components with IC <= 0.02 gated off.
+8 new signals (2 per book) using previously-unused FeatureStore data (fear_greed,
+google_trends, dvol). Unequal prior weights: original components 2x, new components 1x.
+Template weights UNCHANGED (locked per Rule 6). Zero new lookback parameters added
+(reuses existing 63d z-score window). Frozen in `configs/v2_adaptive_ic/`.
+
+**Decay diagnosis findings (analysis/decay_diagnosis/):**
+TFL-1 TSMOM: IC +0.159->+0.059, slope -0.012/yr (p=0.006). DECAYING.
+TFL-2 XSMOM: IC +0.056->-0.072, slope -0.006/yr (p=0.043). DECAYING (now harmful).
+TFS: IC IMPROVING (+0.030/yr). CTL: STABLE. CTS: ROCK SOLID (IC +0.275).
+Regime distribution NOT significantly shifting (p=0.564).
+Root cause: crypto momentum crowding (TSMOM 14d worst, 28d crossed zero).
+Template weight redistribution ATTEMPTED -> PBO 0.250->0.500 -> REVERTED.
+TFL-only adaptive IC: Sharpe 1.644, PBO 0.375 (partial fix, best recent quarter).
+All-book adaptive IC (v2 tuned): Sharpe 1.239, PBO 0.125 (best robustness ever).
+
+**Config v3 validation (extended 321 weeks, 2019-11 to 2026-04):**
+
+| Gate | v3 Result | v2 Result | Threshold | Status |
+|------|-----------|-----------|-----------|--------|
+| CPCV | 15/15, mean SR 1.405 | mean SR 1.328 | >=60% | **PASS** |
+| PBO | 0.125 | 0.125 | <0.30 | **PASS (best ever)** |
+| DSR (1 trial) | p=0.0000 | p=0.0000 | p<0.05 | **PASS** |
+| Regime grid | 4/4 cells positive | 4/4 | >=3/4 | **PASS** |
+| Perf decay | -0.354 SR/yr (p=0.000) | -0.372 | p>0.05 | **FAIL** |
+
+**Config v3 vs v2 vs v1 (321-week extended period):**
+
+| Metric | v3 Active | v2 Previous | v1 Original |
+|--------|-----------|-------------|-------------|
+| CPCV mean SR | **1.405** | 1.328 | — |
+| PBO | **0.125** | 0.125 | 0.250 |
+| MaxDD | **-16.0%** | -22.6% | -18.5% |
+| Sharpe | 1.330 | 1.239 | 1.568 |
+| CAGR | +30.6% | +27.6% | +31.5% |
+| Decay slope | -0.354 | -0.372 | -0.475 |
+| Params | 13/25 | 13/25 | 13/25 |
+
+**Decay slope finding (v3, 2026-04-07):** The performance decay test remains a FAIL at
+-0.354 SR/yr (p=0.000) despite Level 1 and Level 5 IC gating. Root cause: the rolling
+52-week Sharpe started near 3.0 in Q3/4 2023-2024 and reverted to ~1.0 in recent periods.
+This Q3/4 concentration is a property of the return distribution over time (favorable
+regime composition), not signal weight misallocation. No amount of IC-based gating can
+fix period concentration — it is structural. The decay slope should be documented as a
+known architectural limitation, not a defect to be fixed.
 
 **Completed layers:**
 

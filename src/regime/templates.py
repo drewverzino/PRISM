@@ -6,6 +6,11 @@ Changing them based on IS performance destroys the DSR trial-count
 protection. Amend the spec document first if there is strong theoretical
 reason to change a weight — never do so based on backtest outcomes.
 
+v2 ATTEMPTED AND REVERTED (2026-04-06): Redistributed TFL->CTS based on
+IC decay evidence. PBO degraded 0.250->0.500 — the change was data-mined
+despite IC justification. CSCV sub-intervals disagreed on direction.
+Template weights remain at v1 values.
+
 Reference: CLAUDE.md §Regime layer, Template weights table.
 """
 
@@ -37,7 +42,7 @@ BOOK_WEIGHTS: dict[int, dict[str, float]] = {
 
 EXPOSURE_SCALAR: dict[int, float] = {
     TRENDING: 1.00,
-    CHOPPY:   0.80,  # Track 5: increased from 0.70 — signal-agreement modulation
+    CHOPPY:   0.60,  # Kelly-optimal: SR_choppy/SR_trending ≈ 0.45; conservative step from 0.80
     STRESS:   0.40,  # now handles short-book conflicts that made 0.70 necessary
 }
 

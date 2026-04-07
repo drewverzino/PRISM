@@ -106,7 +106,7 @@ class RegimeHMM:
     # ------------------------------------------------------------------
     def fit_predict(
         self, features: pd.DataFrame
-    ) -> tuple[pd.Series, pd.DataFrame]:
+    ) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
         """Fit the HMM rolling-monthly and return state predictions.
 
         Parameters
@@ -122,6 +122,11 @@ class RegimeHMM:
             Hard state (0/1/2) per date.  NaN during burn-in.
         posteriors : pd.DataFrame
             Soft posterior probabilities, columns [0, 1, 2].  NaN during burn-in.
+        transition_probs : pd.DataFrame
+            Transition probabilities from each refit, columns
+            ``["t2c", "t2s", "c2t", "c2s"]`` (Trending→Choppy, Trending→Stress,
+            Choppy→Trending, Choppy→Stress).  Step function (constant between
+            refits).  NaN during burn-in.
         """
         dates = features.index
         n = len(dates)
@@ -130,6 +135,9 @@ class RegimeHMM:
         post_out = pd.DataFrame(
             np.nan, index=dates, columns=[0, 1, 2], dtype=float
         )
+        # Transition probability tracking
+        trans_cols = ["t2c", "t2s", "c2t", "c2s"]
+        trans_out = pd.DataFrame(np.nan, index=dates, columns=trans_cols)
 
         if n < self.window_days:
             log.warning(
@@ -137,12 +145,12 @@ class RegimeHMM:
                 "returning all NaN states",
                 n, self.window_days,
             )
-            return states_out, post_out
+            return states_out, post_out, trans_out
 
         # Refit dates: indices at which the training window ends
         refit_indices = list(range(self.window_days, n, self.refit_freq))
         if not refit_indices:
-            return states_out, post_out
+            return states_out, post_out, trans_out
 
         self._last_params = None  # reset across fit_predict calls
 
@@ -154,8 +162,21 @@ class RegimeHMM:
             if model is None:
                 continue
 
-            # Prediction window: [refit_idx : next_refit_idx)
+            # Extract transition probabilities (states already sorted by variance)
+            # State 0=Trending, 1=Choppy, 2=Stress after _sort_states_by_variance
             next_refit_idx = refit_indices[k + 1] if k + 1 < len(refit_indices) else n
+            try:
+                A = model.transmat_  # (3, 3) transition matrix
+                trans_out.iloc[refit_idx:next_refit_idx] = [
+                    A[0, 1],  # t2c: Trending → Choppy
+                    A[0, 2],  # t2s: Trending → Stress
+                    A[1, 0],  # c2t: Choppy → Trending
+                    A[1, 2],  # c2s: Choppy → Stress
+                ]
+            except Exception:
+                pass
+
+            # Prediction window: [refit_idx : next_refit_idx)
             X_pred = features.iloc[refit_idx:next_refit_idx].values
             if len(X_pred) == 0:
                 continue
@@ -177,7 +198,7 @@ class RegimeHMM:
             states_out.iloc[refit_idx:next_refit_idx] = raw_states
             post_out.iloc[refit_idx:next_refit_idx] = raw_post
 
-        return states_out, post_out
+        return states_out, post_out, trans_out
 
     # ------------------------------------------------------------------
     # Internal helpers

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.signals.books.tfl import TFLBook, _tfl_tsmom, _tfl_oi_confirm, _tfl_volume_trend
+from src.signals.books.tfl import TFLBook, _tfl_tsmom, _tfl_oi_confirm, _tfl_volume_trend, _BASE_WEIGHTS
 from src.signals.base import validate_forecast
 
 
@@ -51,17 +51,41 @@ class TestTFLBookOutput:
 
 
 class TestTFLComponents:
-    def test_tsmom_in_range(self, fs):
+    def test_tsmom_returns_three_series(self, fs):
         log_ret = fs.log_returns("BTC", horizon=1)
-        signal = _tfl_tsmom(log_ret)
-        valid = signal.dropna()
-        assert (valid > -1).all() and (valid < 1).all()
+        result = _tfl_tsmom(log_ret)
+        assert isinstance(result, tuple) and len(result) == 3
+        for s in result:
+            assert isinstance(s, pd.Series)
+
+    def test_tsmom_horizons_in_range(self, fs):
+        log_ret = fs.log_returns("BTC", horizon=1)
+        s7, s14, s28 = _tfl_tsmom(log_ret)
+        for s in (s7, s14, s28):
+            valid = s.dropna()
+            assert (valid > -1).all() and (valid < 1).all()
 
     def test_tsmom_burns_in(self, fs):
         log_ret = fs.log_returns("BTC", horizon=1)
-        signal = _tfl_tsmom(log_ret)
+        s7, s14, s28 = _tfl_tsmom(log_ret)
         # Need ~28 days for longest lookback + z-score burn-in
-        assert signal.iloc[:30].isna().all() or signal.iloc[:10].isna().any()
+        assert s28.iloc[:30].isna().all() or s28.iloc[:10].isna().any()
+
+    def test_tsmom_horizons_share_index(self, fs):
+        log_ret = fs.log_returns("BTC", horizon=1)
+        s7, s14, s28 = _tfl_tsmom(log_ret)
+        assert s7.index.equals(s14.index)
+        assert s14.index.equals(s28.index)
+
+    def test_base_weights_sum_to_one(self):
+        total = sum(_BASE_WEIGHTS.values())
+        assert abs(total - 1.0) < 1e-10
+
+    def test_base_weights_has_horizon_keys(self):
+        assert "tsmom_7d" in _BASE_WEIGHTS
+        assert "tsmom_14d" in _BASE_WEIGHTS
+        assert "tsmom_28d" in _BASE_WEIGHTS
+        assert "tsmom" not in _BASE_WEIGHTS
 
     def test_oi_confirm_empty_oi(self, fs):
         """When OI is empty, oi_confirm returns empty Series."""

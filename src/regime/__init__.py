@@ -45,7 +45,7 @@ def compute_regime(fs) -> "pd.DataFrame":  # type: ignore[name-defined]
 
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
-    _, hmm_posteriors = RegimeHMM().fit_predict(features)
+    _, hmm_posteriors, _ = RegimeHMM().fit_predict(features)
     # Align HMM posteriors to rule-based index (HMM may cover a subset)
     posteriors_aligned = hmm_posteriors.reindex(rule_states.index)
     return RegimeBlender().blend(rule_states, posteriors_aligned)

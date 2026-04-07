@@ -241,7 +241,7 @@ def _handle_regime_evaluate(args: argparse.Namespace) -> int:
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
         hmm = RegimeHMM(n_restarts=5)
-        hmm_states, hmm_posteriors = hmm.fit_predict(features)
+        hmm_states, hmm_posteriors, _ = hmm.fit_predict(features)
         posteriors_aligned = hmm_posteriors.reindex(rule_states.index)
         blended = RegimeBlender().blend(rule_states, posteriors_aligned)
 
@@ -305,8 +305,11 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
 
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
-        _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
-        regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+        _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+        regime_weights = RegimeBlender().blend(
+            rule_states, hmm_post.reindex(rule_states.index),
+            transition_probs=hmm_trans.reindex(rule_states.index),
+        )
 
         net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
         conviction = compute_conviction(net_forecast, regime_weights, fs)
@@ -369,7 +372,10 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         from src.regime.blender import RegimeBlender
         from src.portfolio.combiner import compute_net_forecast
         from src.portfolio.conviction import compute_conviction
-        from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
+        from src.portfolio.constructor import (
+            compute_target_weights, apply_granularity_filter,
+            compute_portfolio_ic, compute_vol_scalar,
+        )
         from src.portfolio.risk import RiskManager
         from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
@@ -387,11 +393,19 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
 
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
-        _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
-        regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+        _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+        regime_weights = RegimeBlender().blend(
+            rule_states, hmm_post.reindex(rule_states.index),
+            transition_probs=hmm_trans.reindex(rule_states.index),
+        )
 
         net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
         conviction = compute_conviction(net_forecast, regime_weights, fs)
+
+        # Level 5: IC-based adaptive vol target
+        close_panel = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
+        port_ic = compute_portfolio_ic(net_forecast, close_panel)
+        vol_scalar_series = compute_vol_scalar(port_ic)
 
         # Weekly rebalance dates (every 7th row after burn-in)
         dates = net_forecast.index[100:]  # skip burn-in
@@ -434,8 +448,10 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
             else:
                 avg_corr = 0.5
 
+            vs = float(vol_scalar_series.get(dt, 1.0)) if dt in vol_scalar_series.index else 1.0
             weights = compute_target_weights(
                 forecasts_t, conviction_t, vol_t, nav=current_nav,
+                vol_target=0.15 * vs,
                 exposure_scalar=exposure,
                 avg_correlation=avg_corr,
             )
@@ -511,7 +527,10 @@ def _run_pipeline(fs, symbols):
     from src.regime.blender import RegimeBlender
     from src.portfolio.combiner import compute_net_forecast
     from src.portfolio.conviction import compute_conviction
-    from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
+    from src.portfolio.constructor import (
+        compute_target_weights, apply_granularity_filter,
+        compute_portfolio_ic, compute_vol_scalar,
+    )
     from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
     book_scores = {
@@ -525,10 +544,25 @@ def _run_pipeline(fs, symbols):
 
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
-    _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
-    regime_weights = RegimeBlender().blend(rule_states, hmm_post.reindex(rule_states.index))
+    _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+
+    # BOCPD changepoint detection on BTC returns (Adams & MacKay 2007)
+    from src.regime.bocpd import bocpd_changepoint_prob
+    btc_log_ret = fs.log_returns("BTC", horizon=1)
+    bocpd_cp = bocpd_changepoint_prob(btc_log_ret)
+
+    regime_weights = RegimeBlender().blend(
+        rule_states, hmm_post.reindex(rule_states.index),
+        transition_probs=hmm_trans.reindex(rule_states.index),
+        bocpd_probs=bocpd_cp.reindex(rule_states.index),
+    )
     net_forecast = compute_net_forecast(book_scores, regime_weights, cusum_events=cusum_events)
     conviction = compute_conviction(net_forecast, regime_weights, fs)
+
+    # Level 5: IC-based adaptive vol target
+    close_panel = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
+    port_ic = compute_portfolio_ic(net_forecast, close_panel)
+    vol_scalar_series = compute_vol_scalar(port_ic)
 
     # Compute weekly portfolio returns
     dates = net_forecast.index[100:]
@@ -568,8 +602,10 @@ def _run_pipeline(fs, symbols):
         else:
             avg_corr = 0.5
 
+        vs = float(vol_scalar_series.get(dt, 1.0)) if dt in vol_scalar_series.index else 1.0
         target_weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=20000,
+            vol_target=0.15 * vs,
             exposure_scalar=exposure,
             avg_correlation=avg_corr,
         )

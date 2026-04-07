@@ -36,38 +36,38 @@ class TestBuildHmmFeatures:
 class TestRegimeHMMOutput:
     def test_returns_states_and_posteriors(self, fs):
         features = build_hmm_features(fs)
-        states, posteriors = RegimeHMM(**FAST_HMM).fit_predict(features)
+        states, posteriors, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         assert isinstance(states, pd.Series)
         assert isinstance(posteriors, pd.DataFrame)
 
     def test_states_in_valid_set(self, fs):
         features = build_hmm_features(fs)
-        states, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
+        states, _, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         valid = states.dropna()
         assert set(int(v) for v in valid).issubset({TRENDING, CHOPPY, STRESS})
 
     def test_posteriors_sum_to_one(self, fs):
         features = build_hmm_features(fs)
-        _, posteriors = RegimeHMM(**FAST_HMM).fit_predict(features)
+        _, posteriors, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         valid = posteriors.dropna()
         row_sums = valid.sum(axis=1)
         assert (row_sums - 1.0).abs().max() < 1e-6
 
     def test_posteriors_non_negative(self, fs):
         features = build_hmm_features(fs)
-        _, posteriors = RegimeHMM(**FAST_HMM).fit_predict(features)
+        _, posteriors, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         assert (posteriors.dropna() >= -1e-9).all().all()
 
     def test_burn_in_produces_nan(self, fs):
         """First window_days rows should have NaN states (no lookahead)."""
         features = build_hmm_features(fs)
         hmm = RegimeHMM(window_days=150, n_restarts=2, refit_freq=21)
-        states, _ = hmm.fit_predict(features)
+        states, _, _ = hmm.fit_predict(features)
         assert states.iloc[:150].isna().all()
 
     def test_predictions_appear_after_burn_in(self, fs):
         features = build_hmm_features(fs)
-        states, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
+        states, _, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         # After 100-day window + 21-day refit, predictions should exist
         assert states.iloc[121:].notna().any()
 
@@ -78,20 +78,20 @@ class TestRegimeHMMOutput:
             "vol_30d": np.abs(np.random.randn(50)) * 0.1,
             "autocorr_20d": np.random.uniform(-0.5, 0.5, 50),
         })
-        states, posteriors = RegimeHMM(window_days=100, n_restarts=2).fit_predict(features)
+        states, posteriors, _ = RegimeHMM(window_days=100, n_restarts=2).fit_predict(features)
         assert states.isna().all()
         assert posteriors.isna().all().all()
 
     def test_same_index_as_input(self, fs):
         features = build_hmm_features(fs)
-        states, posteriors = RegimeHMM(**FAST_HMM).fit_predict(features)
+        states, posteriors, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         assert states.index.equals(features.index)
         assert posteriors.index.equals(features.index)
 
     def test_at_least_two_states_appear(self, fs):
         """With 3 years of data, HMM should discover at least 2 distinct regimes."""
         features = build_hmm_features(fs)
-        states, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
+        states, _, _ = RegimeHMM(**FAST_HMM).fit_predict(features)
         valid = states.dropna()
         assert len(valid.unique()) >= 2
 

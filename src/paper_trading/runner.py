@@ -132,7 +132,7 @@ def _real_pipeline(symbols: list[str], nav: float):
 
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
-        _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
+        _, hmm_post, _ = RegimeHMM(n_restarts=5).fit_predict(features)
         regime_weights_df = RegimeBlender().blend(
             rule_states, hmm_post.reindex(rule_states.index)
         )

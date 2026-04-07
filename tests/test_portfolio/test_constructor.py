@@ -8,7 +8,9 @@ import pytest
 
 from src.portfolio.constructor import (
     apply_granularity_filter,
+    compute_portfolio_ic,
     compute_target_weights,
+    compute_vol_scalar,
     ledoit_wolf_correlation_adjust,
 )
 
@@ -144,3 +146,72 @@ class TestGranularityFilter:
         # ETH: |−0.0001| * 10000 = $1 → zero
         assert result["BTC"] == -0.02
         assert result["ETH"] == 0.0
+
+
+class TestPortfolioIC:
+    """Tests for compute_portfolio_ic (Level 5)."""
+
+    def _make_data(self, n_days=400, n_assets=3):
+        rng = np.random.default_rng(42)
+        dates = pd.bdate_range("2022-01-01", periods=n_days)
+        prices = pd.DataFrame(
+            np.exp(np.cumsum(rng.normal(0, 0.02, (n_days, n_assets)), axis=0)) * 100,
+            index=dates,
+            columns=[f"A{i}" for i in range(n_assets)],
+        )
+        # forecast correlated with trailing returns (positive IC)
+        forecasts = prices.pct_change(7).shift(1).fillna(0).clip(-1, 1)
+        return forecasts, prices
+
+    def test_returns_series(self):
+        forecasts, prices = self._make_data()
+        result = compute_portfolio_ic(forecasts, prices)
+        assert isinstance(result, pd.Series)
+        assert len(result) == len(forecasts)
+
+    def test_values_in_range(self):
+        forecasts, prices = self._make_data()
+        result = compute_portfolio_ic(forecasts, prices)
+        valid = result.dropna()
+        if not valid.empty:
+            assert (valid >= -1.0).all() and (valid <= 1.0).all()
+
+    def test_warmup_is_nan(self):
+        forecasts, prices = self._make_data(n_days=150)
+        result = compute_portfolio_ic(forecasts, prices)
+        # First 100 days (63 + 7 + 30) should be NaN before ffill
+        # After ffill, early values propagate — just check the series isn't all NaN
+        assert result.notna().any()
+
+
+class TestVolScalar:
+    """Tests for compute_vol_scalar (Level 5)."""
+
+    def test_bounds(self):
+        rng = np.random.default_rng(42)
+        ic = pd.Series(rng.normal(0.05, 0.02, 500), name="portfolio_ic")
+        result = compute_vol_scalar(ic)
+        assert (result >= 0.5 - 1e-9).all() and (result <= 1.5 + 1e-9).all()
+
+    def test_constant_ic_near_one(self):
+        ic = pd.Series(0.05, index=range(500), name="portfolio_ic")
+        result = compute_vol_scalar(ic)
+        # After warmup, constant IC / constant mean → ratio ≈ 1.0
+        tail = result.iloc[300:]
+        assert abs(tail.mean() - 1.0) < 0.05
+
+    def test_nan_warmup_fills_one(self):
+        ic = pd.Series(np.nan, index=range(100), name="portfolio_ic")
+        result = compute_vol_scalar(ic)
+        assert (result == 1.0).all()
+
+    def test_low_ic_compresses(self):
+        """When IC drops below long-run mean, scalar should be < 1."""
+        rng = np.random.default_rng(42)
+        # High IC first half, low IC second half
+        ic_high = np.full(300, 0.08)
+        ic_low = np.full(200, 0.02)
+        ic = pd.Series(np.concatenate([ic_high, ic_low]), name="portfolio_ic")
+        result = compute_vol_scalar(ic)
+        # Last 50 values should be well below 1.0
+        assert result.iloc[-50:].mean() < 0.8

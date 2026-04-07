@@ -23,8 +23,89 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 
 from src.portfolio.absorption import apply_absorption_scaling
+
+
+# ---------------------------------------------------------------------------
+# Level 5: IC-based adaptive vol target
+# ---------------------------------------------------------------------------
+
+_VOL_IC_WINDOW = 63       # trailing days for IC estimation (matches book gating)
+_VOL_IC_HORIZON = 7       # forward return horizon (matches TFL/CTL)
+_VOL_IC_MIN_OBS = 30      # minimum observations for valid IC
+_VOL_REFIT_INTERVAL = 21  # monthly refit (matches book gating cadence)
+
+
+def compute_portfolio_ic(
+    net_forecast: pd.DataFrame,
+    close_panel: pd.DataFrame,
+) -> pd.Series:
+    """Rolling portfolio-level IC of net forecast vs trailing returns.
+
+    Uses the same lagged Spearman methodology as book-level IC gating
+    (``_adaptive_blend``): at refit day ``t``, IC is computed from signals
+    in ``[t-70, t-7]`` paired with trailing returns over the same window.
+    Refits every 21 trading days (monthly cadence).
+
+    Returns a daily Series (step function, constant between refits).
+    NaN during warmup period.
+    """
+    trailing_ret = close_panel.pct_change(_VOL_IC_HORIZON)
+    idx = net_forecast.index
+    n = len(idx)
+    warmup = _VOL_IC_WINDOW + _VOL_IC_HORIZON + _VOL_IC_MIN_OBS
+
+    ic_arr = np.full(n, np.nan)
+
+    for refit_idx in range(warmup, n, _VOL_REFIT_INTERVAL):
+        sig_start = refit_idx - _VOL_IC_WINDOW - _VOL_IC_HORIZON
+        sig_end = refit_idx - _VOL_IC_HORIZON
+        if sig_start < 0:
+            continue
+
+        ics: list[float] = []
+        for sym in net_forecast.columns:
+            sig = net_forecast[sym].iloc[sig_start:sig_end].dropna()
+            ret = trailing_ret[sym].iloc[sig_start:sig_end].dropna()
+            common = sig.index.intersection(ret.index)
+            if len(common) < _VOL_IC_MIN_OBS:
+                continue
+            rho, _ = spearmanr(sig.loc[common].values, ret.loc[common].values)
+            if not np.isnan(rho):
+                ics.append(rho)
+
+        if ics:
+            next_refit = min(refit_idx + _VOL_REFIT_INTERVAL, n)
+            ic_arr[refit_idx:next_refit] = float(np.mean(ics))
+
+    result = pd.Series(ic_arr, index=idx, name="portfolio_ic")
+    return result.ffill()
+
+
+def compute_vol_scalar(
+    portfolio_ic: pd.Series,
+    longrun_window: int = 252,
+    ewm_span: int = 4,
+    lower: float = 0.5,
+    upper: float = 1.5,
+) -> pd.Series:
+    """IC-ratio vol-target scalar (Level 5 adaptivity).
+
+    Divides current portfolio IC by its 252-day rolling mean, clips to
+    ``[lower, upper]``, and applies EWMA smoothing.  The result multiplies
+    the base vol target (15%) to produce a time-varying target.
+
+    Motivated by fractional Kelly: when IC exceeds long-run mean, expected
+    Sharpe is above average — increase bet size proportionally.
+    """
+    ic_longrun = portfolio_ic.rolling(
+        longrun_window, min_periods=longrun_window // 2,
+    ).mean()
+    ratio = portfolio_ic / ic_longrun.clip(lower=0.01)
+    scalar = ratio.clip(lower=lower, upper=upper).ewm(span=ewm_span).mean()
+    return scalar.fillna(1.0)
 
 
 # ---------------------------------------------------------------------------
