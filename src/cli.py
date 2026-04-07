@@ -502,6 +502,14 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         print(f"\n  WARNING: This is an IS backtest. Run 'validate full' before drawing conclusions.")
     finally:
         store.close()
+
+    # Wiki ingest — update performance page after every backtest
+    try:
+        from src.wiki.ingest import ingest
+        ingest(source="analysis", module="paper_trading_forward")
+    except Exception as _wiki_exc:
+        log.debug("Wiki ingest skipped: %s", _wiki_exc)
+
     return 0
 
 

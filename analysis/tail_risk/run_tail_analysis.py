@@ -1233,6 +1233,15 @@ def main() -> None:
     save_summary()
     print("\n[DONE]")
 
+    # Wiki ingest
+    try:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from src.wiki.ingest import ingest
+        ingest(source="analysis", module="tail_risk")
+    except Exception as _e:
+        print(f"[wiki] ingest skipped: {_e}", file=sys.stderr)
+
 
 if __name__ == "__main__":
     main()

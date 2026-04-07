@@ -399,4 +399,12 @@ def run_weekly_rebalance(
     # Convenience top-level trade keys (one per symbol, lower-cased)
     for sym in symbols:
         summary[f"{sym.lower()}_trade"] = trades[sym]
+
+    # Wiki ingest — update paper trading forward test page weekly
+    try:
+        from src.wiki.ingest import ingest
+        ingest(source="analysis", module="paper_trading_forward")
+    except Exception as _wiki_exc:
+        pass  # never block rebalance on wiki failure
+
     return summary

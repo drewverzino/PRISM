@@ -1125,6 +1125,15 @@ def main():
         sys.stdout.buffer.write(("\n" + report).encode("utf-8", errors="replace") + b"\n")
     print(f"\n[OK] All outputs saved to: {OUT_DIR}")
 
+    # Wiki ingest
+    try:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from src.wiki.ingest import ingest
+        ingest(source="analysis", module="temporal_stability")
+    except Exception as _e:
+        print(f"[wiki] ingest skipped: {_e}", file=sys.stderr)
+
 
 if __name__ == "__main__":
     main()

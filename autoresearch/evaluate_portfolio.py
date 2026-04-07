@@ -551,6 +551,15 @@ def evaluate_portfolio() -> None:
     print(f"down_capture_spy: {_bg(prism_bench, 'Down Capture vs SPY')}")
     print("--- END TIER3 ---")
 
+    # Wiki ingest — update session and signal pages after each autoresearch session
+    try:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from src.wiki.ingest import ingest
+        ingest(source="experiments")
+    except Exception as _wiki_exc:
+        print(f"[wiki] ingest skipped: {_wiki_exc}", file=sys.stderr)
+
 
 if __name__ == "__main__":
     evaluate_portfolio()
