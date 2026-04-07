@@ -33,9 +33,15 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 ## Architecture
 - [[architecture/claude_md_research]] — Research findings extracted from CLAUDE.md during wiki migration. See individual wiki pages for canonical versions.
 - [[architecture/data_layer]] — *(Populated from memory migration)*
+- [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~12-13% due to CUSUM gating, DD scaling, and granularity compression.
+- [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~21%), Choppy (~75%), Stress (~3%). Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 - [[architecture/signal_books]] — *(Populated from memory migration)*
+- [[architecture/validation_framework]] — Five-gate validation framework: CPCV → PBO → DSR → Regime stability → Holdout. All gates currently PASS except performance decay (structural, period-concentration driven). Holdout has been touched exactly once.
 
 ## Performance
+- [[performance/v1_original]] — Pre-IC-gating baseline. Monolithic TSMOM signal (no horizon split). Static component weights. 321-week extended period. PBO 0.250, Sharpe 1.568. Used as benchmark for all subsequent configs.
+- [[performance/v2_adaptive_ic]] — Book-level IC gating via Carver (2015) forecast combination. Monthly refit (21d), 63-day lagged Spearman IC. Components with IC ≤ 0.02 gated off. 8 new signals (2 per book). PBO improved 0.250 → 0.125 (best robustness to that point). Frozen in `configs/v2_adaptive_ic/`.
+- [[performance/v3_horizon_ic]] — Active config. Level 1 (TSMOM horizon blend IC gating: 7d/14d/28d independently gated) + Level 5 (strategy-level adaptive vol target via aggregate portfolio IC). CPCV 1.405, PBO 0.125, MaxDD -16.0%. Decay slope structural FAIL (-0.354/yr). 321-week extended period.
 - [[performance/v4_current]] — *(Populated from memory migration)*
 
 ## User
