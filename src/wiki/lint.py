@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from src.wiki.updater import scan_wiki_pages, _WIKI_ROOT_FILES
+from src.wiki.updater import scan_wiki_pages
 
 _CROSS_REF_RE = re.compile(r"\[\[([^\]]+)\]\]")
 
