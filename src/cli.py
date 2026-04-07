@@ -742,7 +742,59 @@ def _handle_validate_full(args: argparse.Namespace) -> int:
     else:
         print(f"\n=== VALIDATION FAILED ===")
         print("  Fix the failing gate before proceeding.")
+
+    # Benchmark comparison (diagnostic, always runs regardless of gate results)
+    print("\n--- Benchmark Comparison (diagnostic) ---")
+    _handle_validate_benchmark(args)
+
     return 0 if all_passed else 1
+
+
+def _handle_validate_benchmark(args: argparse.Namespace) -> int:
+    """Run benchmark comparison: PRISM vs BTC B&H vs SPY B&H."""
+    from src.validation.benchmarks import (
+        compute_drawdown_episodes,
+        compute_full_benchmark_report,
+        format_benchmark_table,
+        load_btc_benchmark,
+        load_spy_benchmark,
+    )
+
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        log.info("Running PRISM pipeline...")
+        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+    finally:
+        store.close()
+
+    if weekly_rets.empty:
+        print("ERROR: Pipeline returned no weekly returns.")
+        return 1
+
+    # Build fencepost dates: index + one final boundary (7 days after last)
+    last_boundary = weekly_rets.index[-1] + pd.Timedelta(days=7)
+    rebal_fenceposts = weekly_rets.index.append(pd.DatetimeIndex([last_boundary]))
+
+    log.info("Loading BTC and SPY benchmarks...")
+    btc = load_btc_benchmark(rebal_fenceposts)
+    spy = load_spy_benchmark(rebal_fenceposts)
+
+    report = compute_full_benchmark_report(weekly_rets, btc, spy)
+    print(format_benchmark_table(report))
+
+    # Drawdown episodes for PRISM
+    eps = compute_drawdown_episodes(weekly_rets, "PRISM")
+    if not eps.empty:
+        print("\n  PRISM Drawdown Episodes")
+        print(f"  {'-' * 70}")
+        for _, row in eps.iterrows():
+            print(
+                f"  {row['Start']} -> {row['Trough']} -> {row['End']}  "
+                f"Depth: {row['Max Depth']:+.1%}  Dur: {row['Duration (wks)']}wk  "
+                f"{'Recovered' if row['Recovered'] else 'OPEN'}"
+            )
+
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -927,6 +979,10 @@ def _build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--trials", type=int, default=1, help="DSR trial count")
     _add_common(vf)
     vf.set_defaults(handler=_handle_validate_full)
+
+    vbm = val_sub.add_parser("benchmark", help="PRISM vs BTC B&H vs SPY B&H comparison")
+    _add_common(vbm)
+    vbm.set_defaults(handler=_handle_validate_benchmark)
 
     # --- live ---
     live_p = subparsers.add_parser("live", help="Paper trading operations")
