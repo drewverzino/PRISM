@@ -178,3 +178,36 @@ def test_drawdown_episodes(known_returns):
     assert "Max Depth" in eps.columns
     assert len(eps) >= 1
     assert eps["Max Depth"].min() < 0
+
+
+# ---------------------------------------------------------------------------
+# Task 4: Report formatting functions
+# ---------------------------------------------------------------------------
+
+from src.validation.benchmarks import format_benchmark_table, format_compact_summary
+
+
+def test_format_benchmark_table(known_returns, benchmark_returns):
+    spy = benchmark_returns.copy()
+    spy.name = "SPY"
+    report = compute_full_benchmark_report(known_returns, benchmark_returns, spy, rf_annual=0.0)
+    table = format_benchmark_table(report)
+    assert isinstance(table, str)
+    assert "PRISM" in table
+    assert "BTC B&H" in table
+    assert "SPY B&H" in table
+    assert "Sharpe Ratio" in table
+    assert "Information Ratio" in table
+    assert "Jensen Alpha" in table
+
+
+def test_format_compact_summary(known_returns, benchmark_returns):
+    spy = benchmark_returns.copy()
+    spy.name = "SPY"
+    report = compute_full_benchmark_report(known_returns, benchmark_returns, spy, rf_annual=0.0)
+    summary = format_compact_summary(report)
+    assert isinstance(summary, str)
+    assert "btc_sharpe:" in summary
+    assert "spy_sharpe:" in summary
+    assert "alpha_vs_btc:" in summary
+    assert "ir_vs_btc:" in summary

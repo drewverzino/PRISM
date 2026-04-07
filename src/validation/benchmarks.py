@@ -476,3 +476,136 @@ def compute_full_benchmark_report(
         "BTC B&H": btc_m,
         "SPY B&H": spy_m,
     }
+
+
+# ---------------------------------------------------------------------------
+# Report formatting
+# ---------------------------------------------------------------------------
+
+def _fmt(v: float, as_pct: bool = False, decimals: int = 2) -> str:
+    """Format a float for display."""
+    if isinstance(v, (int, np.integer)) and not as_pct:
+        return str(int(v))
+    if not np.isfinite(v):
+        return "N/A"
+    if as_pct:
+        return f"{v:+.{decimals}%}" if v != 0 else f"{v:.{decimals}%}"
+    return f"{v:.{decimals}f}"
+
+
+_STANDALONE_ROWS: list[tuple[str, bool, int]] = [
+    ("N Weeks", False, 0),
+    ("Total Return", True, 1),
+    ("CAGR", True, 1),
+    ("Ann Vol", True, 1),
+    ("Sharpe Ratio", False, 3),
+    ("Sortino Ratio", False, 3),
+    ("Calmar Ratio", False, 3),
+    ("Max Drawdown", True, 1),
+    ("Max DD Duration (wks)", False, 0),
+    ("Time to Recovery (wks)", False, 0),
+    ("% Positive Weeks", True, 1),
+    ("% Positive Months", True, 1),
+    ("Best Week", True, 2),
+    ("Worst Week", True, 2),
+    ("Best Month", True, 2),
+    ("Worst Month", True, 2),
+    ("Skewness", False, 3),
+    ("Excess Kurtosis", False, 3),
+    ("VaR 95% (weekly)", True, 2),
+    ("VaR 99% (weekly)", True, 2),
+    ("CVaR 95% (weekly)", True, 2),
+    ("CVaR 99% (weekly)", True, 2),
+    ("Omega Ratio", False, 3),
+    ("Tail Ratio", False, 3),
+    ("Ulcer Index", False, 4),
+    ("Pain Index", False, 4),
+    ("Gain-to-Pain Ratio", False, 3),
+]
+
+_ACTIVE_ROWS: list[tuple[str, bool, int]] = [
+    ("IR vs {lbl}", False, 3),
+    ("Tracking Error vs {lbl}", True, 1),
+    ("Jensen Alpha vs {lbl} (ann)", True, 1),
+    ("Beta to {lbl}", False, 4),
+    ("R-squared vs {lbl}", False, 4),
+    ("Alpha t-stat vs {lbl}", False, 3),
+    ("Alpha p-value vs {lbl}", False, 4),
+    ("Treynor Ratio vs {lbl}", False, 3),
+    ("Up Capture vs {lbl}", False, 3),
+    ("Down Capture vs {lbl}", False, 3),
+    ("Capture Ratio vs {lbl}", False, 3),
+]
+
+
+def format_benchmark_table(
+    report: dict[str, dict[str, float]],
+) -> str:
+    """Render the full benchmark report as a formatted console table."""
+    prism = report.get("PRISM", {})
+    btc = report.get("BTC B&H", {})
+    spy = report.get("SPY B&H", {})
+
+    n_weeks = prism.get("N Weeks", 0)
+    lines = [
+        "",
+        "=" * 72,
+        "  PRISM Benchmark Comparison - Active Portfolio Management Suite",
+        f"  Period: {n_weeks} weeks | Rf: {RF_ANNUAL_DEFAULT:.0%}",
+        "=" * 72,
+        "",
+        f"  {'Risk-Return Metrics':<32} {'PRISM':>10} {'BTC B&H':>10} {'SPY B&H':>10}",
+        f"  {'-' * 32} {'-' * 10} {'-' * 10} {'-' * 10}",
+    ]
+
+    for key, as_pct, dec in _STANDALONE_ROWS:
+        pv = prism.get(key, float("nan"))
+        bv = btc.get(key, float("nan"))
+        sv = spy.get(key, float("nan"))
+        lines.append(
+            f"  {key:<32} {_fmt(pv, as_pct, dec):>10} {_fmt(bv, as_pct, dec):>10} {_fmt(sv, as_pct, dec):>10}"
+        )
+
+    for lbl in ("BTC", "SPY"):
+        lines.append("")
+        lines.append(f"  Active Management vs {lbl} (Information Ratio, Jensen Alpha, Capture Ratios)")
+        lines.append(f"  {'Metric':<32} {'PRISM':>10}")
+        lines.append(f"  {'-' * 32} {'-' * 10}")
+        for key_tmpl, as_pct, dec in _ACTIVE_ROWS:
+            key = key_tmpl.format(lbl=lbl)
+            pv = prism.get(key, float("nan"))
+            lines.append(f"  {key:<32} {_fmt(pv, as_pct, dec):>10}")
+
+    lines.append("")
+    return "\n".join(lines)
+
+
+def format_compact_summary(
+    report: dict[str, dict[str, float]],
+) -> str:
+    """Machine-parseable compact summary for Tier 3 output block."""
+    prism = report.get("PRISM", {})
+    btc = report.get("BTC B&H", {})
+    spy = report.get("SPY B&H", {})
+
+    def _g(d: dict, k: str) -> str:
+        v = d.get(k, float("nan"))
+        return f"{v:.6f}" if np.isfinite(v) else "N/A"
+
+    lines = [
+        "--- BENCHMARK SUMMARY ---",
+        f"btc_sharpe: {_g(btc, 'Sharpe Ratio')}",
+        f"spy_sharpe: {_g(spy, 'Sharpe Ratio')}",
+        f"alpha_vs_btc: {_g(prism, 'Jensen Alpha vs BTC (ann)')}",
+        f"alpha_vs_spy: {_g(prism, 'Jensen Alpha vs SPY (ann)')}",
+        f"ir_vs_btc: {_g(prism, 'IR vs BTC')}",
+        f"ir_vs_spy: {_g(prism, 'IR vs SPY')}",
+        f"beta_to_btc: {_g(prism, 'Beta to BTC')}",
+        f"beta_to_spy: {_g(prism, 'Beta to SPY')}",
+        f"up_capture_btc: {_g(prism, 'Up Capture vs BTC')}",
+        f"down_capture_btc: {_g(prism, 'Down Capture vs BTC')}",
+        f"up_capture_spy: {_g(prism, 'Up Capture vs SPY')}",
+        f"down_capture_spy: {_g(prism, 'Down Capture vs SPY')}",
+        "--- END BENCHMARK ---",
+    ]
+    return "\n".join(lines)
