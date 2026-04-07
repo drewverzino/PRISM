@@ -460,6 +460,27 @@ def evaluate_portfolio() -> None:
 
     flag_str = "; ".join(flags) if flags else "NONE"
 
+    # --- Benchmark comparison (diagnostic) ---
+    try:
+        from src.validation.benchmarks import (
+            load_btc_benchmark,
+            load_spy_benchmark,
+            compute_full_benchmark_report,
+        )
+
+        last_boundary = weekly_rets.index[-1] + pd.Timedelta(days=7)
+        rebal_fenceposts = weekly_rets.index.append(pd.DatetimeIndex([last_boundary]))
+
+        btc_bench = load_btc_benchmark(rebal_fenceposts, DB_PATH)
+        spy_bench = load_spy_benchmark(rebal_fenceposts)
+        bench_report = compute_full_benchmark_report(weekly_rets, btc_bench, spy_bench)
+
+        prism_bench = bench_report.get("PRISM", {})
+        btc_bench_m = bench_report.get("BTC B&H", {})
+        spy_bench_m = bench_report.get("SPY B&H", {})
+    except Exception:
+        prism_bench = btc_bench_m = spy_bench_m = {}
+
     # --- Emit output block ---
     print("--- AUTORESEARCH TIER3 ---")
     print(f"timestamp: {timestamp}")
@@ -487,6 +508,23 @@ def evaluate_portfolio() -> None:
         print("vs_prev_dd_delta: N/A (no previous Tier 3)")
         print("vs_prev_cpcv_delta: N/A (no previous Tier 3)")
     print(f"flags: {flag_str}")
+    # Benchmark metrics (diagnostic, not gated)
+    def _bg(d, k):
+        v = d.get(k, float("nan"))
+        return f"{v:.6f}" if isinstance(v, float) and np.isfinite(v) else "N/A"
+
+    print(f"btc_sharpe: {_bg(btc_bench_m, 'Sharpe Ratio')}")
+    print(f"spy_sharpe: {_bg(spy_bench_m, 'Sharpe Ratio')}")
+    print(f"alpha_vs_btc: {_bg(prism_bench, 'Jensen Alpha vs BTC (ann)')}")
+    print(f"alpha_vs_spy: {_bg(prism_bench, 'Jensen Alpha vs SPY (ann)')}")
+    print(f"ir_vs_btc: {_bg(prism_bench, 'IR vs BTC')}")
+    print(f"ir_vs_spy: {_bg(prism_bench, 'IR vs SPY')}")
+    print(f"beta_to_btc: {_bg(prism_bench, 'Beta to BTC')}")
+    print(f"beta_to_spy: {_bg(prism_bench, 'Beta to SPY')}")
+    print(f"up_capture_btc: {_bg(prism_bench, 'Up Capture vs BTC')}")
+    print(f"down_capture_btc: {_bg(prism_bench, 'Down Capture vs BTC')}")
+    print(f"up_capture_spy: {_bg(prism_bench, 'Up Capture vs SPY')}")
+    print(f"down_capture_spy: {_bg(prism_bench, 'Down Capture vs SPY')}")
     print("--- END TIER3 ---")
 
 
