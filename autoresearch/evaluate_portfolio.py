@@ -468,8 +468,9 @@ def evaluate_portfolio() -> None:
             compute_full_benchmark_report,
         )
 
-        last_boundary = weekly_rets.index[-1] + pd.Timedelta(days=7)
-        rebal_fenceposts = weekly_rets.index.append(pd.DatetimeIndex([last_boundary]))
+        wr_idx = pd.to_datetime(weekly_rets.index)
+        last_boundary = wr_idx[-1] + pd.Timedelta(days=7)
+        rebal_fenceposts = wr_idx.append(pd.DatetimeIndex([last_boundary]))
 
         btc_bench = load_btc_benchmark(rebal_fenceposts, DB_PATH)
         spy_bench = load_spy_benchmark(rebal_fenceposts)

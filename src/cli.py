@@ -771,6 +771,8 @@ def _handle_validate_benchmark(args: argparse.Namespace) -> int:
         print("ERROR: Pipeline returned no weekly returns.")
         return 1
 
+    # Ensure DatetimeIndex (pipeline may return string-indexed Series)
+    weekly_rets.index = pd.to_datetime(weekly_rets.index)
     # Build fencepost dates: index + one final boundary (7 days after last)
     last_boundary = weekly_rets.index[-1] + pd.Timedelta(days=7)
     rebal_fenceposts = weekly_rets.index.append(pd.DatetimeIndex([last_boundary]))
