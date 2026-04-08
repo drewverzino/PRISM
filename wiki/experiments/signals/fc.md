@@ -7,8 +7,7 @@
 FC (Funding Carry) book — v4 architecture. New book with no direct v3 predecessor.
 IC horizon: **7 trading days**. Estimation window: W=70d.
 
-**Current status:** Session 17 complete. FC IC at +0.042 (7d). FC is the strongest marginal
-contributor to portfolio Sharpe (leave-one-out marginal Sharpe = +0.384).
+**Current status:** Session 18 complete. FC IC at **+0.043** (7d). S18 improvements: VRP frac_diff (d=0.4) for stationarity + clip ±5, funding_momentum double EWM, funding_persistence EWM. FC funding_stability EWM causes PBO regression — reverted and locked.
 
 ---
 
@@ -22,13 +21,13 @@ FC answers: *which direction does carry favor for this asset right now?*
 | Feature | Sign convention | Prior weight | Assets | Notes |
 |---------|-----------------|--------------|--------|-------|
 | funding_carry | -z of 14d avg funding | **0.0 (ABLATED S15-3)** | All | IC=-0.036 at 7d; identical to CT funding_extreme |
-| funding_persistence | +z of persist_frac (21d window) | 1× | All | IC=+0.049; 21d optimal (S17-3b: 14d tested and discarded; S17-9c: 28d tested and discarded) |
+| funding_persistence | +z of EWM(persist_frac, span=3) (21d window) | 1× | All | S18-42: EWM smooth before standardization; 21d optimal (S17-3b: 14d discarded; S17-9c: 28d discarded) |
 | oi_carry_pressure | -z of (OI_z × sign(funding)) | **0.0 (ABLATED S15-3)** | All | IC=-0.042 at 7d |
 | relative_funding | xs_standardize(-funding_14d_panel) | 1× | All | |
-| funding_momentum | xs_standardize(Δfunding_4wk_panel) | 1× | All | 4-week (28d) window optimal (S17-10: 21d tested and discarded) |
+| funding_momentum | xs_standardize(EWM(EWM(Δfunding_4wk,3),3)) | 1× | All | S18-15: pre-smooth span=3; S18-70: post-smooth span=3; 28d diff window optimal |
 | cme_basis | -z of basis | **0.0 (ABLATED S15-3)** | BTC only | IC=-0.053 at 7d; weekday gaps |
-| funding_stability | +z of 1/rolling_std (28d window) | 1× | All | IC=+0.014; derivative indicator — span=252 correct (S17-8c: span=504 tested and discarded) |
-| vrp | +z of (DVOL - RealVol, span=504) | 1× | BTC/ETH only | IC=+0.070 (highest); span 252→504: S17-7 |
+| funding_stability | +z of 1/rolling_std (28d window) | 1× | All | IC=+0.014; derivative indicator — span=252 correct; **EWM LOCKED OUT** (S18-64/65/66: PBO regression at all spans) |
+| vrp | frac_diff(DVOL-RealVol, d=0.4).clip(±5), span=504 | 1× | BTC/ETH only | S17-7: span=504; S18-13: frac_diff d=0.4 (stationarity); S18-46: clip ±5 |
 | options_term_structure | -z of (near - far IV) | 1× | BTC/ETH only | |
 
 Active features: funding_persistence, relative_funding, funding_momentum, funding_stability, vrp, options_term_structure.
@@ -52,9 +51,15 @@ See: `analysis/v4_ic_diagnostics/fc_orthogonality.txt`
 | 15 | baseline | Day-0 (v4 migration, session 14) | +0.023 |
 | 15 | s15-3 | Ablation: funding_carry + oi_carry_pressure + cme_basis (all negative IC) | **+0.042** |
 | 17 | s17-7 | vrp normalization span 252→504 (VRP moves in vol cycles; 2yr baseline) | +0.042 (avg_corr -0.002) |
+| 18 | s18-13 | VRP frac_diff d=0.4 (fractional differentiation for stationarity; VRP is highly persistent) | +0.024 composite |
+| 18 | s18-15 | funding_momentum EWM pre-smooth span=3 before 28d diff | +0.025 composite |
+| 18 | s18-42 | funding_persistence EWM span=3 before ts_standardize | +0.028 composite |
+| 18 | s18-46 | VRP clip ±5 after frac_diff (extreme VRP outliers during vol regime changes) | +0.028 composite |
+| 18 | s18-70 | funding_momentum double EWM (post-smooth span=3 after diff) | **+0.043** |
 
 Note: S17-7 did not change FC IC (+0.042100 ≈ stable) but reduced avg_corr from 0.102 to 0.100.
-The diversity effect (FC|CT reduced) justified the change even without direct IC gain.
+
+**S18 PBO diagnostic (FC):** FC funding_stability EWM at any span (3/5/7) adds PBO +0.125 per step. Root cause: stability signal responds to funding regimes; pre-smoothing amplifies IS-specific regime periods. funding_stability EWM is locked out permanently.
 
 ---
 

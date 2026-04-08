@@ -8,8 +8,7 @@ TF (Trend Following) book — v4 architecture. Replaces TFL + TFS from v3.
 IC horizon: **14 trading days** (corrected from 5d in S17-0; natural horizon confirmed by IC decay curve).
 Estimation window: W=63d.
 
-**Current status:** Session 17 complete. TF IC at +0.042 (14d). Track 1 exhausted — all
-ablation-restore attempts failed at 14d horizon.
+**Current status:** Session 18 complete. TF IC at **+0.052** (14d). Track 1 exhausted (S17 Phase 2). S18 improvements: tsmom_21d EWM span=5, oi_momentum pre+post EWM chain (pre-smooth raw OI span=3 + post-smooth span=10).
 
 ---
 
@@ -22,9 +21,9 @@ TF answers: *which direction does trend favor for this asset right now?*
 | Feature | Sign convention | Prior weight | Assets | Notes |
 |---------|-----------------|--------------|--------|-------|
 | tsmom_7d | +z of 7d log return | 2× (long-side) | All | |
-| tsmom_21d | +z of 21d log return | 2× (long-side) | All | |
+| tsmom_21d | +z of EWM(21d log return, span=5) | 2× (long-side) | All | S18-31: EWM span=3; S18-61: span=5 (half-life ~3.6d) |
 | tsmom_63d | +z of 63d log return | **0.0 (ABLATED S15-4)** | All | Overlaps CT cycle signals at both 5d and 14d horizon; S17-11 retest confirmed |
-| oi_momentum | +z of 14d OI pct_change (EWM span=3) | 2× (long-side) | All | Re-enabled S17-1 (14d window = 14d IC horizon); EWM smoothing S17-2 |
+| oi_momentum | +z of EWM(pct_change(EWM(OI,3), 14), 10) | 2× (long-side) | All | Re-enabled S17-1; S17-2 post-EWM span=3; S18-85 pre-smooth raw OI span=3; S18-35 post-smooth span=10 |
 | xsmom_21d | xs_standardize(21d return panel) | **0.0 (ABLATED S16-1)** | All | Adds CT|TF corr at both 5d (S16-1) and 14d (S17-10 retest) |
 | btc_leadlag | xs_standardize(EWM-3d(BTC 7d return) → alts) | 1× | Alts only | EWM smoothing S17-4; 14d window tested and discarded (S17-12) |
 | breadth | xs_standardize(mkt_breadth × sign(14d return)) | 1× | All | |
@@ -48,7 +47,11 @@ BTC/ETH-only features (gex, options_cpv) return NaN for alts — IC weighting re
 | 17 | s17-0 | **IC horizon corrected 5d→14d** (natural horizon; IC decay peaks at 14d) | **+0.038** | 14d |
 | 17 | s17-1 | oi_momentum re-enabled (14d window = 14d IC horizon; correct alignment) | +0.040 | 14d |
 | 17 | s17-2 | oi_momentum EWM smoothing span=3; clip ±10→±5 | +0.041 | 14d |
-| 17 | s17-4 | btc_leadlag 3d EWM smoothing (BTC daily noise before alt assignment) | **+0.042** | 14d |
+| 17 | s17-4 | btc_leadlag 3d EWM smoothing (BTC daily noise before alt assignment) | +0.042 | 14d |
+| 18 | s18-31 | tsmom_21d EWM smoothing span=3 (reduce 21d window noise at 14d eval) | +0.026 composite | 14d |
+| 18 | s18-61 | tsmom_21d EWM span 3→5 (half-life ~3.6d; sweet spot for 21d return smoothing) | +0.032 composite | 14d |
+| 18 | s18-85 | oi_momentum pre-smooth raw OI (span=3) before pct_change (pre-smoothing > post-smoothing) | +0.036 composite | 14d |
+| 18 | s18-33/34/35 | oi_momentum post-EWM progressive: span=3→5→7→10 | **+0.052** | 14d |
 
 ---
 
