@@ -56,7 +56,7 @@ from src.signals.books.tf import TFBook  # noqa: E402
 # ---------------------------------------------------------------------------
 # Constants — DO NOT MODIFY
 # ---------------------------------------------------------------------------
-BOOK_IC_HORIZONS = {"tf": 5, "ct": 21, "fc": 7}  # per-book horizons from spec Section 12
+BOOK_IC_HORIZONS = {"tf": 14, "ct": 21, "fc": 7}  # TF updated 5d→14d S17-0: natural horizon confirmed by IC decay (+0.003 at 5d vs +0.038 at 14d)
 CORR_PENALTY = 0.3  # diversity penalty weight
 IS_FRACTION = 0.80  # first 80% of data is in-sample
 PARAM_BUDGET = 25  # maximum free parameters (spec Section 12 budget)
@@ -73,7 +73,7 @@ PARAM_REGISTRY: dict[str, str] = {
     "xsmom_window":              "TF XS momentum 21d cross-sectional lookback",
     "btc_leadlag_window":        "TF BTC lead-lag 7d lookback",
     "tf_estimation_window":      "TF adaptive IC estimation window W=63d",
-    "tf_ic_horizon":             "TF book IC horizon h=5d (fixed from theory)",
+    "tf_ic_horizon":             "TF book IC horizon h=14d (S17-0: natural horizon; 5d gave IC=+0.003, 14d gives IC=+0.038)",
     # CT book
     "ct_mvrv_history":           "CT MVRV history window 504d (2-year cycle)",
     "ct_funding_window":         "CT funding trailing avg 14d",

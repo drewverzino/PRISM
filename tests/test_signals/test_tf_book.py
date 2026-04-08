@@ -398,18 +398,39 @@ class TestOptionsFeatures:
 class TestTFPriorWeights:
 
     def test_long_side_features_have_weight_2(self):
-        """tsmom_7d, tsmom_21d, tsmom_63d, oi_momentum must have prior weight 2.0."""
-        long_side = ["tsmom_7d", "tsmom_21d", "tsmom_63d", "oi_momentum"]
-        for fname in long_side:
+        """Active long-side features must have prior weight 2.0.
+
+        S15-4 ablation: tsmom_63d set to 0.0 — neutral at 14d horizon, anti-predictive at 5d.
+        S17-1: oi_momentum RE-ENABLED at 2.0. With TF IC horizon corrected to 14d, the 14d
+        OI window now matches the IC horizon (window=horizon match). Previously ablated when
+        horizon was 5d (window too slow); now correctly active at 14d.
+        Active long-side: tsmom_7d, tsmom_21d, oi_momentum.
+        """
+        active_long_side = ["tsmom_7d", "tsmom_21d", "oi_momentum"]
+        for fname in active_long_side:
             assert TF_PRIOR_WEIGHTS[fname] == 2.0, (
                 f"{fname} prior weight is {TF_PRIOR_WEIGHTS[fname]}, expected 2.0"
             )
+        assert TF_PRIOR_WEIGHTS["tsmom_63d"] == 0.0, (
+            f"tsmom_63d should remain ablated (0.0), got {TF_PRIOR_WEIGHTS['tsmom_63d']}"
+        )
 
     def test_other_features_have_weight_1(self):
-        """All non-long-side features must have prior weight 1.0."""
+        """All non-long-side, non-ablated features must have prior weight 1.0.
+
+        S16-1 ablation: xsmom_21d set to 0.0 — 21d XS window adds cross-book
+        correlation at 14d IC horizon without proportional IC contribution.
+        """
         long_side = {"tsmom_7d", "tsmom_21d", "tsmom_63d", "oi_momentum"}
+        ablated_xs = {"xsmom_21d"}
         for fname, w in TF_PRIOR_WEIGHTS.items():
-            if fname not in long_side:
+            if fname in long_side:
+                continue
+            if fname in ablated_xs:
+                assert w == 0.0, (
+                    f"{fname} should be ablated (0.0), got {w}"
+                )
+            else:
                 assert w == 1.0, (
                     f"{fname} prior weight is {w}, expected 1.0"
                 )
@@ -421,8 +442,9 @@ class TestTFPriorWeights:
         )
 
     def test_total_prior_weight(self):
-        """Total prior weight: 4×2.0 + 6×1.0 = 14.0."""
+        """Total prior weight: 3×2.0 + 5×1.0 + 2×0.0
+        (tsmom_63d, xsmom_21d ablated; oi_momentum re-enabled S17-1) = 11.0."""
         total = sum(TF_PRIOR_WEIGHTS.values())
-        assert total == pytest.approx(14.0, abs=1e-10), (
-            f"Total prior weight is {total}, expected 14.0"
+        assert total == pytest.approx(11.0, abs=1e-10), (
+            f"Total prior weight is {total}, expected 11.0"
         )

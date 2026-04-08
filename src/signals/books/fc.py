@@ -18,6 +18,16 @@ Orthogonality check (completed 2026-04-07):
     FC book now has 9 features. Equal-weight baseline w̄ = 1/9 ≈ 0.111.
     Floor δ = 0.05 retained (conservative, below w̄/2 at 9 features).
 
+S15-3 dead-weight ablation (2026-04-07):
+    funding_carry: prior_weight 1.0→0.0. IC=-0.036 at 7d. Structurally identical to CT
+    funding_extreme (-ts_standardize(funding_14d_avg)) — source of CT|FC cross-book
+    correlation (0.236, above 0.15 flag). Ablation removes drag AND cross-book redundancy.
+    oi_carry_pressure: prior_weight 1.0→0.0. IC=-0.042 at 7d. OI×sign interaction
+    anti-predictive at 7d horizon (OI level doesn't predict 7d funding direction).
+    cme_basis: prior_weight 1.0→0.0. IC=-0.053 at 7d. BTC-only with weekday data gaps.
+    Active features: funding_persistence (+0.049), relative_funding (XS), funding_momentum
+    (XS), funding_stability (+0.014), vrp (+0.070), options_term_structure.
+
 Sign conventions (all features: positive z-score = long carry signal):
     funding_carry:       z = -ts_standardize(14d_avg)       — negative avg → long earns carry
     funding_persistence: z = ts_standardize(persist_frac)   — stable sign → durable carry
@@ -50,12 +60,12 @@ log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 FC_PRIOR_WEIGHTS: dict[str, float] = {
-    "funding_carry":          1.0,
+    "funding_carry":          0.0,  # ABLATED: IC=-0.036 at 7d; identical to CT funding_extreme (cross-book redundancy + drag)
     "funding_persistence":    1.0,
-    "oi_carry_pressure":      1.0,
+    "oi_carry_pressure":      0.0,  # ABLATED: IC=-0.042 at 7d; OI×sign interaction anti-predictive at 7d horizon
     "relative_funding":       1.0,
     "funding_momentum":       1.0,
-    "cme_basis":              1.0,
+    "cme_basis":              0.0,  # ABLATED: IC=-0.053 at 7d; BTC-only weekday data with negative IC
     "funding_stability":      1.0,
     "vrp":                    1.0,
     "options_term_structure": 1.0,
@@ -161,7 +171,8 @@ class FCBook(BaseBook):
                 if not dvol.empty and not park.empty:
                     park_pct = park * 100     # convert to percent for unit consistency
                     vrp_raw = dvol.reindex(funding.index) - park_pct.reindex(funding.index)
-                    feature_frames["vrp"][sym] = ts_standardize(vrp_raw)
+                    # S17-7: span 252→504 (2yr baseline; VRP moves in vol cycles)
+                    feature_frames["vrp"][sym] = ts_standardize(vrp_raw, span=504)
                 else:
                     feature_frames["vrp"][sym] = pd.Series(np.nan, index=funding.index)
             else:

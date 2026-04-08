@@ -48,12 +48,15 @@ CT_PRIOR_WEIGHTS: dict[str, float] = {
     "funding_extreme":     2.0,  # long-side (extreme negative funding = long)
     "dvol_fear":           2.0,  # long-side (fear = contrarian long)
     "liquidation_cascade": 2.0,  # long-side (exhaustion = long)
-    "oi_exhaustion":       1.0,  # XS (OI crowding = short)
+    "oi_exhaustion":       0.0,  # ABLATED S16-2: 90d OI pct-rank fires persistently SHORT during
+                                 # bull markets (high OI keeps rising → pct_rank > 0.5 → short signal).
+                                 # Anti-predictive when trending up. At 21d IC, absolute extremes matter,
+                                 # not relative OI rank. Point IC +0.057→+0.070; rolling stable.
     "funding_divergence":  1.0,  # XS (short-side weight)
-    "fear_greed":          1.0,  # market-wide (greed = short)
-    "recession_momentum":  1.0,  # market-wide (macro stress = short)
-    "iv_skew_25d":         1.0,  # options (conservative prior)
-    "pc_oi_ratio":         1.0,  # options (conservative prior)
+    "fear_greed":          0.0,  # ABLATED: IC=-0.109 at 21d; dvol_fear captures same signal better
+    "recession_momentum":  1.0,  # market-wide (macro stress = contrarian long; sign fixed)
+    "iv_skew_25d":         1.0,  # options (conservative prior) — NaN in current backtest; ready for options data
+    "pc_oi_ratio":         1.0,  # options (conservative prior) — NaN in current backtest; ready for options data
 }
 
 _OPTIONS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
@@ -127,25 +130,49 @@ class CTBook(BaseBook):
             ref_sym = fs.log_returns(sym).index
 
             # ── Feature 1: mvrv_zscore (BTC/ETH only) ──────────────────────
+            # Transition gate: fire only at direction changes (level × momentum > 0).
+            # High MVRV + declining → short signal. Low MVRV + recovering → long signal.
+            # This converts a persistent level signal to an event-driven transition signal.
+            # V3 finding: same gating on CTS-1 improved IC from -0.011 to +0.022.
+            # S16-4: Gate momentum window 14d→21d (aligned with CT IC horizon).
             if sym in _OPTIONS_SYMBOLS:
                 mvrv = fs.mvrv(sym)
                 if not mvrv.empty:
-                    feature_frames["mvrv_zscore"][sym] = -ts_standardize(mvrv, span=504)
+                    mvrv_z = -ts_standardize(mvrv, span=504)
+                    mvrv_mom = mvrv.pct_change(21)  # S16-4: 21d to match CT IC horizon (was 14d)
+                    gate = (mvrv_z * mvrv_mom > 0).astype(float)
+                    gate[mvrv_z.isna() | mvrv_mom.isna()] = np.nan
+                    feature_frames["mvrv_zscore"][sym] = mvrv_z * gate
                 else:
                     feature_frames["mvrv_zscore"][sym] = pd.Series(np.nan, index=ref_sym)
             else:
                 feature_frames["mvrv_zscore"][sym] = pd.Series(np.nan, index=ref_sym)
 
             # ── Feature 2: funding_extreme ─────────────────────────────────
+            # Transition gate: fire only when funding level and 21d direction agree.
+            # S16-3: Gate momentum window 14d→21d, aligned with CT IC horizon.
+            # Principle: gate momentum horizon should match IC evaluation horizon.
+            # 14d gate fired on short-term noise that reverts within 21d (false positives).
+            # 21d gate requires genuine funding direction change before firing.
+            # Negative funding + recovering → long. Positive funding + worsening → short.
             funding = fs.funding_rate(sym)
             funding_14d = funding.rolling(14, min_periods=7).mean()
-            feature_frames["funding_extreme"][sym] = -ts_standardize(funding_14d)
+            # S17-6: span 252→504 (2-year baseline). Funding regimes span full bull/bear cycles;
+            # 2yr EWM baseline makes extreme-negative z-scores more discriminative.
+            funding_extreme_raw = -ts_standardize(funding_14d, span=504)
+            funding_14d_mom = funding_14d - funding_14d.shift(21)  # 21d for CT horizon (S16-3)
+            fund_gate = (funding_extreme_raw * funding_14d_mom > 0).astype(float)
+            fund_gate[funding_extreme_raw.isna() | funding_14d_mom.isna()] = np.nan
+            feature_frames["funding_extreme"][sym] = funding_extreme_raw * fund_gate
 
             # ── Feature 3: dvol_fear (BTC/ETH only) ───────────────────────
+            # S17-5: span 252→504 (2-year baseline, matching mvrv_zscore).
+            # DVOL moves in multi-year vol cycles; 504d EWM gives more stable baseline
+            # so extreme fear spikes (DVOL > 2yr norm) stand out more clearly.
             if sym in _OPTIONS_SYMBOLS:
                 dvol = fs.dvol(sym)
                 if not dvol.empty:
-                    feature_frames["dvol_fear"][sym] = ts_standardize(dvol)
+                    feature_frames["dvol_fear"][sym] = ts_standardize(dvol, span=504)
                 else:
                     feature_frames["dvol_fear"][sym] = pd.Series(np.nan, index=ref_sym)
             else:
@@ -156,7 +183,7 @@ class CTBook(BaseBook):
             liq = fs.liquidations(sym)
             if not liq.empty and "liq_long" in liq.columns and "liq_short" in liq.columns:
                 liq_net = liq["liq_long"] - liq["liq_short"]
-                # 7-day rolling sum to smooth intraday noise
+                # 7-day rolling sum to smooth intraday noise (14d tested in S16, worse: CT IC drops)
                 liq_net_7d = liq_net.rolling(7, min_periods=3).sum()
                 feature_frames["liquidation_cascade"][sym] = ts_standardize(liq_net_7d)
             else:
@@ -208,10 +235,11 @@ class CTBook(BaseBook):
 # ---------------------------------------------------------------------------
 
 def _compute_recession_momentum(fs: FeatureStore, ref_index: pd.Index) -> pd.Series:
-    """VIX z-score + DXY 21d momentum z-score, averaged, then negated TS-standardized.
+    """VIX z-score + DXY 21d momentum z-score averaged → contrarian long during macro stress.
 
-    High composite = macro stress = short signal → negation makes it a long signal
-    when macro stress is LOW (risk-on environment).
+    High VIX + rising DXY = macro stress = contrarian LONG signal for crypto.
+    IC = -0.186 (ungated) proved the previous negation was inverted: the market rises
+    over 21d after macro stress spikes. Positive output → long when stress is HIGH.
     Returns NaN series when VIX or DXY data is unavailable.
     """
     vix = fs.vix()
@@ -234,7 +262,7 @@ def _compute_recession_momentum(fs: FeatureStore, ref_index: pd.Index) -> pd.Ser
         return pd.Series(np.nan, index=ref_index)
 
     composite_raw = pd.concat(components, axis=1).mean(axis=1)  # NaN-aware row mean
-    return -ts_standardize(composite_raw)
+    return ts_standardize(composite_raw)  # positive = macro stress = contrarian long
 
 
 # ---------------------------------------------------------------------------

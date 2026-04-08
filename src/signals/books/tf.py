@@ -46,9 +46,10 @@ log = logging.getLogger(__name__)
 TF_PRIOR_WEIGHTS: dict[str, float] = {
     "tsmom_7d":                2.0,  # long-side
     "tsmom_21d":               2.0,  # long-side
-    "tsmom_63d":               2.0,  # long-side
-    "oi_momentum":             2.0,  # long-side (confirms trend)
-    "xsmom_21d":               1.0,  # XS — short-side weight
+    "tsmom_63d":               0.0,  # ABLATED: S15-4 (5d horizon) + S17-11 retest (14d horizon); TF IC -0.011 at 14d; 63d overlaps CT cycle signals and dilutes 7d/21d TS momentum
+    "oi_momentum":             2.0,  # RE-ENABLED S17-1: 14d OI window matches 14d IC horizon (was ablated
+                                     # in S16-1 when horizon was 5d; window=horizon match now correct).
+    "xsmom_21d":               0.0,  # ABLATED S16-1 + S17-10 retest: 21d XS window still adds cross-book corr at 14d; TF IC -0.0024, corr +0.002
     "btc_leadlag":             1.0,  # XS — short-side weight
     "breadth":                 1.0,  # XS — short-side weight
     "vol_dispersion":          1.0,  # XS — short-side weight
@@ -97,8 +98,11 @@ class TFBook(BaseBook):
         # ── XS feature 6: btc_leadlag ─────────────────────────────────────
         # BTC's 7d return is the "lead" signal; assign it to every non-BTC asset.
         # BTC itself receives 0 (no self-referential signal).
+        # S17-4: 3d EWM smoothing on BTC return before assignment — reduces noise
+        # from single-day BTC swings that don't persist into alt moves.
+        # S17-12 revert: 14d window increased cross-book corr (+0.005); 7d correctly sized.
         if "BTC" in symbols and "BTC" in ret_7d_panel.columns:
-            btc_7d_ret = ret_7d_panel["BTC"]
+            btc_7d_ret = ret_7d_panel["BTC"].ewm(span=3, min_periods=2).mean()
         else:
             btc_7d_ret = pd.Series(0.0, index=common_idx)
 
@@ -133,8 +137,12 @@ class TFBook(BaseBook):
 
             # ── Feature 4: oi_momentum ─────────────────────────────────────
             oi = fs.open_interest(sym)
-            # 14-day percent rate of change. Clip at ±10 to suppress roll/data artifacts.
-            oi_roc = oi.pct_change(14).clip(-10.0, 10.0)
+            # 14-day percent rate of change. Clip at ±5 to suppress roll/data artifacts.
+            # S17-4: ±10→±5 tighter clip (OI spikes >5× in 14d are data artifacts, not signals).
+            # S17-2: 3d EWM smoothing before standardization reduces noise-driven HIGH_TURNOVER
+            # while preserving the directional trend signal (span=3 ≈ half-life ~2d).
+            oi_roc = oi.pct_change(14).clip(-5.0, 5.0)
+            oi_roc = oi_roc.ewm(span=3, min_periods=2).mean()
             feature_frames["oi_momentum"][sym] = ts_standardize(oi_roc)
 
             # ── Feature 9: gex (BTC/ETH only) ─────────────────────────────
@@ -155,7 +163,8 @@ class TFBook(BaseBook):
 
         # ── XS feature 8: vol_dispersion ──────────────────────────────────
         # Signed by tsmom_7d direction: high vol + uptrend = conviction amplifier.
-        # Build tsmom_7d panel from already-computed per-symbol series.
+        # S17-3 tested tsmom_21d sign — DISCARDED (avg_corr increased 0.106→0.114).
+        # tsmom_7d is the correct sign basis (short-term directional signal).
         tsmom_7d_panel = pd.DataFrame(
             {sym: feature_frames["tsmom_7d"][sym] for sym in symbols}
         )

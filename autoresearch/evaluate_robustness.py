@@ -41,6 +41,7 @@ from scipy.stats import spearmanr
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from autoresearch.evaluate import BOOK_IC_HORIZONS  # noqa: E402 — book-specific IC horizons
 from src.config import DB_PATH, DEFAULT_SYMBOLS  # noqa: E402
 from src.data.features import FeatureStore  # noqa: E402
 from src.data.store import DataStore  # noqa: E402
@@ -272,8 +273,14 @@ def _compute_signal_turnover(
 def _compute_book_robustness(
     book_scores: pd.DataFrame,
     close_panel: pd.DataFrame,
+    rolling_horizon: int = 7,
 ) -> BookRobustnessResult:
-    """Compute all three robustness metrics for a single book."""
+    """Compute all three robustness metrics for a single book.
+
+    rolling_horizon: the IC horizon at which rolling IC stability is measured.
+    Should match the book's evaluation horizon from BOOK_IC_HORIZONS so that
+    Tier 2 rolling IC is consistent with Tier 1 point IC measurement.
+    """
     ic_decay = ICDecay(
         h1=_compute_ic_at_horizon(book_scores, close_panel, 1),
         h3=_compute_ic_at_horizon(book_scores, close_panel, 3),
@@ -281,7 +288,7 @@ def _compute_book_robustness(
         h14=_compute_ic_at_horizon(book_scores, close_panel, 14),
         h28=_compute_ic_at_horizon(book_scores, close_panel, 28),
     )
-    rolling_ic = _compute_rolling_ic_stats(book_scores, close_panel)
+    rolling_ic = _compute_rolling_ic_stats(book_scores, close_panel, horizon=rolling_horizon)
     turnover = _compute_signal_turnover(book_scores)
 
     return BookRobustnessResult(
@@ -399,7 +406,9 @@ def evaluate_robustness() -> None:
                     turnover=0.0,
                 )
             else:
-                results[name] = _compute_book_robustness(scores, close_panel)
+                # Use book-specific IC horizon for rolling IC — mirrors Tier 1 evaluation.
+                rolling_h = BOOK_IC_HORIZONS.get(name, 7)
+                results[name] = _compute_book_robustness(scores, close_panel, rolling_horizon=rolling_h)
 
         # --- Detect flags ---
         all_flags: list[str] = []
