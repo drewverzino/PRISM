@@ -17,6 +17,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_10]] — v4 architecture Steps 3 and 4 complete. TF (Trend Following) book replaces TFL+TFS.
 - [[experiments/sessions/session_11]] — v4 Steps 5-7: BOCPD (bocpd.py), scalar matrix M (templates.py), adaptive IC window (adaptive_window.py), JS IC weighting (ic_weighting.py). 48 new tests, 837 passing.
 - [[experiments/sessions/session_12]] — v4 Step 8: compute_net_forecast_v4() in combiner.py, blend_v4() in blender.py. phi*ic_weights blending. 18 new tests, 855 passing.
+- [[experiments/sessions/session_13]] — v4 Steps 9+10: CLI wired (run-book/backtest-v4/compare), IS comparison run. v3 Sharpe=1.421 vs v4 Sharpe=0.329 (day-0 baseline, uniform IC weights, expected gap).
 
 ### Signals
 - [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book.

@@ -70,12 +70,18 @@ def _open_store_and_fs(args, start="2019-11-01"):
 
 
 def _get_book(name: str):
-    """Import and return a book class by name."""
+    """Import and return a book class by name (v3 and v4 books)."""
     from src.signals.books.tfl import TFLBook
     from src.signals.books.tfs import TFSBook
     from src.signals.books.ctl import CTLBook
     from src.signals.books.cts import CTSBook
-    return {"tfl": TFLBook, "tfs": TFSBook, "ctl": CTLBook, "cts": CTSBook}[name]()
+    from src.signals.books.tf import TFBook
+    from src.signals.books.ct import CTBook
+    from src.signals.books.fc import FCBook
+    return {
+        "tfl": TFLBook, "tfs": TFSBook, "ctl": CTLBook, "cts": CTSBook,
+        "tf": TFBook, "ct": CTBook, "fc": FCBook,
+    }[name]()
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +349,31 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
         )
         weights = apply_granularity_filter(weights, nav)
 
+        # NAV viability check (Amendment C): log WARN/FAIL for under-sized accounts.
+        # Contract notionals are price × multiplier per asset. Multipliers for the
+        # Dec 2025 expansion contracts are PLACEHOLDER (1.0) until Step 0C verifies them.
+        try:
+            from src.portfolio.execution_realism import check_nav_viability
+            from src.config import CFM_CONTRACT_MULTIPLIERS
+            latest_prices = pd.Series({
+                sym: float(store.get_ohlcv(sym).iloc[-1]["close"])
+                for sym in symbols
+                if not store.get_ohlcv(sym).empty
+            })
+            contract_notionals = pd.Series({
+                sym: latest_prices.get(sym, 0.0) * CFM_CONTRACT_MULTIPLIERS.get(sym, 1.0)
+                for sym in symbols
+            })
+            viability = check_nav_viability(nav, contract_notionals, n_assets=len(symbols))
+            fails = [s for s, v in viability.items() if v == "FAIL"]
+            warns = [s for s, v in viability.items() if v == "WARN"]
+            if fails:
+                log.error("NAV viability FAIL for: %s — positions cannot be sized reliably at $%.0f NAV", fails, nav)
+            if warns:
+                log.warning("NAV viability WARN for: %s — positions will have significant rounding error", warns)
+        except Exception as exc:
+            log.debug("NAV viability check skipped: %s", exc)
+
         print(f"\n=== Portfolio Weights ({last_date}, NAV=${nav:,.0f}) ===\n")
         for sym in symbols:
             w = weights.get(sym, 0)
@@ -555,9 +586,9 @@ def _run_pipeline(fs, symbols):
     _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
 
     # BOCPD changepoint detection on BTC returns (Adams & MacKay 2007)
-    from src.regime.bocpd import bocpd_changepoint_prob
-    btc_log_ret = fs.log_returns("BTC", horizon=1)
-    bocpd_cp = bocpd_changepoint_prob(btc_log_ret)
+    from src.regime.bocpd import compute_bocpd
+    btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
+    bocpd_cp = compute_bocpd(btc_log_ret)
 
     regime_weights = RegimeBlender().blend(
         rule_states, hmm_post.reindex(rule_states.index),
@@ -659,6 +690,220 @@ def _run_pipeline(fs, symbols):
         prev_weights = actual_weights.copy()
 
     return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return"), rule_states, fs
+
+
+# ---------------------------------------------------------------------------
+# v4 pipeline
+# ---------------------------------------------------------------------------
+
+def _run_pipeline_v4(fs, symbols):
+    """Run v4 3-book pipeline (TF/CT/FC). Returns (weekly_returns, rule_states, fs)."""
+    from src.signals.books.tf import TFBook
+    from src.signals.books.ct import CTBook
+    from src.signals.books.fc import FCBook
+    from src.regime.rule_based import RuleBasedClassifier
+    from src.regime.hmm import RegimeHMM, build_hmm_features
+    from src.regime.blender import RegimeBlender
+    from src.regime.bocpd import compute_bocpd
+    from src.portfolio.combiner import compute_net_forecast_v4
+    from src.portfolio.conviction import compute_conviction
+    from src.portfolio.constructor import (
+        compute_target_weights, apply_granularity_filter,
+        compute_portfolio_ic, compute_vol_scalar,
+    )
+    from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
+
+    log.info("v4: computing TF/CT/FC book scores...")
+    book_scores = {
+        "tf": TFBook().compute(fs),
+        "ct": CTBook().compute(fs),
+        "fc": FCBook().compute(fs),
+    }
+
+    rule_states = RuleBasedClassifier().compute(fs)
+    features = build_hmm_features(fs)
+    _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+
+    blended_posterior = RegimeBlender().blend_v4(
+        rule_states, hmm_post.reindex(rule_states.index),
+        transition_probs=hmm_trans.reindex(rule_states.index),
+    )
+
+    btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
+    bocpd_pi_t = compute_bocpd(btc_log_ret).reindex(blended_posterior.index).fillna(0.0)
+
+    # Uniform IC weights (monthly IC refit not yet wired into backtest loop)
+    ic_weights = {"tf": 1/3, "ct": 1/3, "fc": 1/3}
+
+    net_forecast = compute_net_forecast_v4(
+        book_scores, blended_posterior,
+        bocpd_pi_t=bocpd_pi_t,
+        ic_book_weights=ic_weights,
+    )
+    # conviction.py accepts any DataFrame with an exposure_scalar column
+    conviction = compute_conviction(net_forecast, blended_posterior, fs)
+
+    close_panel = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
+    port_ic = compute_portfolio_ic(net_forecast, close_panel)
+    vol_scalar_series = compute_vol_scalar(port_ic)
+
+    dates = net_forecast.index[100:]
+    rebal_dates = dates[::7]
+    returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    prev_weights: pd.Series | None = None
+    weekly_rets = []
+
+    funding_panel = pd.DataFrame({
+        sym: fs.funding_rate(sym) * 3 * 365 for sym in symbols
+    })
+
+    for i, dt in enumerate(rebal_dates[:-1]):
+        next_dt = rebal_dates[i + 1]
+        forecasts_t = net_forecast.loc[dt]
+        conviction_t = conviction.loc[dt]
+        vol_t = pd.Series({
+            sym: fs.parkinson_vol(sym, 21).reindex([dt]).iloc[0]
+            if dt in fs.parkinson_vol(sym, 21).index else 0.5
+            for sym in symbols
+        })
+        exposure = blended_posterior.loc[dt, "exposure_scalar"] if dt in blended_posterior.index else 0.7
+
+        dt_idx = returns_panel.index.searchsorted(dt)
+        if dt_idx >= 30:
+            tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
+            if tail.shape[1] >= 2:
+                corr_matrix = tail.corr().values.copy()
+                np.fill_diagonal(corr_matrix, 0)
+                nn = corr_matrix.shape[0]
+                avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+            else:
+                avg_corr = 0.5
+        else:
+            avg_corr = 0.5
+
+        vs = float(vol_scalar_series.get(dt, 1.0)) if dt in vol_scalar_series.index else 1.0
+        target_weights = compute_target_weights(
+            forecasts_t, conviction_t, vol_t, nav=20000,
+            vol_target=0.15 * vs,
+            exposure_scalar=exposure,
+            avg_correlation=avg_corr,
+        )
+        target_weights = apply_granularity_filter(target_weights, 20000)
+
+        rebal_threshold = 0.02
+        if prev_weights is not None:
+            max_delta = max(
+                abs(target_weights.get(sym, 0) - prev_weights.get(sym, 0))
+                for sym in symbols
+            )
+            if max_delta < rebal_threshold:
+                actual_weights = prev_weights
+                txn_cost = 0.0
+            else:
+                actual_weights = target_weights
+                txn_cost = compute_tiered_cost(actual_weights, prev_weights, DEFAULT_COST_BPS)
+        else:
+            actual_weights = target_weights
+            txn_cost = compute_tiered_cost(actual_weights, prev_weights, DEFAULT_COST_BPS)
+
+        period_mask = (returns_panel.index > dt) & (returns_panel.index <= next_dt)
+        period_rets = returns_panel.loc[period_mask]
+        if period_rets.empty:
+            weekly_rets.append(0.0)
+            continue
+
+        period_total = period_rets.sum()
+        port_ret = sum(actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
+        fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
+        fund_rates = (
+            funding_panel.iloc[fund_idx]
+            if fund_idx >= 0
+            else pd.Series(0.0, index=symbols)
+        )
+        funding_pnl = compute_funding_carry(actual_weights, fund_rates)
+        weekly_rets.append(port_ret - txn_cost + funding_pnl)
+        prev_weights = actual_weights.copy()
+
+    return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return"), rule_states, fs
+
+
+def _compute_backtest_metrics(weekly_rets: pd.Series) -> dict:
+    """Compute annualized backtest metrics from a weekly return series."""
+    n_periods = len(weekly_rets)
+    years = n_periods * 7 / 365
+    total_ret = (1 + weekly_rets).prod() - 1
+    cagr = (1 + total_ret) ** (1 / max(years, 0.01)) - 1
+    equity = (1 + weekly_rets).cumprod()
+    dd = (equity / equity.cummax() - 1).min()
+    sharpe = weekly_rets.mean() / (weekly_rets.std() + 1e-10) * np.sqrt(52)
+    calmar = cagr / abs(dd) if abs(dd) > 1e-6 else float("inf")
+    return {
+        "n_weeks": n_periods,
+        "cagr": cagr,
+        "sharpe": sharpe,
+        "max_dd": dd,
+        "calmar": calmar,
+        "total_ret": total_ret,
+    }
+
+
+def _handle_portfolio_backtest_v4(args: argparse.Namespace) -> int:
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        log.info("Running v4 weekly backtest (IN-SAMPLE)")
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        m = _compute_backtest_metrics(weekly_rets)
+        print(f"\n=== v4 Backtest Summary (IN-SAMPLE -- do not trust) ===")
+        print(f"  Period: {weekly_rets.index[0]} -> {weekly_rets.index[-1]} ({m['n_weeks']} weeks)")
+        print(f"  Total return:  {m['total_ret']:+.1%}")
+        print(f"  CAGR:          {m['cagr']:+.1%}")
+        print(f"  Sharpe (ann.): {m['sharpe']:.2f}")
+        print(f"  Max drawdown:  {m['max_dd']:.1%}")
+        print(f"  Calmar:        {m['calmar']:.2f}")
+        print(f"\n  Books: TF / CT / FC  |  Regime: scalar matrix M @ HMM posterior")
+        print(f"  IC weights: uniform 1/3 each (monthly refit not yet wired)")
+        print(f"  WARNING: IS backtest only. Run 'validate full' before conclusions.")
+    finally:
+        store.close()
+    return 0
+
+
+def _handle_portfolio_compare(args: argparse.Namespace) -> int:
+    """Run v3 and v4 pipelines and print a side-by-side metric comparison."""
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        log.info("Running v3 pipeline...")
+        v3_rets, _, _ = _run_pipeline(fs, symbols)
+        log.info("Running v4 pipeline...")
+        v4_rets, _, _ = _run_pipeline_v4(fs, symbols)
+    finally:
+        store.close()
+
+    m3 = _compute_backtest_metrics(v3_rets)
+    m4 = _compute_backtest_metrics(v4_rets)
+
+    print(f"\n=== v3 vs v4 Backtest Comparison (IN-SAMPLE) ===")
+    print(f"  RULE: All numbers are IS only. OOS validation required before any conclusions.")
+    print()
+    print(f"  {'Metric':<20}  {'v3 (TFL/TFS/CTL/CTS)':>22}  {'v4 (TF/CT/FC)':>16}  {'Delta':>10}")
+    print(f"  {'-'*20}  {'-'*22}  {'-'*16}  {'-'*10}")
+
+    rows = [
+        ("Weeks",        f"{m3['n_weeks']:>22d}",          f"{m4['n_weeks']:>16d}",          ""),
+        ("CAGR",         f"{m3['cagr']:>+21.1%}",          f"{m4['cagr']:>+15.1%}",          f"{m4['cagr']-m3['cagr']:>+9.1%}"),
+        ("Sharpe",       f"{m3['sharpe']:>22.3f}",          f"{m4['sharpe']:>16.3f}",          f"{m4['sharpe']-m3['sharpe']:>+10.3f}"),
+        ("Max DD",       f"{m3['max_dd']:>+21.1%}",         f"{m4['max_dd']:>+15.1%}",         f"{m4['max_dd']-m3['max_dd']:>+9.1%}"),
+        ("Calmar",       f"{m3['calmar']:>22.2f}",          f"{m4['calmar']:>16.2f}",          f"{m4['calmar']-m3['calmar']:>+10.2f}"),
+        ("Total return", f"{m3['total_ret']:>+21.1%}",      f"{m4['total_ret']:>+15.1%}",      f"{m4['total_ret']-m3['total_ret']:>+9.1%}"),
+    ]
+    for name, v3_val, v4_val, delta in rows:
+        print(f"  {name:<20}  {v3_val}  {v4_val}  {delta}")
+
+    print()
+    print(f"  v3 books: TFL + TFS + CTL + CTS | regime weights from BOOK_WEIGHTS template")
+    print(f"  v4 books: TF + CT + FC          | phi = SCALAR_MATRIX @ posterior, IC uniform")
+    print(f"  Both: weekly rebalance, 15% vol target, costs included, Parkinson vol.")
+    return 0
 
 
 def _handle_validate_cpcv(args: argparse.Namespace) -> int:
@@ -1023,17 +1268,19 @@ def _build_parser() -> argparse.ArgumentParser:
     sig_sub = sig_p.add_subparsers(dest="subcommand", metavar="SUB")
     sig_sub.required = True
 
-    rb = sig_sub.add_parser("run-book", help="Run a single signal book")
-    rb.add_argument("--book", required=True, choices=["tfl", "tfs", "ctl", "cts"])
+    rb = sig_sub.add_parser("run-book", help="Run a single signal book (v3 or v4)")
+    rb.add_argument("--book", required=True,
+                    choices=["tfl", "tfs", "ctl", "cts", "tf", "ct", "fc"])
     _add_common(rb)
     rb.set_defaults(handler=_handle_run_book)
 
-    ra = sig_sub.add_parser("run-all", help="Run all 4 books")
+    ra = sig_sub.add_parser("run-all", help="Run all 4 v3 books")
     _add_common(ra)
     ra.set_defaults(handler=_handle_run_all)
 
     ic = sig_sub.add_parser("ic-report", help="Information coefficient report")
-    ic.add_argument("--book", required=True, choices=["tfl", "tfs", "ctl", "cts"])
+    ic.add_argument("--book", required=True,
+                    choices=["tfl", "tfs", "ctl", "cts", "tf", "ct", "fc"])
     _add_common(ic)
     ic.set_defaults(handler=_handle_ic_report)
 
@@ -1060,12 +1307,25 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_common(pc)
     pc.set_defaults(handler=_handle_portfolio_construct)
 
-    pb = port_sub.add_parser("backtest", help="Weekly rebalance backtest (IS)")
+    pb = port_sub.add_parser("backtest", help="Weekly rebalance backtest (IS, v3)")
     pb.add_argument("--nav", type=float, default=20000, help="Starting NAV")
     pb.add_argument("--start", metavar="DATE", default=None, help="Backtest start date")
     pb.add_argument("--end", metavar="DATE", default=None, help="Backtest end date")
     _add_common(pb)
     pb.set_defaults(handler=_handle_portfolio_backtest)
+
+    pb4 = port_sub.add_parser("backtest-v4", help="Weekly rebalance backtest (IS, v4 architecture)")
+    pb4.add_argument("--nav", type=float, default=20000, help="Starting NAV")
+    pb4.add_argument("--start", metavar="DATE", default=None, help="Backtest start date")
+    pb4.add_argument("--end", metavar="DATE", default=None, help="Backtest end date")
+    _add_common(pb4)
+    pb4.set_defaults(handler=_handle_portfolio_backtest_v4)
+
+    cmp = port_sub.add_parser("compare", help="Side-by-side v3 vs v4 IS backtest comparison")
+    cmp.add_argument("--start", metavar="DATE", default=None, help="Backtest start date")
+    cmp.add_argument("--end", metavar="DATE", default=None, help="Backtest end date")
+    _add_common(cmp)
+    cmp.set_defaults(handler=_handle_portfolio_compare)
 
     # --- validate ---
     val_p = subparsers.add_parser("validate", help="Validation framework")

@@ -14,6 +14,8 @@ Append-only record of all ingest operations.
 
 **2026-04-08 (session 12)** — v4 Step 8 complete. combiner.py: compute_net_forecast_v4() (phi*ic_weight blending, BOCPD override, vectorized). blender.py: blend_v4() (returns p_trending/p_choppy/p_stress/exposure_scalar instead of derived book weights). 18 new tests, 855 total passing. Created session_12.md.
 
+**2026-04-08 (session 13)** — v4 Steps 9+10 complete. Step 9: cli.py wired for run-book tf/ct/fc, backtest-v4, portfolio compare. Fixed bocpd_changepoint_prob bug in _run_pipeline(). Added _run_pipeline_v4(), _compute_backtest_metrics(), _handle_portfolio_compare(). Step 10: IS comparison -- v3 Sharpe=1.421 vs v4 Sharpe=0.329 over 321 weeks (expected: v4 is day-0 baseline with uniform IC weights, no autoresearch history). Created session_13.md.
+
 **2026-04-07 22:13 UTC** — Ingested source='experiments'.
 
 **2026-04-07 22:14 UTC** — Ingested source='analysis'.
