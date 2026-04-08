@@ -16,6 +16,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_09]] — v4 architecture implementation continuation. Steps 1 and 2 of `PRISM_v4_implementation_spec.md`
 - [[experiments/sessions/session_10]] — v4 architecture Steps 3 and 4 complete. TF (Trend Following) book replaces TFL+TFS.
 - [[experiments/sessions/session_11]] — v4 Steps 5-7: BOCPD (bocpd.py), scalar matrix M (templates.py), adaptive IC window (adaptive_window.py), JS IC weighting (ic_weighting.py). 48 new tests, 837 passing.
+- [[experiments/sessions/session_12]] — v4 Step 8: compute_net_forecast_v4() in combiner.py, blend_v4() in blender.py. phi*ic_weights blending. 18 new tests, 855 passing.
 
 ### Signals
 - [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book.

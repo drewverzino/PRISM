@@ -12,6 +12,8 @@ Append-only record of all ingest operations.
 
 **2026-04-08 (session 11)** — v4 Steps 5-7 complete. Step 5: bocpd.py (NIG conjugate prior, log-space streaming update, T_max=500, PI_STAR=0.80). Step 6: templates.py updated with SCALAR_MATRIX M (3x3, locked) and compute_regime_scalar(). Step 6A: adaptive_window.py (BOCPD MAP run-length -> W_t per book). Step 7: ic_weighting.py (James-Stein shrinkage within-book lam=0.30 and cross-book lam=0.20, floor delta=0.05, monthly refit). 48 new tests, 837 total passing. Created session_11.md.
 
+**2026-04-08 (session 12)** — v4 Step 8 complete. combiner.py: compute_net_forecast_v4() (phi*ic_weight blending, BOCPD override, vectorized). blender.py: blend_v4() (returns p_trending/p_choppy/p_stress/exposure_scalar instead of derived book weights). 18 new tests, 855 total passing. Created session_12.md.
+
 **2026-04-07 22:13 UTC** — Ingested source='experiments'.
 
 **2026-04-07 22:14 UTC** — Ingested source='analysis'.

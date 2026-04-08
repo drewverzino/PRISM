@@ -1,18 +1,14 @@
-"""Signal combination: net forecast per asset from 4 book scores × regime weights.
+"""Signal combination: net forecast per asset.
 
-Two-step process:
-1. **Normalize** each book's signal to a common target scale using rolling
-   vol-of-signal scaling (Carver's forecast scaling). This ensures all books
-   contribute equally when their regime weight is equal — a book that fires
-   at 0.19 every day and a book that fires at 0.10 occasionally both produce
-   mean |signal| ≈ target_scale after normalization.
+Two architectures supported:
 
-2. **Combine** the normalized signals using regime-conditional weights.
+v3 (legacy): 4-book (TFL, TFS, CTL, CTS) × regime-conditional weights from blender.
+v4 (current): 3-book (TF, CT, FC) × phi (SCALAR_MATRIX @ posterior) × IC-proportional
+  weights with James-Stein shrinkage. BOCPD override blends phi toward Stress
+  column when changepoint posterior pi_t > PI_STAR.
 
-Without normalization, TFL (fires 99.6% of days at mean 0.19) contributed 65%
-of the net forecast regardless of regime weights, making the regime architecture
-ineffective. CTL at 45% Choppy weight × 0.013 mean signal was swamped by
-TFL at 15% weight × 0.19.
+Both variants normalize book signals to a common scale before combining, so
+that regime weights (or phi) control the mix rather than raw signal magnitude.
 
 This module does NOT apply the exposure scalar — that belongs in the
 constructor step where it scales final position sizes.
@@ -23,7 +19,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.regime.templates import BOOKS
+from src.regime.templates import BOOKS, V4_BOOKS, SCALAR_MATRIX, compute_regime_scalar
+from src.regime.bocpd import apply_bocpd_override, PI_STAR
 
 
 # ---------------------------------------------------------------------------
@@ -208,3 +205,117 @@ def compute_net_forecast(
         result = result.mul(scale, axis=0)
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# v4 Net forecast — 3-book architecture
+# ---------------------------------------------------------------------------
+
+def compute_net_forecast_v4(
+    book_scores: dict[str, pd.DataFrame],
+    blended_posterior: pd.DataFrame,
+    bocpd_pi_t: pd.Series | None = None,
+    ic_book_weights: dict[str, float] | None = None,
+    normalize: bool = True,
+    target_scale: float = 0.50,
+) -> pd.DataFrame:
+    """Compute the net signed forecast per asset for the v4 3-book architecture.
+
+    Parameters
+    ----------
+    book_scores : dict[str, pd.DataFrame]
+        Mapping book name -> DataFrame (dates x symbols) in [-1, +1].
+        Keys must include "tf", "ct", "fc".
+    blended_posterior : pd.DataFrame
+        Output of ``RegimeBlender.blend_v4()``.
+        Columns: ``["p_trending", "p_choppy", "p_stress", "exposure_scalar"]``.
+    bocpd_pi_t : pd.Series, optional
+        Changepoint posterior pi_t in [0, 1], same index as blended_posterior.
+        When pi_t > PI_STAR, phi is blended toward the Stress column of M.
+        If None, no BOCPD override is applied.
+    ic_book_weights : dict[str, float], optional
+        JS-shrunk cross-book weights from ``compute_book_weights()``.
+        Must have keys "tf", "ct", "fc" and sum to 1.0.
+        If None, uniform weights (1/3 each) are used.
+    normalize : bool
+        If True (default), normalize book signals to ``target_scale`` before
+        combining. Recommended — ensures regime phi controls the mix.
+    target_scale : float
+        Target mean |signal| for normalization. Default 0.50.
+
+    Returns
+    -------
+    pd.DataFrame
+        Shape (dates x symbols). Net forecast per asset, in [-1, +1].
+        Does NOT apply the exposure scalar — do that in constructor.py.
+
+    Combination formula (per date d)
+    ---------------------------------
+        phi[d]         = SCALAR_MATRIX @ posterior[d]          # (3,) regime scalars
+        phi[d]         = apply_bocpd_override(phi, pi_t[d], M) # BOCPD adjustment
+        ic             = [ic_tf, ic_ct, ic_fc]                 # (3,) JS-shrunk weights
+        raw_w[d]       = phi[d] * ic                           # element-wise product
+        final_w[d]     = raw_w[d] / sum(raw_w[d])             # normalize to sum=1
+        forecast[d, s] = sum_i final_w[d, i] * book_score_i[d, s]
+    """
+    # Validate book keys
+    missing = set(V4_BOOKS) - set(book_scores)
+    if missing:
+        raise ValueError(f"Missing v4 books: {missing}. Expected {V4_BOOKS}.")
+
+    if normalize:
+        scores = normalize_book_signals(
+            {k: book_scores[k] for k in V4_BOOKS},
+            target_scale=target_scale,
+        )
+    else:
+        scores = {k: book_scores[k] for k in V4_BOOKS}
+
+    # Default IC weights: uniform
+    if ic_book_weights is None:
+        ic_arr = np.ones(3) / 3.0
+    else:
+        ic_arr = np.array([ic_book_weights[b] for b in V4_BOOKS], dtype=float)
+        ic_arr = ic_arr / (ic_arr.sum() + 1e-12)  # renormalize for safety
+
+    # Align all book score dataframes to the posterior index
+    dates = blended_posterior.index
+    ref_cols = next(iter(scores.values())).columns.tolist()
+
+    # Pre-align scores to (dates x symbols) once
+    aligned: dict[str, pd.DataFrame] = {
+        b: scores[b].reindex(index=dates, columns=ref_cols).fillna(0.0)
+        for b in V4_BOOKS
+    }
+
+    # Pre-extract posterior columns
+    post_matrix = blended_posterior[["p_trending", "p_choppy", "p_stress"]].values  # (T, 3)
+
+    # BOCPD pi_t aligned to dates
+    if bocpd_pi_t is not None:
+        pi_arr = bocpd_pi_t.reindex(dates).fillna(0.0).values
+    else:
+        pi_arr = np.zeros(len(dates))
+
+    # Build per-date final weights matrix (T, 3)
+    final_weights = np.zeros((len(dates), 3))
+    for t_idx in range(len(dates)):
+        posterior = post_matrix[t_idx]
+        phi = compute_regime_scalar(posterior)
+        phi = apply_bocpd_override(phi, float(pi_arr[t_idx]), SCALAR_MATRIX)
+        raw_w = phi * ic_arr
+        total = raw_w.sum()
+        if total < 1e-12:
+            final_weights[t_idx] = ic_arr  # fallback to IC weights
+        else:
+            final_weights[t_idx] = raw_w / total
+
+    # Vectorised net forecast: sum_i w_i * score_i
+    score_matrix = np.stack(
+        [aligned[b].values for b in V4_BOOKS], axis=2
+    )  # (T, S, 3)
+
+    # final_weights[:, None, :] broadcasts to (T, 1, 3), multiply then sum over books
+    net = (score_matrix * final_weights[:, np.newaxis, :]).sum(axis=2)  # (T, S)
+
+    return pd.DataFrame(net, index=dates, columns=ref_cols)
