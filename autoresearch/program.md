@@ -132,16 +132,18 @@ uv run python autoresearch/evaluate.py
 signal_score = mean_book_ic_at_natural_horizon - 0.3 * avg_corr
 ```
 
-Book-specific IC horizons: {tfl: 7d, tfs: 3d, ctl: 7d, cts: 28d}
+Book-specific IC horizons: {tf: 5d, ct: 21d, fc: 7d}
 
-These horizons are derived from Tier 2 IC decay curves and are FIXED evaluation
+These horizons are fixed from theory (spec Section 12) and are FIXED evaluation
 infrastructure — only changed between sessions with human approval, not during
-autoresearch runs. If the diagnostic (Section 5.5) shows peaks have shifted,
+autoresearch runs. If the diagnostic shows peaks have shifted materially,
 the agent notes this in understanding.md for human review.
 
-Changes from v1 evaluation:
-- Book-specific IC horizons replace the uniform 7d horizon
-- Correlation penalty reduced from 0.5 to 0.3 (avg_corr is 0.082; 0.5 over-dominated)
+Changes from v3 evaluation:
+- v4 3-book architecture (TF, CT, FC) replaces v3 4-book (TFL, TFS, CTL, CTS)
+- IC horizons updated to {tf: 5d, ct: 21d, fc: 7d} from spec Section 12
+- PARAM_BUDGET increased from 15 to 25 to reflect v4 parameter count
+- SHORT_ONLY_BOOKS removed — all books apply to full asset universe
 
 Infrastructure (Spearman IC, pairwise correlation, overfitting flags, parameter budget)
 stays identical.
@@ -197,18 +199,19 @@ caught by Sortino. The CPCV multiplier ensures OOS robustness.
 
 **Track 1: Signal Improvement** (Tier A)
 Modify existing signal components: gating logic, scaling formulas,
-multi-confirm thresholds, window parameters within existing signals.
+prior weights, window parameters within existing signals.
 
 Targets include but are not limited to:
-- TFL: TSMOM lookback blend, OI confirmation logic, breadth signal
-- TFS: Funding rate decline detection, breadth deterioration sensitivity
-- CTL: MVRV/NUPL cycle detection, liquidation cascade identification
-- CTS: Google Trends FOMO detection, leverage crowding sensitivity
+- TF: TSMOM window blend (7/21/63d prior weights), OI momentum confirmation
+  window, XS momentum lookback, BTC lead-lag window, breadth signal window
+- CT: MVRV cycle history window, liquidation cascade timing window, DVOL fear
+  threshold, IV skew sensitivity (BTC/ETH), OI percentile window
+- FC: Funding carry averaging window, persistence fraction window, relative
+  funding XS ranking sensitivity, CME basis signal (BTC only), VRP window
 
-Techniques: exponential decay, adaptive window sizing based on vol regime,
-volume-weighted variants, Parkinson vol-adjusted momentum.
-
-Reset from exhaustion due to new evaluation function.
+Techniques: exponential decay weighting over momentum windows, adaptive window
+sizing based on realized vol regime, volume-weighted signal variants,
+Parkinson vol-adjusted signal scaling.
 
 **Track 2: Signal Expansion** (Tier A)
 Add new signal components or replace weak ones.
@@ -219,19 +222,19 @@ Signal families to explore (use ONLY data already in the database):
 
 | Family | Data source in DB | Potential signal | Target book |
 |--------|-------------------|------------------|-------------|
-| Carry | `funding_rate` | Funding rate level as carry proxy | TFL, CTL |
-| Carry momentum | `funding_rate` | 7d change in funding rate | TFS, CTS |
-| Basis carry | `cme_basis` | CME futures basis as carry signal | TFL |
+| Carry | `funding_rate` | Funding rate level as carry proxy | FC, CT |
+| Carry momentum | `funding_rate` | 7d change in funding rate | FC, TF |
+| Basis carry | `cme_basis` | CME futures basis as carry signal | FC |
 | Macro regime | `vix`, `dxy`, `tips_10y` | Cross-asset risk-on/off | All books |
-| Macro momentum | `vix`, `dxy` | Rate of change in macro indicators | TFL, TFS |
-| Sentiment momentum | `fear_greed` | Fear & Greed rate of change | CTL, CTS |
-| Vol premium | `dvol` + realized vol | Implied minus realized vol | CTL, CTS |
+| Macro momentum | `vix`, `dxy` | Rate of change in macro indicators | TF, FC |
+| Sentiment momentum | `fear_greed` | Fear & Greed rate of change | CT |
+| Vol premium | `dvol` + realized vol | Implied minus realized vol | CT, FC |
 | Vol regime | `dvol` | DVOL level as volatility regime proxy | All books |
-| Microstructure | `liquidations` | Liquidation clustering / intensity | CTL, TFS |
-| OI structure | `open_interest` | OI term structure slope proxy | TFL, TFS |
-| Leverage | `leverage_ratio` | Leverage ratio extremes | CTS |
-| Position crowding | `long_short_ratio` | L/S ratio extremes | CTL, CTS |
-| On-chain cycle | `mvrv`, `nupl` | MVRV momentum (frac-diffed) | CTL, CTS |
+| Microstructure | `liquidations` | Liquidation clustering / intensity | CT, TF |
+| OI structure | `open_interest` | OI term structure slope proxy | TF, FC |
+| Leverage | `leverage_ratio` | Leverage ratio extremes | CT |
+| Position crowding | `long_short_ratio` | L/S ratio extremes | CT |
+| On-chain cycle | `mvrv`, `nupl` | MVRV momentum (frac-diffed) | CT |
 
 Reset from exhaustion due to new evaluation function.
 

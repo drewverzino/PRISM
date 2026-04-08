@@ -44,10 +44,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.config import DB_PATH, DEFAULT_SYMBOLS  # noqa: E402
 from src.data.features import FeatureStore  # noqa: E402
 from src.data.store import DataStore  # noqa: E402
-from src.signals.books.ctl import CTLBook  # noqa: E402
-from src.signals.books.cts import CTSBook  # noqa: E402
-from src.signals.books.tfl import TFLBook  # noqa: E402
-from src.signals.books.tfs import TFSBook  # noqa: E402
+from src.signals.books.ct import CTBook  # noqa: E402
+from src.signals.books.fc import FCBook  # noqa: E402
+from src.signals.books.tf import TFBook  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -67,8 +66,8 @@ IC_UNSTABLE_RATIO = 2.0             # rolling std > 2× |mean IC|
 IC_RARELY_POSITIVE_THRESHOLD = 0.40  # < 40% windows positive
 HIGH_TURNOVER_THRESHOLD = 5.0       # annualized > 500% (expressed as decimal)
 
-# Books restricted to BTC/ETH (short-side venue constraint)
-SHORT_ONLY_BOOKS = {"tfs", "cts"}
+# All v4 books apply to all assets; BTC/ETH-only features return NaN for alts
+# and are handled by IC weighting renormalization. No SHORT_ONLY_BOOKS in v4.
 
 
 # ---------------------------------------------------------------------------
@@ -368,12 +367,11 @@ def evaluate_robustness() -> None:
 
         fs = FeatureStore(store, DEFAULT_SYMBOLS, is_start, is_end)
 
-        # --- Run all four books ---
+        # --- Run all three v4 books ---
         books = {
-            "tfl": TFLBook(),
-            "tfs": TFSBook(),
-            "ctl": CTLBook(),
-            "cts": CTSBook(),
+            "tf": TFBook(),
+            "ct": CTBook(),
+            "fc": FCBook(),
         }
 
         book_outputs: dict[str, pd.DataFrame] = {}
@@ -420,7 +418,7 @@ def evaluate_robustness() -> None:
     print(f"timestamp: {timestamp}")
     print(f"is_period: {is_start} to {is_end}")
 
-    for name in ("tfl", "tfs", "ctl", "cts"):
+    for name in ("tf", "ct", "fc"):
         r = results[name]
         ic = r.ic_decay
         ri = r.rolling_ic

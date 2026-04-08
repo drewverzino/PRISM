@@ -9,7 +9,7 @@ import pytest
 def test_book_ic_horizons_defined():
     """BOOK_IC_HORIZONS dict exists with correct values."""
     from autoresearch.evaluate import BOOK_IC_HORIZONS
-    assert BOOK_IC_HORIZONS == {"tfl": 7, "tfs": 3, "ctl": 7, "cts": 28}
+    assert BOOK_IC_HORIZONS == {"tf": 5, "ct": 21, "fc": 7}
 
 
 def test_correlation_penalty():

@@ -49,36 +49,53 @@ from src.config import DB_PATH, DEFAULT_SYMBOLS  # noqa: E402
 from src.data.features import FeatureStore  # noqa: E402
 from src.data.store import DataStore  # noqa: E402
 from src.signals.base import validate_forecast  # noqa: E402
-from src.signals.books.ctl import CTLBook  # noqa: E402
-from src.signals.books.cts import CTSBook  # noqa: E402
-from src.signals.books.tfl import TFLBook  # noqa: E402
-from src.signals.books.tfs import TFSBook  # noqa: E402
+from src.signals.books.ct import CTBook  # noqa: E402
+from src.signals.books.fc import FCBook  # noqa: E402
+from src.signals.books.tf import TFBook  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Constants — DO NOT MODIFY
 # ---------------------------------------------------------------------------
-IC_HORIZON = 7  # days — matches weekly rebalance cadence (default / fallback)
-BOOK_IC_HORIZONS = {"tfl": 7, "tfs": 3, "ctl": 7, "cts": 28}  # per-book horizons from IC decay curves
-CORR_PENALTY = 0.3  # diversity penalty weight (reduced from 0.5; avg_corr now ~0.082)
+BOOK_IC_HORIZONS = {"tf": 5, "ct": 21, "fc": 7}  # per-book horizons from spec Section 12
+CORR_PENALTY = 0.3  # diversity penalty weight
 IS_FRACTION = 0.80  # first 80% of data is in-sample
-PARAM_BUDGET = 15  # maximum free parameters (spec Table 11.4)
+PARAM_BUDGET = 25  # maximum free parameters (spec Section 12 budget)
 
 # Current parameter registry.  Each entry = one free parameter.
 # Agent must update this when adding/removing parameters.
+# All values are fixed from literature or theory (spec Section 12) — never tune on IS results.
 PARAM_REGISTRY: dict[str, str] = {
-    "tsmom_7d_weight": "TFL TSMOM 7d blend weight (0.25)",
-    "tsmom_14d_weight": "TFL TSMOM 14d blend weight (0.35)",
-    "tsmom_28d_weight": "TFL TSMOM 28d blend weight (0.40)",
-    "xsmom_lookback": "TFL XSMOM 21d lookback",
-    "oi_confirm_window": "TFL OI delta 7d window",
-    "breadth_ma_window": "TFL breadth 50d MA window",
-    "tfs_funding_window": "TFS funding rate 14d window",
-    "ctl_mvrv_frac_d": "CTL fractional diff d=0.4",
-    "ctl_funding_threshold": "CTL extreme funding -40% APR",
-    "cts_funding_window": "CTS sustained funding 21d window",
-    "cts_google_trend_pctchg": "CTS Google Trends 4-week pct_change",
-    "zscore_window_63d": "Global z-score normalization window 63d",
-    "activation_threshold": "CTL/CTS activation threshold 0.462",
+    # TF book
+    "tsmom_7d_window":           "TF TSMOM 7d momentum window (prior weight 2×)",
+    "tsmom_21d_window":          "TF TSMOM 21d momentum window (prior weight 2×)",
+    "tsmom_63d_window":          "TF TSMOM 63d momentum window (prior weight 2×)",
+    "oi_momentum_window":        "TF OI momentum 14d window (prior weight 2×)",
+    "xsmom_window":              "TF XS momentum 21d cross-sectional lookback",
+    "btc_leadlag_window":        "TF BTC lead-lag 7d lookback",
+    "tf_estimation_window":      "TF adaptive IC estimation window W=63d",
+    "tf_ic_horizon":             "TF book IC horizon h=5d (fixed from theory)",
+    # CT book
+    "ct_mvrv_history":           "CT MVRV history window 504d (2-year cycle)",
+    "ct_funding_window":         "CT funding trailing avg 14d",
+    "ct_liquidation_window":     "CT liquidation cascade 7d",
+    "ct_estimation_window":      "CT adaptive IC estimation window W=84d",
+    "ct_ic_horizon":             "CT book IC horizon h=21d (fixed from theory)",
+    # FC book
+    "fc_funding_carry_window":   "FC funding carry 14d avg",
+    "fc_persistence_window":     "FC funding persistence 21d",
+    "fc_estimation_window":      "FC adaptive IC estimation window W=70d",
+    "fc_ic_horizon":             "FC book IC horizon h=7d (fixed from theory)",
+    # IC weighting (locked — never tune on backtest results)
+    "lambda_within":             "JS shrinkage within-book λ=0.30",
+    "lambda_cross":              "JS shrinkage cross-book λ=0.20",
+    "feature_floor_delta":       "IC weight floor δ=0.05",
+    # BOCPD (locked from theory — Adams & MacKay 2007)
+    "bocpd_hazard_rate":         "BOCPD constant hazard 1/252 (1-year expected run)",
+    "bocpd_pi_star":             "BOCPD alarm threshold π*=0.80",
+    # Global
+    "ts_standardization_window": "TS z-score normalization window 252d",
+    "cusum_threshold":           "CUSUM symmetric filter threshold 0.05",
+    "vol_target":                "Portfolio vol target σ=0.15",
 }
 
 # Overfitting thresholds
@@ -94,12 +111,12 @@ MAX_AVG_CORR = 0.50  # average pairwise |corr| above this = over-concentrated
 def _compute_book_ic(
     book_scores: pd.DataFrame,
     close_panel: pd.DataFrame,
-    horizon: int = IC_HORIZON,
+    horizon: int = 7,
 ) -> float:
     """Mean Spearman rank IC of book scores vs forward returns.
 
-    Uses the supplied horizon (default: IC_HORIZON).  Computed per-symbol,
-    then averaged.  NaN symbols are excluded.
+    Horizon is passed explicitly from BOOK_IC_HORIZONS at each call site.
+    Computed per-symbol, then averaged.  NaN symbols are excluded.
     """
     fwd_ret = close_panel.pct_change(horizon).shift(-horizon)
     ics: list[float] = []
@@ -232,32 +249,23 @@ def evaluate() -> None:
 
         fs = FeatureStore(store, DEFAULT_SYMBOLS, is_start, is_end)
 
-        # --- 3. Run all four books ---
+        # --- 3. Run all three v4 books ---
+        # BTC/ETH-only features (gex, options_cpv, dvol, iv_skew, vrp, cme_basis)
+        # return NaN for alts — validate_forecast allows up to 50% NaN per column,
+        # and IC weighting renormalizes over available features automatically.
         books = {
-            "tfl": TFLBook(),
-            "tfs": TFSBook(),
-            "ctl": CTLBook(),
-            "cts": CTSBook(),
+            "tf": TFBook(),
+            "ct": CTBook(),
+            "fc": FCBook(),
         }
 
         book_outputs: dict[str, pd.DataFrame] = {}
         book_errors: dict[str, str] = {}
 
-        # Books that are structurally limited to BTC/ETH (short-side venue
-        # constraint) will have >50% NaN across the full 5-asset universe.
-        # Validate only the applicable columns for these books.
-        SHORT_ONLY_BOOKS = {"tfs", "cts"}
-
         for name, book in books.items():
             try:
                 scores = book.compute(fs)
-                if name in SHORT_ONLY_BOOKS:
-                    # Validate only BTC/ETH columns (short-side constraint)
-                    applicable = [c for c in ["BTC", "ETH"] if c in scores.columns]
-                    if applicable:
-                        validate_forecast(scores[applicable], name)
-                else:
-                    validate_forecast(scores, name)
+                validate_forecast(scores, name)
                 book_outputs[name] = scores
             except Exception as e:
                 book_errors[name] = str(e)
@@ -272,7 +280,7 @@ def evaluate() -> None:
             if scores.empty:
                 book_ics[name] = 0.0
             else:
-                h = BOOK_IC_HORIZONS.get(name, IC_HORIZON)
+                h = BOOK_IC_HORIZONS.get(name, 7)
                 book_ics[name] = _compute_book_ic(scores, close_panel, horizon=h)
 
         mean_ic = float(np.mean(list(book_ics.values())))
@@ -324,7 +332,7 @@ def evaluate() -> None:
     print(f"test_status: {test_status}")
     if test_detail:
         print(f"test_detail: {test_detail[:200]}")
-    for name in ["tfl", "tfs", "ctl", "cts"]:
+    for name in ["tf", "ct", "fc"]:
         h = BOOK_IC_HORIZONS[name]
         print(f"{name}_ic ({h}d): {book_ics.get(name, 0.0):.6f}")
     print(f"mean_ic: {mean_ic:.6f}")

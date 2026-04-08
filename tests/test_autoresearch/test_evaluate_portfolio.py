@@ -74,10 +74,10 @@ def test_veto_gates():
     """check_veto_gates flags PBO>=0.30, negative book IC, max_dd<-0.40, etc."""
     from autoresearch.evaluate_portfolio import check_veto_gates
 
-    # All-pass case
+    # All-pass case (v4 book names)
     flags = check_veto_gates(
         pbo=0.25,
-        book_ics={"tfl": 0.05, "tfs": 0.03, "ctl": 0.04, "cts": 0.02},
+        book_ics={"tf": 0.05, "ct": 0.04, "fc": 0.03},
         avg_corr=0.10,
         realized_vol=0.15,
         max_dd=-0.25,
@@ -87,7 +87,7 @@ def test_veto_gates():
     # PBO >= 0.30 should flag
     flags = check_veto_gates(
         pbo=0.35,
-        book_ics={"tfl": 0.05},
+        book_ics={"tf": 0.05},
         avg_corr=0.10,
         realized_vol=0.15,
         max_dd=-0.25,
@@ -99,7 +99,7 @@ def test_veto_gates():
     # Negative book IC should flag
     flags = check_veto_gates(
         pbo=0.20,
-        book_ics={"tfl": -0.02, "tfs": 0.03},
+        book_ics={"tf": -0.02, "ct": 0.03},
         avg_corr=0.10,
         realized_vol=0.15,
         max_dd=-0.25,
@@ -111,7 +111,7 @@ def test_veto_gates():
     # max_dd < -0.40 should flag
     flags = check_veto_gates(
         pbo=0.20,
-        book_ics={"tfl": 0.05},
+        book_ics={"tf": 0.05},
         avg_corr=0.10,
         realized_vol=0.15,
         max_dd=-0.45,
@@ -123,7 +123,7 @@ def test_veto_gates():
     # avg_corr >= 0.20 should flag
     flags = check_veto_gates(
         pbo=0.20,
-        book_ics={"tfl": 0.05},
+        book_ics={"tf": 0.05},
         avg_corr=0.25,
         realized_vol=0.15,
         max_dd=-0.25,
@@ -135,7 +135,7 @@ def test_veto_gates():
     # realized_vol out of range should flag
     flags = check_veto_gates(
         pbo=0.20,
-        book_ics={"tfl": 0.05},
+        book_ics={"tf": 0.05},
         avg_corr=0.10,
         realized_vol=0.05,
         max_dd=-0.25,

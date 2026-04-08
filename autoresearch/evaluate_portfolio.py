@@ -47,6 +47,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 
 # ---------------------------------------------------------------------------
 # Project root on path (mirrors evaluate.py)
@@ -57,20 +58,20 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.config import DB_PATH, DEFAULT_SYMBOLS  # noqa: E402
 from src.data.features import FeatureStore  # noqa: E402
 from src.data.store import DataStore  # noqa: E402
-from src.portfolio.combiner import compute_net_forecast  # noqa: E402
+from src.portfolio.combiner import compute_net_forecast_v4  # noqa: E402
 from src.portfolio.constructor import (  # noqa: E402
     apply_granularity_filter,
     compute_target_weights,
 )
 from src.portfolio.conviction import compute_conviction  # noqa: E402
-from src.portfolio.cusum import symmetric_cusum_filter  # noqa: E402
 from src.regime.blender import RegimeBlender  # noqa: E402
+from src.regime.bocpd import compute_bocpd  # noqa: E402
 from src.regime.hmm import RegimeHMM, build_hmm_features  # noqa: E402
 from src.regime.rule_based import RuleBasedClassifier  # noqa: E402
-from src.signals.books.ctl import CTLBook  # noqa: E402
-from src.signals.books.cts import CTSBook  # noqa: E402
-from src.signals.books.tfl import TFLBook  # noqa: E402
-from src.signals.books.tfs import TFSBook  # noqa: E402
+from src.signals.books.ct import CTBook  # noqa: E402
+from src.signals.books.fc import FCBook  # noqa: E402
+from src.signals.books.tf import TFBook  # noqa: E402
+from src.signals.ic_weighting import compute_book_weights  # noqa: E402
 from src.validation.cpcv import run_cpcv  # noqa: E402
 from src.validation.pbo import compute_pbo  # noqa: E402
 
@@ -215,6 +216,32 @@ def _read_previous_tier3() -> dict | None:
     return last
 
 
+# v4 book IC horizons (spec Section 12)
+_BOOK_IC_HORIZONS: dict[str, int] = {"tf": 5, "ct": 21, "fc": 7}
+
+
+def _full_period_ic(
+    scores: pd.DataFrame,
+    close_panel: pd.DataFrame,
+    horizon: int,
+) -> float:
+    """Full-period mean Spearman IC (mirrors evaluate.py's _compute_book_ic)."""
+    fwd_ret = close_panel.pct_change(horizon).shift(-horizon)
+    ics: list[float] = []
+    for sym in scores.columns:
+        if sym not in fwd_ret.columns:
+            continue
+        sig = scores[sym].dropna()
+        fwd = fwd_ret[sym].reindex(sig.index).dropna()
+        common = sig.index.intersection(fwd.index)
+        if len(common) < 30:
+            continue
+        rho, _ = spearmanr(sig.loc[common], fwd.loc[common])
+        if not np.isnan(rho):
+            ics.append(rho)
+    return float(np.mean(ics)) if ics else 0.0
+
+
 # ---------------------------------------------------------------------------
 # Core pipeline runner (mirrors _run_pipeline in cli.py exactly)
 # ---------------------------------------------------------------------------
@@ -235,31 +262,41 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
         Weekly portfolio log-returns (net of 12 bps round-trip cost),
         indexed by rebalance dates.
     """
-    # --- 1. Book scores ---
+    # --- 1. Book scores (v4: TF, CT, FC) ---
     book_scores = {
-        "tfl": TFLBook().compute(fs),
-        "tfs": TFSBook().compute(fs),
-        "ctl": CTLBook().compute(fs),
-        "cts": CTSBook().compute(fs),
+        "tf": TFBook().compute(fs),
+        "ct": CTBook().compute(fs),
+        "fc": FCBook().compute(fs),
     }
 
-    # --- 2. CUSUM filter ---
-    btc_returns = fs.log_returns("BTC", 1)
-    cusum_events = symmetric_cusum_filter(btc_returns, threshold=0.05)
-
-    # --- 3. Regime ---
+    # --- 2. Regime: rule-based + HMM + blend_v4 ---
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
     _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
-    regime_weights = RegimeBlender().blend(
+    blended_posterior = RegimeBlender().blend_v4(
         rule_states, hmm_post.reindex(rule_states.index)
     )
 
-    # --- 4. Net forecast + conviction ---
-    net_forecast = compute_net_forecast(
-        book_scores, regime_weights, cusum_events=cusum_events
+    # --- 3. IC book weights (full-period aggregate IC → JS shrinkage) ---
+    close_panel = fs.price_panel()
+    per_book_ic = {
+        b: _full_period_ic(book_scores[b], close_panel, horizon=_BOOK_IC_HORIZONS[b])
+        for b in ("tf", "ct", "fc")
+    }
+    ic_book_weights = compute_book_weights(per_book_ic)
+
+    # --- 4. BOCPD changepoint posterior ---
+    btc_returns = fs.log_returns("BTC", 1)
+    bocpd_pi_t = compute_bocpd(btc_returns, hazard_lambda=1.0 / 252)
+
+    # --- 5. Net forecast + conviction (v4) ---
+    net_forecast = compute_net_forecast_v4(
+        book_scores,
+        blended_posterior,
+        bocpd_pi_t=bocpd_pi_t,
+        ic_book_weights=ic_book_weights,
     )
-    conviction = compute_conviction(net_forecast, regime_weights, fs)
+    conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
     # --- 5. Weekly rebalance loop ---
     dates = net_forecast.index[100:]   # skip 100-bar burn-in
@@ -288,8 +325,8 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
         })
 
         exposure = (
-            regime_weights.loc[dt, "exposure_scalar"]
-            if dt in regime_weights.index
+            blended_posterior.loc[dt, "exposure_scalar"]
+            if dt in blended_posterior.index
             else 0.7
         )
 

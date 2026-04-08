@@ -19,8 +19,9 @@ def test_pipeline_result_fields():
         "net_forecast",
         "conviction",
         "n_weeks",
-        "regime_weights_df",
-        "cusum_events",
+        "blended_posterior",
+        "bocpd_pi_t",
+        "ic_book_weights",
     }
     from dataclasses import fields as dc_fields
 

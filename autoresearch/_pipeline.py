@@ -28,6 +28,7 @@ from typing import Optional
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 
 # ---------------------------------------------------------------------------
 # Project root on path (allows running this module standalone and from tests)
@@ -37,20 +38,20 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from src.data.features import FeatureStore  # noqa: E402
-from src.portfolio.combiner import compute_net_forecast  # noqa: E402
+from src.portfolio.combiner import compute_net_forecast_v4  # noqa: E402
 from src.portfolio.constructor import (  # noqa: E402
     apply_granularity_filter,
     compute_target_weights,
 )
 from src.portfolio.conviction import compute_conviction  # noqa: E402
-from src.portfolio.cusum import symmetric_cusum_filter  # noqa: E402
 from src.regime.blender import RegimeBlender  # noqa: E402
+from src.regime.bocpd import compute_bocpd  # noqa: E402
 from src.regime.hmm import RegimeHMM, build_hmm_features  # noqa: E402
 from src.regime.rule_based import RuleBasedClassifier  # noqa: E402
-from src.signals.books.ctl import CTLBook  # noqa: E402
-from src.signals.books.cts import CTSBook  # noqa: E402
-from src.signals.books.tfl import TFLBook  # noqa: E402
-from src.signals.books.tfs import TFSBook  # noqa: E402
+from src.signals.books.ct import CTBook  # noqa: E402
+from src.signals.books.fc import FCBook  # noqa: E402
+from src.signals.books.tf import TFBook  # noqa: E402
+from src.signals.ic_weighting import compute_book_weights  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Constants — must match production pipeline in evaluate_portfolio.py
@@ -59,6 +60,9 @@ COST_PER_TURNOVER: float = 0.0012   # 12 bps round-trip
 BURN_IN: int = 100                   # bars dropped from the front of the series
 REBALANCE_FREQ: int = 7              # resample every N daily bars
 NAV_DEFAULT: float = 20_000          # default portfolio NAV for granularity filter
+
+# v4 book IC horizons (spec Section 12, fixed from theory)
+_BOOK_IC_HORIZONS: dict[str, int] = {"tf": 5, "ct": 21, "fc": 7}
 
 
 # ---------------------------------------------------------------------------
@@ -89,11 +93,14 @@ class PipelineResult:
         Conviction DataFrame (dates x symbols), values in [0, 1].
     n_weeks:
         Number of rebalance periods in the backtest.
-    regime_weights_df:
-        Full regime weights DataFrame from the blender
-        (includes tfl/tfs/ctl/cts/exposure_scalar columns).
-    cusum_events:
-        DatetimeIndex (or Index) of CUSUM event dates on BTC returns.
+    blended_posterior:
+        v4 blender output: columns [p_trending, p_choppy, p_stress, exposure_scalar].
+        posterior columns sum to 1.0 per row.
+    bocpd_pi_t:
+        BOCPD changepoint posterior per daily bar, pd.Series in [0, 1].
+    ic_book_weights:
+        JS-shrunk cross-book weights computed from full-period IC.
+        Keys: "tf", "ct", "fc"; values sum to 1.0.
     mean_abs_forecast:
         Mean |net_forecast| across all dates and symbols (sizing chain diagnostic).
     mean_conviction:
@@ -115,8 +122,9 @@ class PipelineResult:
     net_forecast: pd.DataFrame
     conviction: pd.DataFrame
     n_weeks: int
-    regime_weights_df: pd.DataFrame
-    cusum_events: pd.Index
+    blended_posterior: pd.DataFrame   # v4: [p_trending, p_choppy, p_stress, exposure_scalar]
+    bocpd_pi_t: pd.Series             # changepoint posterior per daily bar
+    ic_book_weights: dict[str, float]  # JS-shrunk cross-book weights {tf, ct, fc}
 
     # Sizing chain diagnostics
     mean_abs_forecast: float = 0.0
@@ -124,6 +132,36 @@ class PipelineResult:
     mean_exposure_scalar: float = 0.0
     mean_abs_weight: float = 0.0
     pct_granularity_killed: float = 0.0
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _full_period_ic(
+    scores: pd.DataFrame,
+    close_panel: pd.DataFrame,
+    horizon: int,
+) -> float:
+    """Full-period mean Spearman IC (mirrors evaluate.py's _compute_book_ic).
+
+    Used to compute aggregate per-book IC for compute_book_weights().
+    Pools all available IS dates rather than using a rolling window.
+    """
+    fwd_ret = close_panel.pct_change(horizon).shift(-horizon)
+    ics: list[float] = []
+    for sym in scores.columns:
+        if sym not in fwd_ret.columns:
+            continue
+        sig = scores[sym].dropna()
+        fwd = fwd_ret[sym].reindex(sig.index).dropna()
+        common = sig.index.intersection(fwd.index)
+        if len(common) < 30:
+            continue
+        rho, _ = spearmanr(sig.loc[common], fwd.loc[common])
+        if not np.isnan(rho):
+            ics.append(rho)
+    return float(np.mean(ics)) if ics else 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -173,47 +211,62 @@ def run_backtest_pipeline(
         symbols = list(fs.symbols)
 
     # ------------------------------------------------------------------
-    # 1. Book scores
+    # 1. Book scores (v4: TF, CT, FC)
     # ------------------------------------------------------------------
     if book_scores is None:
         book_scores = {
-            "tfl": TFLBook().compute(fs),
-            "tfs": TFSBook().compute(fs),
-            "ctl": CTLBook().compute(fs),
-            "cts": CTSBook().compute(fs),
+            "tf": TFBook().compute(fs),
+            "ct": CTBook().compute(fs),
+            "fc": FCBook().compute(fs),
         }
 
     # ------------------------------------------------------------------
-    # 2. CUSUM filter on BTC daily log-returns
-    # ------------------------------------------------------------------
-    btc_returns = fs.log_returns("BTC", 1)
-    cusum_events = symmetric_cusum_filter(btc_returns, threshold=0.05)
-
-    # ------------------------------------------------------------------
-    # 3. Regime: rule-based + HMM + blend
+    # 2. Regime: rule-based + HMM + blend_v4
     # ------------------------------------------------------------------
     rule_states = RuleBasedClassifier().compute(fs)
     hmm_features = build_hmm_features(fs)
     _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(hmm_features)
-    regime_weights_df = RegimeBlender().blend(
+    blended_posterior = RegimeBlender().blend_v4(
         rule_states, hmm_post.reindex(rule_states.index)
     )
 
-    # Dominant regime label per date (highest weight column among tfl/tfs/ctl/cts)
-    book_cols = ["tfl", "tfs", "ctl", "cts"]
-    _regime_book_weights = regime_weights_df[book_cols]
-    regime_labels = _regime_book_weights.idxmax(axis=1).rename("regime_label")
-
-    # ------------------------------------------------------------------
-    # 4. Net forecast + conviction
-    # ------------------------------------------------------------------
-    net_forecast = compute_net_forecast(
-        book_scores, regime_weights_df, cusum_events=cusum_events
+    # Dominant regime label per date: argmax of the three posterior columns
+    regime_labels = (
+        blended_posterior[["p_trending", "p_choppy", "p_stress"]]
+        .idxmax(axis=1)
+        .str.replace("p_", "", regex=False)
+        .rename("regime_label")
     )
-    conviction = compute_conviction(net_forecast, regime_weights_df, fs)
 
     # ------------------------------------------------------------------
-    # 5. Weekly rebalance loop
+    # 3. IC book weights (full-period aggregate IC → JS shrinkage)
+    # ------------------------------------------------------------------
+    close_panel = fs.price_panel()
+    per_book_ic = {
+        b: _full_period_ic(book_scores[b], close_panel, horizon=_BOOK_IC_HORIZONS[b])
+        for b in ("tf", "ct", "fc")
+    }
+    ic_book_weights = compute_book_weights(per_book_ic)
+
+    # ------------------------------------------------------------------
+    # 4. BOCPD changepoint posterior on BTC daily log-returns
+    # ------------------------------------------------------------------
+    btc_returns = fs.log_returns("BTC", 1)
+    bocpd_pi_t = compute_bocpd(btc_returns, hazard_lambda=1.0 / 252)
+
+    # ------------------------------------------------------------------
+    # 5. Net forecast + conviction (v4)
+    # ------------------------------------------------------------------
+    net_forecast = compute_net_forecast_v4(
+        book_scores,
+        blended_posterior,
+        bocpd_pi_t=bocpd_pi_t,
+        ic_book_weights=ic_book_weights,
+    )
+    conviction = compute_conviction(net_forecast, blended_posterior, fs)
+
+    # ------------------------------------------------------------------
+    # 6. Weekly rebalance loop
     # ------------------------------------------------------------------
     all_dates = net_forecast.index[BURN_IN:]
     if end_idx is not None:
@@ -248,8 +301,8 @@ def run_backtest_pipeline(
         })
 
         exposure = float(
-            regime_weights_df.loc[dt, "exposure_scalar"]
-            if dt in regime_weights_df.index
+            blended_posterior.loc[dt, "exposure_scalar"]
+            if dt in blended_posterior.index
             else 0.7
         )
 
@@ -316,12 +369,12 @@ def run_backtest_pipeline(
     n_weeks = len(weekly_rets)
 
     # ------------------------------------------------------------------
-    # 6. Sizing chain summary statistics
+    # 7. Sizing chain summary statistics
     # ------------------------------------------------------------------
     mean_abs_forecast = float(net_forecast.abs().mean().mean())
     mean_conviction = float(conviction.mean().mean())
 
-    exp_scalar_at_rebal = regime_weights_df["exposure_scalar"].reindex(
+    exp_scalar_at_rebal = blended_posterior["exposure_scalar"].reindex(
         rebal_dates[:-1], method="ffill"
     )
     mean_exposure_scalar = float(exp_scalar_at_rebal.mean()) if not exp_scalar_at_rebal.empty else 0.0
@@ -343,8 +396,9 @@ def run_backtest_pipeline(
         net_forecast=net_forecast,
         conviction=conviction,
         n_weeks=n_weeks,
-        regime_weights_df=regime_weights_df,
-        cusum_events=cusum_events,
+        blended_posterior=blended_posterior,
+        bocpd_pi_t=bocpd_pi_t,
+        ic_book_weights=ic_book_weights,
         mean_abs_forecast=mean_abs_forecast,
         mean_conviction=mean_conviction,
         mean_exposure_scalar=mean_exposure_scalar,
