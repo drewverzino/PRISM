@@ -323,6 +323,32 @@ Committed as `8ffd245`.
 - If PBO appears to drift, first check the data period before investigating signal changes
 - The 208-week result (0.375) is noise, not a signal of degradation
 
+## Autoresearch v4 Migration (Session 14, 2026-04-07)
+
+All autoresearch evaluation harnesses migrated from v3 4-book (TFL/TFS/CTL/CTS)
+to v4 3-book (TF/CT/FC) architecture. **Branch:** `feat/v4-architecture`.
+
+**Day-0 baseline (no autoresearch on v4 yet):**
+
+| Metric | v3 last validated | v4 day-0 |
+|--------|-------------------|----------|
+| IS Sharpe | 1.421 | 0.329 |
+| Books | TFL/TFS/CTL/CTS | TF/CT/FC |
+| IC weights | Fixed regime templates | Uniform 1/3 each |
+| Param count | 15/25 | 25/25 (budget saturated) |
+
+The Sharpe drop from 1.421 → 0.329 is NOT architectural regression. Sources:
+1. Uniform IC weights (1/3 each) instead of learned per-book IC
+2. Full-period IC computation (not monthly refit) in harness
+3. New books with untuned signal components  
+4. No autoresearch experiments yet run on v4
+
+**Session 15 begins the v4 research cycle.** v4 PARAM_BUDGET is fully saturated
+at 25/25 — agent may not add parameters without human approval. All 25 parameters
+are fixed from literature/spec (see session_14 wiki page for full registry).
+
+---
+
 ## From: project_future_enhancements.md
 
 ## Current state (2026-04-07, post-v4 sessions)

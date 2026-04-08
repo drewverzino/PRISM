@@ -18,12 +18,16 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_11]] — v4 Steps 5-7: BOCPD (bocpd.py), scalar matrix M (templates.py), adaptive IC window (adaptive_window.py), JS IC weighting (ic_weighting.py). 48 new tests, 837 passing.
 - [[experiments/sessions/session_12]] — v4 Step 8: compute_net_forecast_v4() in combiner.py, blend_v4() in blender.py. phi*ic_weights blending. 18 new tests, 855 passing.
 - [[experiments/sessions/session_13]] — v4 Steps 9+10: CLI wired (run-book/backtest-v4/compare), IS comparison run. v3 Sharpe=1.421 vs v4 Sharpe=0.329 (day-0 baseline, uniform IC weights, expected gap).
+- [[experiments/sessions/session_14]] — Infrastructure: migrated all autoresearch harnesses from v3 4-book (TFL/TFS/CTL/CTS) to v4 3-book (TF/CT/FC). No experiments run. PARAM_BUDGET 15→25. 855 passing tests.
 
 ### Signals
-- [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book.
-- [[experiments/signals/cts]] — CTS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0629 → 0.1160. 34 experiments specifically targeted this book.
-- [[experiments/signals/tfl]] — TFL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0672 → 0.0698. 21 experiments specifically targeted this book.
-- [[experiments/signals/tfs]] — TFS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0094 → 0.0486. 22 experiments specifically targeted this book.
+- [[experiments/signals/tf]] — TF (Trend Following) book — v4 architecture. 9 features (10 designed; oi_momentum_alt removed by orthogonality gate). IC horizon 5d, W=63d. Day-0 baseline (session 14). No experiments yet.
+- [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. 10 features spanning on-chain, derivatives, macro. IC horizon 21d, W=84d. Day-0 baseline (session 14). No experiments yet.
+- [[experiments/signals/fc]] — FC (Funding Carry) book — v4 architecture. 9 features (funding_magnitude removed r=-0.951). IC horizon 7d, W=70d. Day-0 baseline (session 14). No experiments yet.
+- [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book. **Retired — merged into CT book in v4.**
+- [[experiments/signals/cts]] — CTS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0629 → 0.1160. 34 experiments specifically targeted this book. **Retired — merged into CT book in v4.**
+- [[experiments/signals/tfl]] — TFL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0672 → 0.0698. 21 experiments specifically targeted this book. **Retired — merged into TF book in v4.**
+- [[experiments/signals/tfs]] — TFS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0094 → 0.0486. 22 experiments specifically targeted this book. **Retired — merged into TF book in v4.**
 
 ## Analysis
 - [[analysis/factor_attribution]] — Jensen alpha, factor regressions, rolling betas vs BTC/ETH/SPY.

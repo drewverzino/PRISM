@@ -24,6 +24,35 @@ Before ANY code changes:
    - Latest `autoresearch/notes/morning_report_*.md`
    - `autoresearch/results.tsv` (experiment history)
 
+1a. **Read wiki knowledge base** (do this BEFORE forming hypotheses):
+
+   Read these pages in order — they contain distilled research findings not
+   in notes/understanding.md:
+
+   ```
+   wiki/index.md                          ← session list and signal page index
+   wiki/performance/v4_current.md         ← current validated state, gates, baselines
+   wiki/architecture/signal_books.md      ← v4 book design, v3 findings still relevant
+   ```
+
+   Then read the signal pages for the books you plan to work on:
+   ```
+   wiki/experiments/signals/tf.md         ← TF IC history, design constraints
+   wiki/experiments/signals/ct.md         ← CT IC history, v3 predecessor findings
+   wiki/experiments/signals/fc.md         ← FC IC history, orthogonality notes
+   ```
+
+   **What to extract from the wiki:**
+   - Current IC baselines per book (use these as your performance floor)
+   - Prior experiments that FAILED and WHY — do not repeat them
+   - Design constraints (orthogonality removals, window decisions)
+   - v3 findings that carry forward into v4 (documented in CT page)
+
+   **What NOT to trust blindly:**
+   - IC numbers marked TBD are placeholders — use `autoresearch/results.tsv` for actuals
+   - The v3 predecessor IC ranges (TFL 0.0672–0.0698, etc.) are on a different
+     evaluation function — not directly comparable to v4 signal_score
+
 2. **Run diagnostics:**
    ```bash
    uv run python autoresearch/diagnose.py
@@ -82,7 +111,43 @@ For each agenda item, run: **Hypothesize -> Experiment -> Interpret -> Decide**
 
 1. **Ablation pass:** If session kept >=3 experiments, remove the weakest and verify the rest still improves over session start
 2. **Update understanding.md:** Add new findings, update quantified metrics
-3. **Morning report:** Standard format plus agenda outcomes
+3. **Update wiki** (required after every kept experiment):
+
+   For each book that had a kept experiment this session, update its signal page:
+
+   ```
+   wiki/experiments/signals/tf.md    ← if TF book changed
+   wiki/experiments/signals/ct.md    ← if CT book changed
+   wiki/experiments/signals/fc.md    ← if FC book changed
+   ```
+
+   **Add a row to the IC History table:**
+   ```markdown
+   | [session N] | [exp ID] | [one-line description] | [IC at natural horizon] |
+   ```
+
+   **If a feature was added or removed**, update the Book Design table and note:
+   - Why added/removed (IC value, orthogonality check result)
+   - New equal-weight baseline w̄ = 1/N
+
+   **After ≥3 kept experiments or a major finding**, also write a session page:
+   ```
+   wiki/experiments/sessions/session_N.md
+   ```
+   using the session_14 page as a template. Minimum content:
+   - Session number, date, branch
+   - Experiments run / kept / discarded
+   - What changed (files, parameters)
+   - IC/score before and after
+   - Key finding (1-2 sentences)
+
+   **Update wiki/index.md** when adding a new session page:
+   add a one-line entry under Sessions following the existing format.
+
+   **Update wiki/performance/v4_current.md** if the overall validated state changes
+   (new CPCV result, new PBO, new Sharpe baseline).
+
+4. **Morning report:** Standard format plus agenda outcomes
 
 ---
 
@@ -648,6 +713,7 @@ Write (overwrite) `autoresearch/notes/checkpoint.md`:
 To conserve context, follow these rules every iteration:
 
 - **Always read:** checkpoint.md, understanding.md, target signal book(s)
+- **Read at session start (once):** wiki pages for books you plan to target (see Phase 0 step 1a)
 - **Read if unsure:** Full program.md
 - **Read if checkpoint seems stale:** Full results.tsv
 - **Never re-read each iteration:** evaluate.py, evaluate_portfolio.py, diagnose.py
