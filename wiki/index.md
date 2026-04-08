@@ -12,6 +12,9 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_05]] — 16 experiments run, 5 kept, 11 discarded. - **Branch:** autoresearch/20260404-1342
 - [[experiments/sessions/session_06]] — 24 experiments run, 7 kept, 17 discarded. - **Branch:** autoresearch/20260404-2100
 - [[experiments/sessions/session_07]] — 8 experiments run, 0 kept, 8 discarded. - 8 experiments run, 0 kept, 2 data-blocked (A.3 adaptive CUSUM, A.2 FGI no-op), 8 discarded
+- [[experiments/sessions/session_08]] — v4 architecture implementation (Step 0 per `PRISM_v4_implementation_spec.md`). No experiments run —
+- [[experiments/sessions/session_09]] — v4 Steps 1+2: signal_processing.py (EWMA, Butterworth), ic_estimator.py (pooled panel), FC book (9 features after orthogonality check). 30 new tests.
+- [[experiments/sessions/session_10]] — v4 Steps 3+4: TF book (10 features, replaces TFL+TFS), CT book (10 features, replaces CTL+CTS). weighted_composite shared util. 45 new tests, 803 passing.
 
 ### Signals
 - [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book.
@@ -32,7 +35,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 
 ## Architecture
 - [[architecture/claude_md_research]] — Research findings extracted from CLAUDE.md during wiki migration. See individual wiki pages for canonical versions.
-- [[architecture/data_layer]] — *(Populated from memory migration)*
+- [[architecture/data_layer]] — v4 dual-venue universe: 10 Phase 1 assets (CFM) + 15 Phase 2 assets (Kraken Futures) = 25 total.
 - [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~12-13% due to CUSUM gating, DD scaling, and granularity compression.
 - [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~21%), Choppy (~75%), Stress (~3%). Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 - [[architecture/signal_books]] — *(Populated from memory migration)*

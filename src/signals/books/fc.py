@@ -1,0 +1,290 @@
+"""Book: FC (Funding Carry) — PRISM v4.
+
+Answers: which direction does carry favor for this asset right now?
+
+10 features (8 TS + 2 XS), all prior weight = 1.0 (symmetric carry — no
+long/short directional bias in priors). IC horizon: 7 trading days.
+
+Prior weights for IC weighting (Step 7 — ic_weighting.py):
+    All features receive prior weight 1.0.
+    Equal-weight baseline w̄ = 1/10 = 0.10.
+    James-Stein shrinkage λ = 0.30 (within-book).
+    Floor δ = 0.05 (no feature can be zeroed below half w̄).
+
+Orthogonality check (completed 2026-04-07):
+    funding_carry × funding_magnitude IC correlation: r = -0.951 > threshold 0.70.
+    funding_magnitude removed (lower IC: -0.045 vs funding_carry +0.058).
+    All remaining pairs: |r| < 0.70. See analysis/v4_ic_diagnostics/fc_orthogonality.txt.
+    FC book now has 9 features. Equal-weight baseline w̄ = 1/9 ≈ 0.111.
+    Floor δ = 0.05 retained (conservative, below w̄/2 at 9 features).
+
+Sign conventions (all features: positive z-score = long carry signal):
+    funding_carry:       z = -ts_standardize(14d_avg)       — negative avg → long earns carry
+    funding_persistence: z = ts_standardize(persist_frac)   — stable sign → durable carry
+    funding_magnitude:   z = ts_standardize(|14d_avg|)       — larger premium → stronger signal
+    oi_carry_pressure:   z = -ts_standardize(oi_z × sign)   — high OI + pos funding = short carry
+    relative_funding:    xs_standardize(-funding_14d_panel)  — most-negative-funding asset = best long
+    funding_momentum:    xs_standardize(Δfunding_4wk_panel)  — rising funding = building short carry
+    cme_basis:           z = -ts_standardize(basis)          — contango = institutional short carry
+    funding_stability:   z = ts_standardize(1/rolling_std)  — stable carry = reliable signal
+    vrp:                 z = ts_standardize(DVOL - RealVol)  — high VRP = options-enriched carry
+    options_term_structure: z = -ts_standardize(near - far) — normal term structure = durable carry
+"""
+
+from __future__ import annotations
+
+import logging
+
+import numpy as np
+import pandas as pd
+
+from src.data.features import FeatureStore
+from src.signals.base import BaseBook, validate_forecast
+from src.signals.signal_processing import ts_standardize, xs_standardize, weighted_composite
+
+log = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Prior weights — all 1.0 (symmetric carry, no directional bias).
+# These are used before IC refit (Step 7) and as the shrinkage prior afterward.
+# ---------------------------------------------------------------------------
+
+FC_PRIOR_WEIGHTS: dict[str, float] = {
+    "funding_carry":          1.0,
+    "funding_persistence":    1.0,
+    "oi_carry_pressure":      1.0,
+    "relative_funding":       1.0,
+    "funding_momentum":       1.0,
+    "cme_basis":              1.0,
+    "funding_stability":      1.0,
+    "vrp":                    1.0,
+    "options_term_structure": 1.0,
+}
+
+# Assets with MVRV / DVOL data (Deribit options available)
+_OPTIONS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
+
+
+# ---------------------------------------------------------------------------
+# Book class
+# ---------------------------------------------------------------------------
+
+class FCBook(BaseBook):
+    """Funding Carry signal book — PRISM v4."""
+
+    name: str = "fc"
+
+    def compute(self, fs: FeatureStore) -> pd.DataFrame:
+        """Compute FC book scores for all symbols in *fs*.
+
+        Returns
+        -------
+        pd.DataFrame
+            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
+            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        """
+        symbols = fs._symbols
+
+        # ── Build funding panel (needed for XS features) ──────────────────
+        funding_panel = pd.DataFrame(
+            {sym: fs.funding_rate(sym) for sym in symbols}
+        )
+        funding_14d_panel = funding_panel.rolling(14, min_periods=7).mean()
+
+        # XS feature 5: relative_funding — most-negative-funding asset = strongest long carry
+        # Negate so that most-negative → highest rank → positive XS z-score
+        relative_funding_panel = xs_standardize(-funding_14d_panel)
+
+        # XS feature 6: funding_momentum — rising funding = building short carry opportunity
+        # 4-week change in 14d avg funding; cross-sectionally standardized
+        funding_mom_raw = funding_14d_panel.diff(28)  # 4 weeks = 28 days
+        funding_momentum_panel = xs_standardize(funding_mom_raw)
+
+        # ── CME basis (BTC only, weekday data — load once) ────────────────
+        cme_basis_raw = fs.cme_basis()  # empty if no data
+
+        # ── Per-symbol TS features ─────────────────────────────────────────
+        feature_frames: dict[str, pd.DataFrame] = {name: {} for name in FC_PRIOR_WEIGHTS}
+
+        for sym in symbols:
+            funding = fs.funding_rate(sym)
+            oi = fs.open_interest(sym)
+
+            # Common intermediate: 14d trailing average funding
+            funding_14d = funding.rolling(14, min_periods=7).mean()
+
+            # ── Feature 1: funding_carry ──────────────────────────────────
+            # Negative avg funding → positive signal (long earns carry)
+            feature_frames["funding_carry"][sym] = -ts_standardize(funding_14d)
+
+            # ── Feature 2: funding_persistence ───────────────────────────
+            # Fraction of past 21 days where daily funding sign == 14d avg sign
+            # Higher persistence = carry is more durable = amplify signal
+            same_sign = (np.sign(funding) == np.sign(funding_14d)).astype(float)
+            # NaN propagation: if either is NaN, same_sign is 0 (neutral)
+            same_sign[funding.isna() | funding_14d.isna()] = np.nan
+            persist_frac = same_sign.rolling(21, min_periods=11).mean()
+            feature_frames["funding_persistence"][sym] = ts_standardize(persist_frac)
+
+            # ── Feature 3: oi_carry_pressure ─────────────────────────────
+            # High OI + positive funding = crowded longs = strong short carry
+            # High OI + negative funding = crowded shorts = strong long carry
+            oi_z = ts_standardize(oi)                              # TS z-score of OI level
+            oi_cp_raw = oi_z * np.sign(funding_14d)               # signed interaction term
+            feature_frames["oi_carry_pressure"][sym] = -ts_standardize(oi_cp_raw)
+
+            # ── Feature 7: cme_basis ─────────────────────────────────────
+            # BTC only: positive CME basis (contango) = institutional short carry
+            # Sign-inverted: contango → sell carry signal → negative for longs
+            if sym == "BTC" and not cme_basis_raw.empty:
+                # CME data is weekday-only; forward-fill gaps for daily alignment
+                basis_aligned = cme_basis_raw.reindex(funding.index, method="ffill")
+                feature_frames["cme_basis"][sym] = -ts_standardize(basis_aligned)
+            else:
+                feature_frames["cme_basis"][sym] = pd.Series(
+                    np.nan, index=funding.index
+                )
+
+            # ── Feature 8: funding_stability ─────────────────────────────
+            # Inverse of 28d rolling std of funding rate
+            # Low volatility in funding = carry is stable = more reliable signal
+            funding_std = funding.rolling(28, min_periods=14).std().clip(lower=1e-8)
+            stability_raw = 1.0 / funding_std
+            feature_frames["funding_stability"][sym] = ts_standardize(stability_raw)
+
+            # ── Feature 9: VRP (options — BTC/ETH only) ──────────────────
+            # VRP = DVOL_30d (implied vol in %) - Parkinson_30d (realized vol in %)
+            # High VRP = options overpriced = vol selling environment = carry supported
+            if sym in _OPTIONS_SYMBOLS:
+                dvol = fs.dvol(sym)           # annualized IV in percent (e.g. 80 = 80%)
+                park = fs.parkinson_vol(sym, window=30)   # decimal fraction (e.g. 0.80)
+                if not dvol.empty and not park.empty:
+                    park_pct = park * 100     # convert to percent for unit consistency
+                    vrp_raw = dvol.reindex(funding.index) - park_pct.reindex(funding.index)
+                    feature_frames["vrp"][sym] = ts_standardize(vrp_raw)
+                else:
+                    feature_frames["vrp"][sym] = pd.Series(np.nan, index=funding.index)
+            else:
+                feature_frames["vrp"][sym] = pd.Series(np.nan, index=funding.index)
+
+            # ── Feature 10: options_term_structure (BTC/ETH only) ─────────
+            # Near ATM IV (7–14 DTE) minus far ATM IV (60–90 DTE)
+            # Normal term structure (near < far) = calm market = carry durable → positive signal
+            if sym in _OPTIONS_SYMBOLS:
+                ts_series = _options_term_structure(fs, sym, funding.index)
+                feature_frames["options_term_structure"][sym] = ts_series
+            else:
+                feature_frames["options_term_structure"][sym] = pd.Series(
+                    np.nan, index=funding.index
+                )
+
+        # ── Assign XS features ────────────────────────────────────────────
+        for sym in symbols:
+            feature_frames["relative_funding"][sym] = relative_funding_panel[sym]
+            feature_frames["funding_momentum"][sym] = funding_momentum_panel[sym]
+
+        # ── Convert to DataFrames ─────────────────────────────────────────
+        panels: dict[str, pd.DataFrame] = {}
+        for fname, sym_dict in feature_frames.items():
+            panels[fname] = pd.DataFrame(sym_dict)
+
+        # ── Weighted composite with NaN-aware renormalization ─────────────
+        composite = weighted_composite(panels, FC_PRIOR_WEIGHTS)
+
+        # Squash to (-1, +1) using tanh — consistent with v3 book convention
+        result = np.tanh(composite / 2)
+        result = result.clip(-1.0, 1.0)
+
+        validate_forecast(result, book_name="fc")
+        return result
+
+
+# ---------------------------------------------------------------------------
+# Feature 10: Options term structure (BTC/ETH only — requires options_chain table)
+# ---------------------------------------------------------------------------
+
+def _options_term_structure(
+    fs: FeatureStore,
+    symbol: str,
+    date_index: pd.Index,
+    near_dte: tuple[int, int] = (7, 14),
+    far_dte: tuple[int, int] = (60, 90),
+    min_oi_usd: float = 10e6,
+) -> pd.Series:
+    """Near-term ATM IV minus far-term ATM IV, TS-standardized and sign-inverted.
+
+    Normal term structure (near_iv < far_iv) → negative raw → sign-inverted z-score
+    → positive signal → carry is durable (calm market).
+
+    Returns NaN Series if options_chain table is empty or has insufficient data.
+    Data is expected to be backfilled via deribit_options.fetch_historical_options().
+    """
+    try:
+        df = fs._store.query(
+            "options_chain", start=fs._start, end=fs._end
+        )
+    except Exception:
+        return pd.Series(np.nan, index=date_index)
+
+    if df.empty:
+        return pd.Series(np.nan, index=date_index)
+
+    currency = symbol.lower()
+    required_cols = {"currency", "dte", "delta", "mid_iv", "open_interest", "option_type"}
+    if not required_cols.issubset(df.columns):
+        return pd.Series(np.nan, index=date_index)
+
+    df_sym = df[df["currency"] == currency].copy()
+    if df_sym.empty:
+        return pd.Series(np.nan, index=date_index)
+
+    df_sym["date"] = pd.to_datetime(df_sym["date"])
+    df_sym["delta"] = pd.to_numeric(df_sym["delta"], errors="coerce").abs()
+    df_sym["mid_iv"] = pd.to_numeric(df_sym["mid_iv"], errors="coerce")
+    df_sym["open_interest"] = pd.to_numeric(df_sym["open_interest"], errors="coerce")
+    df_sym["dte"] = pd.to_numeric(df_sym["dte"], errors="coerce")
+
+    results = {}
+    for date, group in df_sym.groupby("date"):
+        total_oi = group["open_interest"].sum()
+        if total_oi < min_oi_usd:
+            continue
+
+        # Near bucket: 7-14 DTE, ATM = |delta| closest to 0.50
+        near = group[(group["dte"] >= near_dte[0]) & (group["dte"] <= near_dte[1])]
+        near_oi = near["open_interest"].sum()
+
+        # Far bucket: 60-90 DTE
+        far = group[(group["dte"] >= far_dte[0]) & (group["dte"] <= far_dte[1])]
+        far_oi = far["open_interest"].sum()
+
+        if near_oi < min_oi_usd or far_oi < min_oi_usd:
+            continue
+
+        near_atm = _bucket_atm_iv(near)
+        far_atm = _bucket_atm_iv(far)
+
+        if np.isnan(near_atm) or np.isnan(far_atm):
+            continue
+
+        results[date] = near_atm - far_atm
+
+    if not results:
+        return pd.Series(np.nan, index=date_index)
+
+    raw = pd.Series(results).reindex(date_index)
+    return -ts_standardize(raw)   # sign-inversion: normal term structure → positive signal
+
+
+def _bucket_atm_iv(bucket: pd.DataFrame) -> float:
+    """Median IV of the options in *bucket* closest to ATM (|delta| ≈ 0.50)."""
+    if bucket.empty:
+        return np.nan
+    bucket = bucket.dropna(subset=["delta", "mid_iv"])
+    if bucket.empty:
+        return np.nan
+    # Find the ATM option (|delta| closest to 0.50)
+    bucket = bucket.copy()
+    bucket["atm_dist"] = (bucket["delta"] - 0.50).abs()
+    atm_options = bucket.nsmallest(3, "atm_dist")
+    return float(atm_options["mid_iv"].median())
