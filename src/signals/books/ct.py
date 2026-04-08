@@ -93,8 +93,9 @@ class CTBook(BaseBook):
 
         # ── XS feature 6: funding_divergence ──────────────────────────────
         # Most-negative-funding asset = strongest long signal.
-        # xs_standardize(-funding_14d_panel) naturally ranks the most-negative first.
-        funding_divergence_panel = xs_standardize(-funding_14d_panel)
+        # S18-38: EWM smooth the 14d panel before XS ranking to reduce rank reversal noise.
+        funding_14d_smooth_ct = funding_14d_panel.ewm(span=3, min_periods=2).mean()
+        funding_divergence_panel = xs_standardize(-funding_14d_smooth_ct)
 
         # ── Pre-compute OI panel for oi_exhaustion ─────────────────────────
         oi_panel = pd.DataFrame(
@@ -138,8 +139,19 @@ class CTBook(BaseBook):
             if sym in _OPTIONS_SYMBOLS:
                 mvrv = fs.mvrv(sym)
                 if not mvrv.empty:
-                    mvrv_z = -ts_standardize(mvrv, span=504)
-                    mvrv_mom = mvrv.pct_change(21)  # S16-4: 21d to match CT IC horizon (was 14d)
+                    # S18-17: MVRV rolling 252d percentile rank → invert so high MVRV = negative signal.
+                    # Percentile rank is bounded [0,1], stationary by construction, AND preserves the
+                    # sustained-high-MVRV signal (unlike frac_diff which emphasizes transitions only).
+                    # rank=1 (at 252d max) → (1 - rank) = 0 → signals 0 → ts_standardize gives 0.
+                    # But we want: rank near 1 → strongly negative. So: signal = -(rank - 0.5) × 2
+                    # S18-17: MVRV rolling 84d percentile rank → optimal window (S18-54)
+                    # 84d (3 months) captures the most relevant recent cycle range for 21d-forward prediction
+                    mvrv_min = mvrv.rolling(84, min_periods=28).min()
+                    mvrv_max = mvrv.rolling(84, min_periods=28).max()
+                    mvrv_rank = (mvrv - mvrv_min) / (mvrv_max - mvrv_min + 1e-8)  # [0,1]
+                    mvrv_pct_z = -(mvrv_rank - 0.5) * 2  # [-1, +1]: high rank = negative
+                    mvrv_z = ts_standardize(mvrv_pct_z)  # further standardize
+                    mvrv_mom = mvrv.pct_change(21)  # S16-4: 21d to match CT IC horizon
                     gate = (mvrv_z * mvrv_mom > 0).astype(float)
                     gate[mvrv_z.isna() | mvrv_mom.isna()] = np.nan
                     feature_frames["mvrv_zscore"][sym] = mvrv_z * gate
@@ -156,6 +168,8 @@ class CTBook(BaseBook):
             # 21d gate requires genuine funding direction change before firing.
             # Negative funding + recovering → long. Positive funding + worsening → short.
             funding = fs.funding_rate(sym)
+            # S18-57 REVERTED (S18-75): 7d avg caused PBO regression 0.250→0.750
+            # 14d avg is the correct specification for funding_extreme
             funding_14d = funding.rolling(14, min_periods=7).mean()
             # S17-6: span 252→504 (2-year baseline). Funding regimes span full bull/bear cycles;
             # 2yr EWM baseline makes extreme-negative z-scores more discriminative.
@@ -250,11 +264,17 @@ def _compute_recession_momentum(fs: FeatureStore, ref_index: pd.Index) -> pd.Ser
 
     components = []
     if not vix.empty:
-        vix_z = ts_standardize(vix)
+        # S18-71/72/73/74: EWM smooth VIX (span=10) before ts_standardize; reduces single-day
+        # VIX spikes; span=10 (half-life ~7d) best for sustained 21d macro stress signal
+        vix_smooth = vix.ewm(span=10, min_periods=5).mean()
+        vix_z = ts_standardize(vix_smooth)
         components.append(vix_z.reindex(ref_index))
 
     if not dxy.empty:
-        dxy_mom = np.log(dxy / dxy.shift(21))  # 21d log momentum
+        # S18-77/79: EWM smooth DXY (span=7) before 21d momentum; half-life ~5d;
+        # removes single-day DXY macro events; more robust than span=5
+        dxy_smooth = dxy.ewm(span=7, min_periods=4).mean()
+        dxy_mom = np.log(dxy_smooth / dxy_smooth.shift(21))  # 21d log momentum on smoothed DXY
         dxy_mom_z = ts_standardize(dxy_mom)
         components.append(dxy_mom_z.reindex(ref_index))
 

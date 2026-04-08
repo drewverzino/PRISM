@@ -106,8 +106,12 @@ class FCBook(BaseBook):
         relative_funding_panel = xs_standardize(-funding_14d_panel)
 
         # XS feature 6: funding_momentum — rising funding = building short carry opportunity
-        # 4-week change in 14d avg funding; cross-sectionally standardized
-        funding_mom_raw = funding_14d_panel.diff(28)  # 4 weeks = 28 days
+        # S18-15: EWM-smooth 14d panel (span=3) before taking 28d diff to reduce noise
+        # in the momentum signal while preserving directionality.
+        funding_14d_smooth = funding_14d_panel.ewm(span=3, min_periods=2).mean()
+        funding_mom_raw = funding_14d_smooth.diff(28)  # 4 weeks = 28 days
+        # S18-70: EWM smooth the diff result (span=3) before XS standardization
+        funding_mom_raw = funding_mom_raw.ewm(span=3, min_periods=2).mean()
         funding_momentum_panel = xs_standardize(funding_mom_raw)
 
         # ── CME basis (BTC only, weekday data — load once) ────────────────
@@ -134,6 +138,9 @@ class FCBook(BaseBook):
             # NaN propagation: if either is NaN, same_sign is 0 (neutral)
             same_sign[funding.isna() | funding_14d.isna()] = np.nan
             persist_frac = same_sign.rolling(21, min_periods=11).mean()
+            # S18-42: EWM smooth the persistence fraction (span=3) before standardization
+            # Reduces noise in daily sign-match fraction (binary signal at each date)
+            persist_frac = persist_frac.ewm(span=3, min_periods=2).mean()
             feature_frames["funding_persistence"][sym] = ts_standardize(persist_frac)
 
             # ── Feature 3: oi_carry_pressure ─────────────────────────────
@@ -158,6 +165,8 @@ class FCBook(BaseBook):
             # ── Feature 8: funding_stability ─────────────────────────────
             # Inverse of 28d rolling std of funding rate
             # Low volatility in funding = carry is stable = more reliable signal
+            # S18-64/65/66 ALL REVERTED: FC stability EWM consistently causes PBO regression
+            # regardless of smoothing span (spans 3/5/7 all push PBO to 0.375)
             funding_std = funding.rolling(28, min_periods=14).std().clip(lower=1e-8)
             stability_raw = 1.0 / funding_std
             feature_frames["funding_stability"][sym] = ts_standardize(stability_raw)
@@ -171,8 +180,13 @@ class FCBook(BaseBook):
                 if not dvol.empty and not park.empty:
                     park_pct = park * 100     # convert to percent for unit consistency
                     vrp_raw = dvol.reindex(funding.index) - park_pct.reindex(funding.index)
-                    # S17-7: span 252→504 (2yr baseline; VRP moves in vol cycles)
-                    feature_frames["vrp"][sym] = ts_standardize(vrp_raw, span=504)
+                    # S18-13: frac_diff VRP (d=0.4) for stationarity; VRP is persistent like MVRV
+                    from src.data.features import frac_diff
+                    vrp_fd = frac_diff(vrp_raw.dropna(), d=0.4).reindex(funding.index)
+                    # S18-46: clip frac_diff output at ±5 to remove extreme outlier VRP values
+                    # post-frac_diff which can have extreme jumps during vol regime changes
+                    vrp_fd = vrp_fd.clip(-5.0, 5.0)
+                    feature_frames["vrp"][sym] = ts_standardize(vrp_fd)  # stationary → default span=252
                 else:
                     feature_frames["vrp"][sym] = pd.Series(np.nan, index=funding.index)
             else:

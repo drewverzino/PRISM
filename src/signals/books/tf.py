@@ -47,6 +47,7 @@ TF_PRIOR_WEIGHTS: dict[str, float] = {
     "tsmom_7d":                2.0,  # long-side
     "tsmom_21d":               2.0,  # long-side
     "tsmom_63d":               0.0,  # ABLATED: S15-4 (5d horizon) + S17-11 retest (14d horizon); TF IC -0.011 at 14d; 63d overlaps CT cycle signals and dilutes 7d/21d TS momentum
+                                     # S18-7: 28d also DISCARDED — avg_corr jumped 0.100→0.108 (28d too close to 21d, adds cross-book corr)
     "oi_momentum":             2.0,  # RE-ENABLED S17-1: 14d OI window matches 14d IC horizon (was ablated
                                      # in S16-1 when horizon was 5d; window=horizon match now correct).
     "xsmom_21d":               0.0,  # ABLATED S16-1 + S17-10 retest: 21d XS window still adds cross-book corr at 14d; TF IC -0.0024, corr +0.002
@@ -85,8 +86,9 @@ class TFBook(BaseBook):
         ret_21d_panel = fs.log_returns_panel(horizon=21)
         ret_14d_panel = fs.log_returns_panel(horizon=14)
 
+        # S18-27: 14d Parkinson vol window (matches TF IC horizon)
         park_panel = pd.DataFrame(
-            {sym: fs.parkinson_vol(sym, window=21) for sym in symbols}
+            {sym: fs.parkinson_vol(sym, window=14) for sym in symbols}
         )
 
         # Align all panels to a common index (union, NaN-filled)
@@ -131,18 +133,26 @@ class TFBook(BaseBook):
 
         for sym in symbols:
             # ── Features 1–3: tsmom (multi-horizon) ──────────────────────
+            # S18-31: EWM smooth tsmom_21d before standardization (span=3)
+            # tsmom_7d is already noisy, 21d is smoother but 3d EWM may help reduce
+            # the impact of single-day reversals in an otherwise trending market
             for horizon, fname in [(7, "tsmom_7d"), (21, "tsmom_21d"), (63, "tsmom_63d")]:
                 ret = fs.log_returns(sym, horizon=horizon)
+                if fname == "tsmom_21d":
+                    # S18-31: EWM smooth tsmom_21d before standardization
+                    # S18-61: span=5 (half-life ~3.6d); further improves IC at 14d horizon
+                    ret = ret.ewm(span=5, min_periods=3).mean()
                 feature_frames[fname][sym] = ts_standardize(ret)
 
             # ── Feature 4: oi_momentum ─────────────────────────────────────
             oi = fs.open_interest(sym)
             # 14-day percent rate of change. Clip at ±5 to suppress roll/data artifacts.
             # S17-4: ±10→±5 tighter clip (OI spikes >5× in 14d are data artifacts, not signals).
-            # S17-2: 3d EWM smoothing before standardization reduces noise-driven HIGH_TURNOVER
-            # while preserving the directional trend signal (span=3 ≈ half-life ~2d).
-            oi_roc = oi.pct_change(14).clip(-5.0, 5.0)
-            oi_roc = oi_roc.ewm(span=3, min_periods=2).mean()
+            # S18-85: EWM smooth raw OI (span=3) BEFORE pct_change (different from post-smoothing)
+            oi_smooth = oi.ewm(span=3, min_periods=2).mean()
+            oi_roc = oi_smooth.pct_change(14).clip(-5.0, 5.0)
+            # S18-35: span=10 EWM on the pct_change result
+            oi_roc = oi_roc.ewm(span=10, min_periods=5).mean()
             feature_frames["oi_momentum"][sym] = ts_standardize(oi_roc)
 
             # ── Feature 9: gex (BTC/ETH only) ─────────────────────────────
