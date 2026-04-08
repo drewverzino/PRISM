@@ -1,158 +1,175 @@
-"""Bayesian Online Changepoint Detection (BOCPD).
+"""Bayesian Online Changepoint Detection (BOCPD) -- PRISM v4.
 
-Implements Adams & MacKay (2007) for detecting structural breaks in BTC
-returns.  When the posterior probability of a recent changepoint exceeds
-a threshold, the blender can force-override to Stress state.
+Adams & MacKay (2007) with Normal-Inverse-Gamma conjugate prior.
+Streaming update in log-space for numerical stability.
+Memory bounded at T_max=500 run-length hypotheses.
 
-The algorithm maintains a run-length distribution P(r_t | x_{1:t}) where
-r_t is the number of time steps since the last changepoint.  At each step:
-1. Observe new datum x_t
-2. Evaluate predictive probability under each run length
-3. Update growth probabilities (continuation of current run)
-4. Compute changepoint probability (sum of mass at r=0)
-
-Hazard function: constant rate 1/lambda (geometric prior on run length).
-Observation model: Gaussian with conjugate Normal-Inverse-Gamma prior,
-yielding a Student-t predictive.
-
-No external dependencies — pure numpy.
-
-Reference: Adams & MacKay (2007), "Bayesian Online Changepoint Detection",
-arXiv:0710.3742.
+Primary output: pi_t = P(r_t = 0 | x_{{1:t}}), the changepoint posterior.
+Secondary: MAP run-length used by adaptive IC window (Step 6A).
 """
 
 from __future__ import annotations
 
+import logging
+from dataclasses import dataclass, field
+
 import numpy as np
 import pandas as pd
+from scipy.stats import t as student_t
+
+log = logging.getLogger(__name__)
+
+PI_STAR: float = 0.80
 
 
-def bocpd_changepoint_prob(
-    returns: pd.Series,
-    hazard_lambda: int = 100,
-    mu0: float = 0.0,
-    kappa0: float = 1.0,
-    alpha0: float = 1.0,
-    beta0: float = 0.01,
-) -> pd.Series:
-    """Compute posterior changepoint probability at each time step.
+@dataclass
+class BOCPDState:
+    """Streaming BOCPD with Normal-Inverse-Gamma conjugate prior.
 
     Parameters
     ----------
-    returns:
-        Daily log returns (BTC).
-    hazard_lambda:
-        Expected run length before a changepoint.  Default 100 days
-        (~3.5 months between structural breaks).  This is the sole
-        tunable parameter.
-    mu0, kappa0, alpha0, beta0:
-        Normal-Inverse-Gamma prior hyperparameters for the observation
-        model.  Defaults are weakly informative for daily crypto returns.
+    hazard_lambda : float
+        Constant hazard rate per step. Default 1/252 ~ one changepoint/year.
+    mu0 : float
+        Prior mean.
+    kappa0 : float
+        Prior pseudo-count on the mean.
+    alpha0 : float
+        IG prior shape.
+    beta0 : float
+        IG prior scale (small = diffuse).
+    T_max : int
+        Max run-length hypotheses to retain (memory cap).
+    """
+
+    hazard_lambda: float = 1.0 / 252
+    mu0: float = 0.0
+    kappa0: float = 0.1
+    alpha0: float = 1.0
+    beta0: float = 0.001
+    T_max: int = 500
+
+    _log_probs: np.ndarray = field(init=False, repr=False)
+    _mus: np.ndarray = field(init=False, repr=False)
+    _kappas: np.ndarray = field(init=False, repr=False)
+    _alphas: np.ndarray = field(init=False, repr=False)
+    _betas: np.ndarray = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._log_probs = np.array([0.0])
+        self._mus = np.array([self.mu0])
+        self._kappas = np.array([self.kappa0])
+        self._alphas = np.array([self.alpha0])
+        self._betas = np.array([self.beta0])
+
+    def _log_pred(self, x: float) -> np.ndarray:
+        """Log predictive probability under each run-length hypothesis (Student-t marginal)."""
+        nu = 2.0 * self._alphas
+        scale_sq = self._betas * (self._kappas + 1.0) / (self._alphas * self._kappas)
+        scale = np.sqrt(np.clip(scale_sq, 1e-16, None))
+        return student_t.logpdf(x, df=nu, loc=self._mus, scale=scale)
+
+    def _nig_update(self, x: float):
+        """NIG posterior update after observing x."""
+        kappas_new = self._kappas + 1.0
+        mus_new = (self._kappas * self._mus + x) / kappas_new
+        alphas_new = self._alphas + 0.5
+        betas_new = self._betas + 0.5 * self._kappas * (x - self._mus) ** 2 / kappas_new
+        return mus_new, kappas_new, alphas_new, betas_new
+
+    def update(self, x: float) -> float:
+        """Ingest one observation. Returns pi_t = P(changepoint at t) in [0,1]."""
+        h = self.hazard_lambda
+        log_pred = self._log_pred(x)
+
+        # Growth: r -> r+1
+        log_growth = np.log(1.0 - h) + self._log_probs + log_pred
+        # Changepoint: all runs -> r=0
+        log_cp_mass = np.logaddexp.reduce(self._log_probs + log_pred) + np.log(h)
+
+        log_probs_unnorm = np.concatenate([[log_cp_mass], log_growth])
+        log_z = np.logaddexp.reduce(log_probs_unnorm)
+        log_probs_norm = log_probs_unnorm - log_z
+
+        mus_new, kappas_new, alphas_new, betas_new = self._nig_update(x)
+        self._mus = np.concatenate([[self.mu0], mus_new])
+        self._kappas = np.concatenate([[self.kappa0], kappas_new])
+        self._alphas = np.concatenate([[self.alpha0], alphas_new])
+        self._betas = np.concatenate([[self.beta0], betas_new])
+        self._log_probs = log_probs_norm
+
+        if len(self._log_probs) > self.T_max:
+            keep = np.sort(np.argsort(self._log_probs)[-self.T_max:])
+            self._log_probs = self._log_probs[keep]
+            self._mus = self._mus[keep]
+            self._kappas = self._kappas[keep]
+            self._alphas = self._alphas[keep]
+            self._betas = self._betas[keep]
+            self._log_probs -= np.logaddexp.reduce(self._log_probs)
+
+        return float(np.clip(np.exp(self._log_probs[0]), 0.0, 1.0))
+
+    def run_length_posterior(self) -> np.ndarray:
+        return np.exp(self._log_probs)
+
+    def map_run_length(self) -> int:
+        return int(np.argmax(self._log_probs))
+
+    def changepoint_posterior(self) -> float:
+        return float(np.exp(self._log_probs[0]))
+
+
+def compute_bocpd(
+    returns: pd.Series,
+    hazard_lambda: float = 1.0 / 252,
+    mu0: float = 0.0,
+    kappa0: float = 0.1,
+    alpha0: float = 1.0,
+    beta0: float = 0.001,
+    T_max: int = 500,
+) -> pd.Series:
+    """Run BOCPD over a return series. Returns pi_t in [0,1]; NaN where input is NaN."""
+    state = BOCPDState(
+        hazard_lambda=hazard_lambda,
+        mu0=mu0,
+        kappa0=kappa0,
+        alpha0=alpha0,
+        beta0=beta0,
+        T_max=T_max,
+    )
+    pi_series = pd.Series(np.nan, index=returns.index, dtype=float)
+    for date, val in returns.items():
+        if np.isnan(val):
+            continue
+        pi_series.loc[date] = state.update(float(val))
+    return pi_series
+
+
+def apply_bocpd_override(
+    phi: np.ndarray,
+    pi_t: float,
+    M: np.ndarray,
+    pi_star: float = PI_STAR,
+) -> np.ndarray:
+    """Blend phi toward Stress column of M when pi_t > pi_star.
+
+    Parameters
+    ----------
+    phi : array of shape (n_books,)
+        Current book scalar weights.
+    pi_t : float
+        BOCPD changepoint posterior.
+    M : array of shape (n_books, 3)
+        Scalar matrix. Column 2 = Stress regime.
+    pi_star : float
+        Override threshold (default 0.80).
 
     Returns
     -------
-    pd.Series
-        Posterior probability of a changepoint at each date.
-        Values in [0, 1].  NaN for first observation.
+    np.ndarray
+        Blended weights of shape (n_books,).
     """
-    x = returns.dropna().values
-    T = len(x)
-    if T < 2:
-        return pd.Series(np.nan, index=returns.index)
-
-    # Hazard function: constant rate
-    H = 1.0 / hazard_lambda
-
-    # Run-length distribution: R[t, r] = P(r_t = r | x_{1:t})
-    # We only need the current and previous column (memory efficient).
-    # R[0] = 1.0 (certain that run length is 0 at start)
-    R = np.zeros(T + 1)
-    R[0] = 1.0
-
-    # Sufficient statistics for each run length
-    # Normal-Inverse-Gamma: track mu, kappa, alpha, beta per run length
-    mu = np.full(T + 1, mu0)
-    kappa = np.full(T + 1, kappa0)
-    alpha = np.full(T + 1, alpha0)
-    beta = np.full(T + 1, beta0)
-
-    cp_prob = np.zeros(T)
-
-    for t in range(T):
-        # Predictive probability under Student-t for each run length
-        # Student-t with df=2*alpha, loc=mu, scale=sqrt(beta*(kappa+1)/(alpha*kappa))
-        df = 2.0 * alpha[: t + 1]
-        scale = np.sqrt(beta[: t + 1] * (kappa[: t + 1] + 1.0) / (alpha[: t + 1] * kappa[: t + 1]))
-        # Avoid numerical issues
-        scale = np.clip(scale, 1e-10, None)
-
-        # Student-t PDF
-        z = (x[t] - mu[: t + 1]) / scale
-        pred = (
-            np.exp(
-                _log_student_t(z, df)
-            ) / scale
-        )
-
-        # Growth: probability of continuation at each run length
-        growth = R[: t + 1] * pred * (1.0 - H)
-
-        # Changepoint: sum of probability mass collapsing to r=0
-        cp_mass = np.sum(R[: t + 1] * pred * H)
-
-        # Update run-length distribution
-        new_R = np.zeros(t + 2)
-        new_R[0] = cp_mass
-        new_R[1: t + 2] = growth
-
-        # Normalize
-        total = new_R.sum()
-        if total > 0:
-            new_R /= total
-
-        R = np.zeros(T + 1)
-        R[: t + 2] = new_R
-
-        cp_prob[t] = new_R[0]  # P(changepoint at time t)
-
-        # Update sufficient statistics for NIG posterior
-        # For each run length r, update with the new observation
-        new_mu = np.full(T + 1, mu0)
-        new_kappa = np.full(T + 1, kappa0)
-        new_alpha = np.full(T + 1, alpha0)
-        new_beta = np.full(T + 1, beta0)
-
-        # Continuation: update stats for run lengths 1..t+1
-        for r in range(t + 1):
-            k = kappa[r]
-            m = mu[r]
-            a = alpha[r]
-            b = beta[r]
-            new_kappa[r + 1] = k + 1.0
-            new_mu[r + 1] = (k * m + x[t]) / (k + 1.0)
-            new_alpha[r + 1] = a + 0.5
-            new_beta[r + 1] = b + 0.5 * k * (x[t] - m) ** 2 / (k + 1.0)
-
-        mu = new_mu
-        kappa = new_kappa
-        alpha = new_alpha
-        beta = new_beta
-
-    # Build output Series aligned to original index
-    result = pd.Series(np.nan, index=returns.index)
-    valid_idx = returns.dropna().index
-    result.loc[valid_idx] = cp_prob
-
-    return result
-
-
-def _log_student_t(z: np.ndarray, df: np.ndarray) -> np.ndarray:
-    """Log PDF of the standard Student-t distribution."""
-    from scipy.special import gammaln
-
-    return (
-        gammaln(0.5 * (df + 1.0))
-        - gammaln(0.5 * df)
-        - 0.5 * np.log(df * np.pi)
-        - 0.5 * (df + 1.0) * np.log(1.0 + z ** 2 / df)
-    )
+    if pi_t <= pi_star:
+        return phi.copy()
+    blend_weight = (pi_t - pi_star) / (1.0 - pi_star)
+    return phi + blend_weight * (M[:, 2] - phi)

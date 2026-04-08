@@ -13,8 +13,9 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_06]] — 24 experiments run, 7 kept, 17 discarded. - **Branch:** autoresearch/20260404-2100
 - [[experiments/sessions/session_07]] — 8 experiments run, 0 kept, 8 discarded. - 8 experiments run, 0 kept, 2 data-blocked (A.3 adaptive CUSUM, A.2 FGI no-op), 8 discarded
 - [[experiments/sessions/session_08]] — v4 architecture implementation (Step 0 per `PRISM_v4_implementation_spec.md`). No experiments run —
-- [[experiments/sessions/session_09]] — v4 Steps 1+2: signal_processing.py (EWMA, Butterworth), ic_estimator.py (pooled panel), FC book (9 features after orthogonality check). 30 new tests.
-- [[experiments/sessions/session_10]] — v4 Steps 3+4: TF book (10 features, replaces TFL+TFS), CT book (10 features, replaces CTL+CTS). weighted_composite shared util. 45 new tests, 803 passing.
+- [[experiments/sessions/session_09]] — v4 architecture implementation continuation. Steps 1 and 2 of `PRISM_v4_implementation_spec.md`
+- [[experiments/sessions/session_10]] — v4 architecture Steps 3 and 4 complete. TF (Trend Following) book replaces TFL+TFS.
+- [[experiments/sessions/session_11]] — v4 Steps 5-7: BOCPD (bocpd.py), scalar matrix M (templates.py), adaptive IC window (adaptive_window.py), JS IC weighting (ic_weighting.py). 48 new tests, 837 passing.
 
 ### Signals
 - [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book.
