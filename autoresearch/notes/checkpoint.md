@@ -1,5 +1,5 @@
 # Autoresearch Checkpoint
-**Updated:** 2026-04-08 (Session 17 complete — 7 keeps, 10+ discards)
+**Updated:** 2026-04-08 (Session 17 complete — 7 keeps, 16 discards)
 
 ## Current State (v4 architecture — 3 books: TF/CT/FC)
 - Current composite: +0.022442 (up from +0.0079 at S16 end)
@@ -9,12 +9,12 @@
 - Experiments session 17: 7 keeps (S17-0 to S17-7), 10+ discards
 - Total v4 experiments: 17 keeps
 
-## S17 Rolling IC Robustness (Tier 2, end of S17)
-| Book | Rolling Mean | pct_pos | Flags |
-|------|-------------|---------|-------|
-| TF   | +0.029      | 53.3%   | IC_UNSTABLE (small-universe artifact), HIGH_TURNOVER 9.34× |
-| CT   | -0.085      | 42.3%   | IC_UNSTABLE (small-universe artifact), HIGH_TURNOVER 6.76× |
-| FC   | -0.035      | 40.6%   | IC_UNSTABLE (small-universe artifact) |
+## S17 Rolling IC Robustness (Tier 2, 2026-04-08T12:54:42)
+| Book | Rolling Mean | pct_pos | Turnover | Flags |
+|------|-------------|---------|----------|-------|
+| TF   | +0.029      | 52.2%   | 9.06×    | IC_UNSTABLE (small-universe artifact), HIGH_TURNOVER |
+| CT   | -0.085      | 42.3%   | 6.76×    | IC_UNSTABLE (small-universe artifact), HIGH_TURNOVER |
+| FC   | -0.035      | 40.6%   | 4.45×    | IC_UNSTABLE (small-universe artifact) |
 
 IC decay peaks: TF@14d (+0.042), CT@28d (+0.060), FC@7d (+0.042).
 IC_UNSTABLE flags on all books — expected artifact of 5-asset universe (XS IC variance is very high with N=5).
@@ -45,6 +45,15 @@ HIGH_TURNOVER on TF/CT is structural (daily signal recomputation; weekly rebalan
 | s17-9b| discard | — | CT mvrv span 504→756 (2yr is optimal; 3yr too slow) |
 | s17-9c| discard | — | FC funding_persistence 21→28d (IC collapse; stability ≠ persistence) |
 | s17-10| discard | — | FC funding_momentum diff 28→21 (28d optimal for carry regime detection) |
+**Phase 2 — TF Track 1 restoration sweep (all discards):**
+| s17-9 | discard | — | TF tsmom_7d EWM smoothing (composite -0.0003; EWM of accumulated return z-scores reduces signal) |
+| s17-10†| discard | — | TF xsmom_21d restore (prior_weight 0.0→1.0): TF IC -0.0024; cross-book corr +0.002; 21d XS still overlaps CT at 14d |
+| s17-11 | discard | — | TF tsmom_63d restore (prior_weight 0.0→1.0): TF IC -0.011; 63d overlaps CT cycle signals; ablation correct at both 5d and 14d |
+| s17-12 | discard | — | TF btc_leadlag window 7d→14d: TF IC +0.0003 but corr +0.005; 14d BTC overlaps CT cycle signals; 7d correctly sized |
+| s17-13 | discard | — | TF vol_dispersion sign tsmom_21d (duplicate of s17-3a): TF IC -0.002; corr +0.007; 7d sign basis confirmed correct |
+| s17-14 | discard | — | CT liquidation_cascade 14d acceleration gate: CT IC -0.001; gate over-filters event-driven spikes; test failure on sign convention |
+
+† Numbering collision: checkpoint s17-10 = FC funding_momentum; results.tsv s17-10 = TF xsmom_21d restore. Both are discards. The results.tsv uses flat sequential numbering; checkpoint uses session-internal sub-labels.
 
 ## Key Findings (S17)
 1. **TF IC horizon correction**: The single largest improvement (composite +0.011). Natural horizon = 14d.
@@ -69,10 +78,16 @@ HIGH_TURNOVER on TF/CT is structural (daily signal recomputation; weekly rebalan
 
 ## Next Session Priorities (S18)
 1. **Tier 3 gate**: At keep #17. Next Tier 3 at keep #20 (3 more keeps). PBO re-check.
-2. **HIGH_TURNOVER structural fix**: TF (9.34×) and CT (6.76×) still flagged. Consider:
-   - TF: vol_dispersion EWM smoothing (vol signal noisy)
-   - CT: funding_divergence EWM smoothing (XS funding updates daily)
-3. **TF: xsmom_21d at higher diversification?** Could reduce CT×TF corr with different lookback
-4. **FC: orthogonality check** — relative_funding (CT funding_divergence) identical signals
-5. **Research direction**: Is there a principled way to add a 4th book (macro/sentiment)?
-   - Wave 1 infrastructure: copper_gold_ratio, credit_spread — ready to test
+2. **TF Track 1 exhausted**: All 4 agenda priority ablation-restores failed (xsmom_21d, tsmom_63d,
+   btc_leadlag window, vol_dispersion sign). TF is at local optimum for 14d horizon feature set.
+   Next step: **Track 2 — new signal candidates for TF** (funding momentum, macro regime signals).
+3. **CT architectural issue**: CT marginal Sharpe = -0.251. Root cause: JS-weighting assigns CT
+   high weight (high IC=0.073) but episodic contrarian fires hurt portfolio in choppy-dominant (80.6%).
+   **Between sessions**: Fix `evaluate_portfolio.py _BOOK_IC_HORIZONS["tf"] = 5` → 14 (stale horizon).
+4. **HIGH_TURNOVER structural fix** (lower priority): TF (9.34×), CT (6.76×). 
+   - CT: funding_divergence EWM smoothing (XS funding updates daily — smoothing OK for XS)
+   - TF: vol_dispersion EWM smoothing (vol is less time-sensitive than momentum)
+5. **FC: orthogonality check** — relative_funding (FC) vs funding_divergence (CT): identical construction.
+   Consider ablating one if correlation > 0.70.
+6. **NOT for S18**: xsmom_21d (failed at 14d horizon). tsmom_63d (failed at both 5d and 14d).
+   btc_leadlag 14d window (failed). These should not be retested in S18.
