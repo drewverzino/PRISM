@@ -642,8 +642,14 @@ def _compute_kalman_scaler(
         dev = (y_pred - mus_pred) / (np.sqrt(ps_pred) + 1e-8)
         deviation.iloc[refit_idx:next_refit_idx] = dev
 
-    # Further standardise deviation over time so coeff acts on a unit-scale signal
-    dev_z = ts_standardize(deviation).abs().fillna(0.0)
+    # Normalise by trailing 63d std so coeff acts on a unit-scale signal.
+    # Rolling std with min_periods=10 activates fast (10 bars after first refit) —
+    # unlike ts_standardize (min_periods=126) which needs 630+ total bars.
+    # clip(upper=3.0): prevents outlier deviations from hitting the 1.5 ceiling
+    # except for genuinely extreme price dislocations.
+    dev_abs = deviation.abs()
+    dev_rolling_std = dev_abs.rolling(63, min_periods=10).std().clip(lower=1e-8)
+    dev_z = (dev_abs / dev_rolling_std).fillna(0.0).clip(upper=3.0)
 
     scaler = (1.0 + coeff * dev_z).clip(1.0, 1.5)
     return scaler

@@ -410,17 +410,140 @@ class TestCTPriorWeights:
             )
 
     def test_other_features_have_weight_1(self):
+        """Non-long-side features: standard=1.0, conservative=0.5, inactive=0.0.
+
+        S15-2 ablation: fear_greed IC = -0.109 at 21d; dvol_fear captures same signal.
+        S16-2 ablation: oi_exhaustion — 90d OI pct-rank fires persistently SHORT during
+        bull markets; anti-predictive at 21d IC horizon.
+        S20 ablation: xs_reversal_7d — avg_corr +0.051; orthogonality gate failure
+        (negated tsmom_7d XS signal; r > 0.70 with btc_leadlag/breadth in TF book).
+        S20 ablation: return_skewness_extreme — SUSPICIOUS_IC=0.122 > 0.10 threshold;
+        auto-reject per overfitting gate.
+        S20 ablation: drawdown_convexity_extreme — composite regression -0.005 vs S18;
+        avg_corr +0.014 with no IC improvement; net negative.
+        v2 addendum autoresearch (0.0): inactive stubs awaiting IC diagnostic.
+        """
         long_side = {"mvrv_zscore", "funding_extreme", "dvol_fear", "liquidation_cascade"}
+        ablated = {"fear_greed", "oi_exhaustion",
+                   "xs_reversal_7d", "return_skewness_extreme", "drawdown_convexity_extreme"}
+        autoresearch = {"variance_ratio"}
         for fname, w in CT_PRIOR_WEIGHTS.items():
-            if fname not in long_side:
+            if fname in long_side:
+                continue
+            if fname in ablated or fname in autoresearch:
+                assert w == 0.0, f"{fname} should be inactive (0.0), got {w}"
+            else:
                 assert w == 1.0, f"{fname} weight is {w}, expected 1.0"
 
     def test_exactly_ten_features(self):
-        assert len(CT_PRIOR_WEIGHTS) == 10, (
-            f"Expected 10 CT features, found {len(CT_PRIOR_WEIGHTS)}: {list(CT_PRIOR_WEIGHTS)}"
+        # v2 addendum added xs_reversal_7d (0.0 ablated S20), return_skewness_extreme (0.0 ablated S20),
+        # drawdown_convexity_extreme (0.0 ablated S20), variance_ratio (0.0 autoresearch stub)
+        assert len(CT_PRIOR_WEIGHTS) == 14, (
+            f"Expected 14 CT features, found {len(CT_PRIOR_WEIGHTS)}: {list(CT_PRIOR_WEIGHTS)}"
         )
 
     def test_total_prior_weight(self):
-        """4 × 2.0 + 6 × 1.0 = 14.0."""
+        """4×2.0 (long-side) + 4×1.0 (standard XS/market) + 6×0.0 (ablated S20 + autoresearch) = 12.0.
+
+        Long-side (2.0): mvrv_zscore, funding_extreme, dvol_fear, liquidation_cascade
+        Standard (1.0): funding_divergence, recession_momentum, iv_skew_25d, pc_oi_ratio
+        Ablated (0.0): fear_greed, oi_exhaustion (prior), xs_reversal_7d, return_skewness_extreme,
+                       drawdown_convexity_extreme (S20), variance_ratio (autoresearch)
+        """
         total = sum(CT_PRIOR_WEIGHTS.values())
-        assert total == pytest.approx(14.0, abs=1e-10)
+        assert total == pytest.approx(12.0, abs=1e-10)
+
+
+# ---------------------------------------------------------------------------
+# Test: Kalman local level scaler
+# ---------------------------------------------------------------------------
+
+class TestKalmanScaler:
+
+    def _make_log_prices(self, n: int = 700, seed: int = 1) -> pd.Series:
+        rng = np.random.default_rng(seed)
+        dates = pd.date_range("2020-01-01", periods=n, freq="D")
+        returns = rng.normal(0, 0.02, n)
+        log_px = np.log(30000.0) + np.cumsum(returns)
+        return pd.Series(log_px, index=dates)
+
+    def test_kalman_filter_local_level_shape(self):
+        """_kalman_filter_local_level must return two arrays of length n."""
+        from src.signals.books.ct import _kalman_filter_local_level
+        y = np.linspace(1.0, 2.0, 100)
+        mus, ps = _kalman_filter_local_level(y, q=0.01, r=1.0)
+        assert mus.shape == (100,)
+        assert ps.shape == (100,)
+
+    def test_kalman_filter_tracks_slowly_varying_signal(self):
+        """Kalman trend should lag but track a slowly rising price series.
+
+        With Q << R (slow trend), the filter should produce mus that are always
+        between the initial level and the final level (monotonically, roughly).
+        """
+        from src.signals.books.ct import _kalman_filter_local_level
+        n = 200
+        y = np.linspace(10.0, 12.0, n)   # clean linear ramp
+        mus, ps = _kalman_filter_local_level(y, q=0.001, r=1.0, mu0=10.0)
+        assert mus.min() >= 9.9, f"Trend below initial: min={mus.min():.3f}"
+        assert mus.max() <= 12.1, f"Trend above final: max={mus.max():.3f}"
+        assert ps[-1] < ps[0] + 1.0, "Posterior variance diverged unexpectedly"
+
+    def test_scaler_is_one_when_coeff_zero(self):
+        """With coeff=0.0, _compute_kalman_scaler must return 1.0 everywhere."""
+        from src.signals.books.ct import _compute_kalman_scaler
+        log_px = self._make_log_prices(700)
+        scaler = _compute_kalman_scaler(log_px, coeff=0.0)
+        assert (scaler == 1.0).all(), "Expected all-ones scaler when coeff=0.0"
+
+    def test_scaler_bounds_nonzero_coeff(self):
+        """Scaler values must be in [1.0, 1.5] when coeff > 0."""
+        from src.signals.books.ct import _compute_kalman_scaler
+        log_px = self._make_log_prices(700)
+        scaler = _compute_kalman_scaler(log_px, coeff=0.3, train_window=504, refit_freq=21)
+        valid = scaler.dropna()
+        assert (valid >= 1.0 - 1e-9).all(), f"Scaler below 1.0: min={valid.min():.4f}"
+        assert (valid <= 1.5 + 1e-9).all(), f"Scaler above 1.5: max={valid.max():.4f}"
+
+    def test_scaler_above_one_at_extremes(self):
+        """When price deviates far from a slow Kalman trend, scaler should exceed 1.0.
+
+        The Kalman filter learns Q/R on the training data. For a nearly-deterministic
+        slow uptrend, Q is very small (K → 0, slow filter). When a sudden 30× spike
+        arrives in the prediction window, the latent state barely moves and the
+        deviation is large → scaler > 1.0.
+
+        Pure random walk training data drives Q/R → ∞ (K → 1, instant tracking),
+        so deviations stay near zero even at spikes. Use a slow trend for this test.
+        """
+        from src.signals.books.ct import _compute_kalman_scaler
+        n = 600
+        rng = np.random.default_rng(42)
+        dates = pd.date_range("2020-01-01", periods=n, freq="D")
+        # Nearly deterministic uptrend — Kalman learns tiny Q (slow filter)
+        rets = np.full(n, 0.001) + rng.normal(0, 0.0003, n)
+        rets[520:530] = 0.03   # 10-day spike 30× larger than normal daily move
+        log_px = pd.Series(np.log(30000.0) + np.cumsum(rets), index=dates)
+
+        scaler = _compute_kalman_scaler(log_px, coeff=0.3, train_window=504, refit_freq=21)
+        spike_window = scaler.iloc[521:531].dropna()
+        if len(spike_window) > 0:
+            assert spike_window.max() > 1.0 + 1e-4, (
+                f"Scaler should exceed 1.0 during spike on slow-trend series: max={spike_window.max():.4f}"
+            )
+
+    def test_ct_book_unaffected_when_coeff_zero(self, fs):
+        """CTBook.compute() must pass validate_forecast with _KALMAN_COEFF=0.0."""
+        from src.signals.books.ct import CTBook, _KALMAN_COEFF
+        assert _KALMAN_COEFF == 0.0, "Scaler must start inactive"
+        result = CTBook().compute(fs)
+        validate_forecast(result, book_name="ct")
+
+    def test_ct_book_valid_with_nonzero_coeff(self, fs, monkeypatch):
+        """CTBook.compute() must still pass validate_forecast with coeff=0.3."""
+        import src.signals.books.ct as ct_module
+        monkeypatch.setattr(ct_module, "_KALMAN_COEFF", 0.3)
+        result = ct_module.CTBook().compute(fs)
+        validate_forecast(result, book_name="ct")
+        valid = result.stack().dropna()
+        assert (valid.abs() <= 1.0 + 1e-6).all()
