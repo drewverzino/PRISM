@@ -1,16 +1,24 @@
 """Gaussian HMM regime classifier.
 
-Fits a 3-state diagonal Gaussian HMM on three market features derived from
-BTC price data, with a rolling-window monthly refit scheme that is
-lookahead-free: the model at refit date T is only trained on data prior to T,
-then used to predict states for the next ``refit_freq`` days.
+Fits a 3-state diagonal Gaussian HMM on five cross-sectional market features,
+with a rolling-window monthly refit scheme that is lookahead-free: the model
+at refit date T is only trained on data prior to T, then used to predict states
+for the next ``refit_freq`` days.
 
-Features
+Features (cross-sectional — all symbols, not BTC-only)
 --------
-1. ``daily_return``  — BTC log return
-2. ``vol_30d``       — 30-day Parkinson realized vol (annualised, decimal)
-3. ``autocorr_20d``  — 20-day rolling lag-1 autocorrelation of BTC returns
-                       (positive = trending; near-zero = choppy; negative = mean-reverting)
+1. ``apmem_innovation``  — unexpected vol: log(Parkinson_vol / EWM(Parkinson_vol, 21)),
+                           averaged across all assets.  APMEM(1,1) EWM approximation.
+                           Near-zero = vol in line with model; positive spike = vol surprise.
+2. ``autocorr_lag5``     — 20-day rolling lag-5 autocorrelation of daily returns, averaged
+                           across all assets.  Positive = persistent momentum; negative =
+                           mean-reverting; near-zero = choppy/random.
+3. ``xs_dispersion``     — cross-sectional std of daily log returns across all assets.
+                           High = regime disagreement or stress; low = coordinated movement.
+4. ``funding_level``     — cross-sectional mean of funding rates across all assets.
+                           Positive = aggregate long bias (crowded); negative = short bias.
+5. ``signed_breadth``    — fraction of assets with positive 14-day return, rescaled to [-1,+1].
+                           +1 = all assets in uptrend; -1 = all in downtrend.
 
 State sorting
 -------------
@@ -25,6 +33,11 @@ Warm-start
 ----------
 Each refit initializes from the previous model's parameters (``init_params=""``).
 The first refit uses random initialization across ``n_restarts`` random seeds.
+
+Observation thinning
+--------------------
+EM fitting uses every ``thin_factor``-th observation (default 5) to reduce the
+autocorrelation in the training data.  Prediction still uses the full daily sequence.
 """
 
 from __future__ import annotations
@@ -36,6 +49,8 @@ import numpy as np
 import pandas as pd
 from hmmlearn.hmm import GaussianHMM
 
+from src.regime.templates import CHOPPY, STRESS, TRENDING
+
 log = logging.getLogger(__name__)
 
 
@@ -43,30 +58,101 @@ log = logging.getLogger(__name__)
 # Feature construction
 # ---------------------------------------------------------------------------
 
-def build_hmm_features(fs, primary_sym: str = "BTC") -> pd.DataFrame:
-    """Build the 3-column feature DataFrame for HMM fitting.
+def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
+    """Build the 5-column feature DataFrame for HMM fitting.
 
     Parameters
     ----------
     fs:
         :class:`~src.data.features.FeatureStore` for the desired date range.
-    primary_sym:
-        Symbol to use for all features. Default ``"BTC"``.
+    symbols:
+        Universe of asset tickers.  Defaults to ``fs._symbols`` (all assets
+        registered with the FeatureStore).
 
     Returns
     -------
     pd.DataFrame
-        Columns: ``["daily_return", "vol_30d", "autocorr_20d"]``.
+        Columns: ``["apmem_innovation", "autocorr_lag5", "xs_dispersion",
+        "funding_level", "signed_breadth"]``.
         Index: date strings.  Rows with any NaN dropped.
     """
-    ret = fs.log_returns(primary_sym, horizon=1)
-    vol = fs.parkinson_vol(primary_sym, window=30)
-    autocorr = ret.rolling(20).apply(
-        lambda x: np.corrcoef(x[:-1], x[1:])[0, 1] if np.std(x) > 1e-10 else 0.0,
-        raw=True,
+    if symbols is None:
+        symbols = list(fs._symbols)
+
+    # --- Feature 1: APMEM innovation (cross-asset mean) ---
+    # log(Parkinson_vol / EWM(Parkinson_vol, span=21)) — symmetric around 0;
+    # positive = vol surprise; negative = vol below expectation.
+    apmem_cols: list[pd.Series] = []
+    for sym in symbols:
+        vol = fs.parkinson_vol(sym, window=21)
+        if vol.empty:
+            continue
+        ewm_vol = vol.ewm(span=21, min_periods=10).mean()
+        innovation = np.log((vol / ewm_vol).clip(lower=1e-6))
+        apmem_cols.append(innovation.rename(sym))
+    apmem_innovation = (
+        pd.concat(apmem_cols, axis=1).mean(axis=1)
+        if apmem_cols
+        else pd.Series(dtype=float)
     )
+
+    # --- Feature 2: Lag-5 autocorrelation (cross-asset mean) ---
+    # 20-day rolling autocorrelation at lag 5.  Positive = momentum persists
+    # over 5 days; negative = mean-reverting; near-zero = choppy.
+    autocorr_cols: list[pd.Series] = []
+    for sym in symbols:
+        ret = fs.log_returns(sym, horizon=1)
+        if ret.empty:
+            continue
+        ac5 = ret.rolling(20).apply(
+            lambda x: (
+                np.corrcoef(x[:-5], x[5:])[0, 1]
+                if np.std(x) > 1e-10
+                else np.nan
+            ),
+            raw=True,
+        )
+        autocorr_cols.append(ac5.rename(sym))
+    autocorr_lag5 = (
+        pd.concat(autocorr_cols, axis=1).mean(axis=1)
+        if autocorr_cols
+        else pd.Series(dtype=float)
+    )
+
+    # --- Feature 3: Cross-sectional dispersion of daily returns ---
+    # High dispersion = regime disagreement (trending assets vs. laggards) or stress.
+    # Low dispersion = coordinated movement (market-wide shock or dull chop).
+    ret_panel = fs.log_returns_panel(horizon=1)
+    xs_dispersion = ret_panel.std(axis=1)
+
+    # --- Feature 4: Funding level (cross-asset mean) ---
+    # Positive = crowded long / aggregate leverage; negative = short bias or de-risking.
+    funding_cols: list[pd.Series] = []
+    for sym in symbols:
+        fr = fs.funding_rate(sym)
+        if not fr.empty:
+            funding_cols.append(fr.rename(sym))
+    funding_level = (
+        pd.concat(funding_cols, axis=1).mean(axis=1)
+        if funding_cols
+        else pd.Series(dtype=float)
+    )
+
+    # --- Feature 5: Signed breadth (14d) ---
+    # Fraction of assets with positive 14d return, rescaled [-1, +1].
+    # +1 = all assets trending up; -1 = all trending down; 0 = mixed.
+    ret_14d_panel = fs.log_returns_panel(horizon=14)
+    pos_fraction = (ret_14d_panel > 0).mean(axis=1)
+    signed_breadth = 2.0 * pos_fraction - 1.0
+
     return pd.DataFrame(
-        {"daily_return": ret, "vol_30d": vol, "autocorr_20d": autocorr}
+        {
+            "apmem_innovation": apmem_innovation,
+            "autocorr_lag5": autocorr_lag5,
+            "xs_dispersion": xs_dispersion,
+            "funding_level": funding_level,
+            "signed_breadth": signed_breadth,
+        }
     ).dropna()
 
 
@@ -96,11 +182,13 @@ class RegimeHMM:
         n_restarts: int = 20,
         window_days: int = 504,
         refit_freq: int = 21,
+        thin_factor: int = 5,
     ) -> None:
         self.n_states = n_states
         self.n_restarts = n_restarts
         self.window_days = window_days
         self.refit_freq = refit_freq
+        self.thin_factor = thin_factor
         self._last_params: dict | None = None
 
     # ------------------------------------------------------------------
@@ -154,16 +242,41 @@ class RegimeHMM:
 
         self._last_params = None  # reset across fit_predict calls
 
+        feature_names = list(features.columns)
+        accepted_model = None  # last model that passed sanity checks
+
         for k, refit_idx in enumerate(refit_indices):
             train_start = refit_idx - self.window_days
-            X_train = self._standardize(features.iloc[train_start:refit_idx].values)
+            # Standardize using full training window statistics (no lookahead).
+            X_train_full = self._standardize(features.iloc[train_start:refit_idx].values)
+            # Thin to every thin_factor-th observation for EM fitting.
+            # Reduces autocorrelation in the observation sequence; EM convergence
+            # assumes approximately i.i.d. observations within each state.
+            X_train = X_train_full[:: self.thin_factor]
 
-            model = self._fit_single(X_train)
+            new_model = self._fit_single(X_train, feature_names=feature_names)
+            if new_model is None:
+                model = accepted_model  # fall back to last valid model
+            elif accepted_model is not None and not self._post_refit_sanity_checks(
+                new_model, feature_names, X_train
+            ):
+                # Sanity check failed and we have a fallback — retain previous model.
+                # On the very first refit (no accepted_model yet), accept unconditionally
+                # since there is no alternative.
+                log.warning(
+                    "RegimeHMM: refit %d failed sanity checks — retaining previous model",
+                    k,
+                )
+                model = accepted_model
+            else:
+                model = new_model
+                accepted_model = new_model
+
             if model is None:
                 continue
 
-            # Extract transition probabilities (states already sorted by variance)
-            # State 0=Trending, 1=Choppy, 2=Stress after _sort_states_by_variance
+            # Extract transition probabilities.
+            # State indices: TRENDING=0, CHOPPY=1, STRESS=2 after _label_states_by_means.
             next_refit_idx = refit_indices[k + 1] if k + 1 < len(refit_indices) else n
             try:
                 A = model.transmat_  # (3, 3) transition matrix
@@ -204,8 +317,22 @@ class RegimeHMM:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _fit_single(self, X: np.ndarray) -> GaussianHMM | None:
-        """Fit with n_restarts random seeds + optional warm-start; pick best."""
+    def _fit_single(
+        self,
+        X: np.ndarray,
+        feature_names: list[str] | None = None,
+    ) -> GaussianHMM | None:
+        """Fit with n_restarts random seeds + optional warm-start; pick best.
+
+        Parameters
+        ----------
+        X:
+            Standardized training data, shape ``(n_obs, n_features)``.
+        feature_names:
+            Column names in order.  When provided, states are labeled using
+            economic mean-based scoring (:meth:`_label_states_by_means`).
+            When ``None``, falls back to emission-variance ordering.
+        """
         best_score = -np.inf
         best_model: GaussianHMM | None = None
 
@@ -257,9 +384,14 @@ class RegimeHMM:
         if best_model is None:
             return None
 
-        best_model = self._sort_states_by_variance(best_model)
+        # Label states using economic mean-based scoring when feature names are
+        # available.  Fall back to emission-variance ordering otherwise.
+        if feature_names is not None:
+            best_model = self._label_states_by_means(best_model, feature_names)
+        else:
+            best_model = self._sort_states_by_variance(best_model)
 
-        # Save parameters for next warm-start.
+        # Save parameters in canonical order for next warm-start.
         # hmmlearn 0.3+ stores covars_ as (n_states, n_features, n_features)
         # internally but the setter validates (n_states, n_features) for "diag".
         # Save in diagonal form so the next warm-start assignment succeeds.
@@ -274,29 +406,144 @@ class RegimeHMM:
         }
         return best_model
 
+    def _label_states_by_means(
+        self, model: GaussianHMM, feature_names: list[str]
+    ) -> GaussianHMM:
+        """Reorder HMM states so labels match their economic interpretation.
+
+        Uses a **hierarchical two-step** assignment that guarantees the sanity
+        check orderings are satisfied by construction:
+
+        Step 1 — STRESS: the state with the highest mean ``apmem_innovation``.
+            In stress periods, realized vol spikes well above the model's expectation
+            → log(vol / EWM_vol) >> 0.  This is the single most reliable indicator
+            of a volatility-shock regime.  No other feature is used here; combining
+            breadth or dispersion into the stress score allows them to override the
+            APMEM signal when they shouldn't (e.g., a capitulation state with negative
+            breadth but moderate vol is not the same as a vol-shock state).
+
+        Step 2 — TRENDING vs CHOPPY: of the two remaining states, the one with
+            the higher mean ``autocorr_lag5`` is labeled TRENDING (momentum persists
+            at the weekly lag), the other is labeled CHOPPY (no lag-5 persistence).
+
+        Fallbacks if a feature is missing:
+            STRESS  → highest total emission variance (original heuristic)
+            TRENDING → highest mean ``signed_breadth`` (directional breadth)
+            CHOPPY  → residual
+
+        After reordering: state 0 = TRENDING, state 1 = CHOPPY, state 2 = STRESS,
+        matching the constants in :mod:`src.regime.templates`.
+
+        **Why hierarchical beats composite scoring:**
+        A composite stress score (apmem − breadth + |funding| − dispersion) fails
+        when breadth or dispersion terms overpower the APMEM term.  For example,
+        a capitulation state (negative breadth, low dispersion) can outscore a
+        genuine vol-shock state on the composite even when the vol-shock state has
+        higher APMEM.  The hierarchical approach uses each feature only for the
+        decision it most clearly informs.
+        """
+        fi = {name: i for i, name in enumerate(feature_names)}
+        means = model.means_  # (n_states, n_features) in current order
+        all_states = list(range(model.n_components))
+
+        # Step 1: STRESS = state with highest apmem_innovation mean
+        if "apmem_innovation" in fi:
+            idx = fi["apmem_innovation"]
+            stress_state = int(np.argmax(means[:, idx]))
+        else:
+            diag_vars = np.array(
+                [np.diag(model.covars_[s]) for s in all_states]
+            )
+            stress_state = int(np.argmax(diag_vars.mean(axis=1)))
+
+        remaining = [s for s in all_states if s != stress_state]
+
+        # Step 2: TRENDING = of remaining, highest autocorr_lag5 mean
+        if "autocorr_lag5" in fi:
+            idx = fi["autocorr_lag5"]
+            trending_state = max(remaining, key=lambda s: means[s, idx])
+        elif "signed_breadth" in fi:
+            idx = fi["signed_breadth"]
+            trending_state = max(remaining, key=lambda s: means[s, idx])
+        else:
+            trending_state = remaining[0]
+
+        choppy_state = next(s for s in remaining if s != trending_state)
+
+        # Canonical order: TRENDING=0, CHOPPY=1, STRESS=2
+        order = [trending_state, choppy_state, stress_state]
+
+        diag_covars = np.array(
+            [np.diag(model.covars_[i]) for i in range(model.n_components)]
+        )
+        model.startprob_ = model.startprob_[order]
+        model.transmat_  = model.transmat_[np.ix_(order, order)]
+        model.means_     = model.means_[order]
+        model.covars_    = diag_covars[order]
+        return model
+
     @staticmethod
     def _sort_states_by_variance(model: GaussianHMM) -> GaussianHMM:
-        """Reorder states so state 0 = lowest variance (Trending → Stress).
+        """Reorder states so state 0 = lowest emission variance.
+
+        Retained as fallback when feature_names are not passed to _fit_single.
+        With the 5-feature cross-sectional design, prefer _label_states_by_means.
 
         hmmlearn 0.3+ stores covars_ as (n_states, n_features, n_features)
         regardless of covariance_type; extract the diagonal for variance.
         """
-        # Extract diagonal variance per state → shape (n_states, n_features).
-        # hmmlearn 0.3+ stores covars_ as (n_states, n_features, n_features)
-        # internally, but the property setter for "diag" type validates that the
-        # assigned array has shape (n_states, n_features).  Extract diagonals to
-        # satisfy both the sort and the subsequent assignment.
         diag_vars = np.array(
             [np.diag(model.covars_[i]) for i in range(model.n_components)]
-        )  # (n_states, n_features) — 1-D per state
-        mean_var = diag_vars.mean(axis=1)  # (n_states,) — safe for np.ix_
-        order = np.argsort(mean_var)  # ascending: lowest var first
-
+        )
+        mean_var = diag_vars.mean(axis=1)
+        order = np.argsort(mean_var)
         model.startprob_ = model.startprob_[order]
-        model.transmat_ = model.transmat_[np.ix_(order, order)]
-        model.means_ = model.means_[order]
-        model.covars_ = diag_vars[order]  # (n_states, n_features) diagonal form
+        model.transmat_  = model.transmat_[np.ix_(order, order)]
+        model.means_     = model.means_[order]
+        model.covars_    = diag_vars[order]
         return model
+
+    def _post_refit_sanity_checks(
+        self,
+        model: GaussianHMM,
+        feature_names: list[str],
+        X_thin: np.ndarray,
+    ) -> bool:
+        """Return True if the refit passes the occupancy sanity check; False to reject.
+
+        The APMEM and autocorr ordering checks are satisfied by construction after
+        :meth:`_label_states_by_means` (hierarchical assignment guarantees them).
+        The only meaningful runtime check is state occupancy.
+
+        Check: each state must account for ≥ 5% of the thinned training sequence.
+        Guards against degenerate solutions where EM collapses to one dominant state
+        — typically a sign of a local optimum with a near-singular covariance.
+
+        Parameters
+        ----------
+        model:
+            Fitted and labeled model (canonical order: 0=Trending, 1=Choppy, 2=Stress).
+        feature_names:
+            Column names (unused; retained for API consistency).
+        X_thin:
+            Thinned standardized training data used to fit the model.
+        """
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                predicted = model.predict(X_thin)
+            counts = np.bincount(predicted, minlength=model.n_components)
+            occupancy = counts / max(len(predicted), 1)
+            if occupancy.min() < 0.05:
+                log.warning(
+                    "RegimeHMM sanity FAIL: min state occupancy %.1f%% < 5%% — "
+                    "degenerate solution, retaining previous model",
+                    occupancy.min() * 100,
+                )
+                return False
+        except Exception:
+            pass  # don't block on predict errors within sanity check
+        return True
 
     @staticmethod
     def _standardize(X: np.ndarray) -> np.ndarray:

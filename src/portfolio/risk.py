@@ -127,6 +127,7 @@ class RiskManager:
         liquidation_threshold: float = 0.50,
         vol_spike_days: int = 5,
         single_asset_loss_threshold: float = -0.15,
+        stop_loss_sigma: float = 3.0,
     ) -> None:
         self.initial_nav = initial_nav
         self.dd_full_exit = dd_full_exit
@@ -135,17 +136,41 @@ class RiskManager:
         self.liquidation_threshold = liquidation_threshold
         self.vol_spike_days = vol_spike_days
         self.single_asset_loss_threshold = single_asset_loss_threshold
+        self.stop_loss_sigma = stop_loss_sigma  # multiples of weekly vol for stop-loss
 
         self.hwm = initial_nav
         self.nav = initial_nav
         self._dd_scale = 1.0  # current drawdown scale (asymmetric recovery)
         self._vol_spike_remaining: int = 0  # days left in vol-spike halving
 
+        # Per-position stop-loss state (v2 addendum)
+        # Reset on each call to notify_rebalance().
+        self._position_cumret: dict[str, float] = {}   # cumulative log-return since last rebalance
+        self._current_weights: dict[str, float] = {}   # weights at last rebalance
+        self._stopped_out: set[str] = set()            # assets currently zeroed by stop-loss
+
+    def notify_rebalance(self, weights: pd.Series) -> None:
+        """Record new target weights at each Friday rebalance.
+
+        Resets the per-position stop-loss tracking so cumulative returns
+        are measured from each new entry, not carried across rebalances.
+        Must be called BEFORE the first apply() call of the new rebalance period.
+
+        Parameters
+        ----------
+        weights:
+            New target weights from the portfolio constructor.
+        """
+        self._current_weights = weights.to_dict()
+        self._position_cumret = {asset: 0.0 for asset in weights.index}
+        self._stopped_out.clear()
+
     def apply(
         self,
         weights: pd.Series,
         nav: float,
         asset_returns: pd.Series | None = None,
+        realized_vol: pd.Series | None = None,
         portfolio_vol_5d: float = 0.0,
         portfolio_vol_60d: float = 0.0,
     ) -> pd.Series:
@@ -158,8 +183,12 @@ class RiskManager:
         nav:
             Current NAV.
         asset_returns:
-            Today's daily return per asset (for single-asset loss check).
-            Optional — skipped if not provided.
+            Today's daily return per asset (for single-asset loss check
+            and per-position stop-loss tracking).
+            Optional — both checks skipped if not provided.
+        realized_vol:
+            Annualised Parkinson vol per asset (for stop-loss threshold).
+            Optional — stop-loss threshold defaults to 0.5 annualised if absent.
         portfolio_vol_5d:
             5-day realised portfolio vol (annualised).
         portfolio_vol_60d:
@@ -204,4 +233,134 @@ class RiskManager:
                     if asset_returns[asset] < self.single_asset_loss_threshold:
                         adjusted[asset] = 0.0
 
+        # --- 5. Per-position stop-loss (v2 addendum) ---
+        # Update cumulative log-returns since last rebalance, then check each
+        # position against its -3σ weekly vol threshold.
+        # Only runs if asset_returns and realized_vol are provided.
+        if asset_returns is not None and realized_vol is not None:
+            for asset in adjusted.index:
+                if asset in self._stopped_out:
+                    adjusted[asset] = 0.0
+                    continue
+                ret_today = float(asset_returns.get(asset, 0.0))
+                self._position_cumret[asset] = (
+                    self._position_cumret.get(asset, 0.0) + ret_today
+                )
+                # Expected weekly vol of the position = |weight| × asset_vol × √(7/252)
+                w = abs(float(self._current_weights.get(asset, 0.0)))
+                vol = float(realized_vol.get(asset, 0.5))
+                weekly_vol = w * vol * np.sqrt(7.0 / 252.0)
+                threshold = -self.stop_loss_sigma * weekly_vol
+                if weekly_vol > 1e-6 and self._position_cumret[asset] < threshold:
+                    adjusted[asset] = 0.0
+                    self._stopped_out.add(asset)
+
         return adjusted
+
+
+# ---------------------------------------------------------------------------
+# Funding carry (v4 — Amendment B: symmetric, both long and short legs)
+# ---------------------------------------------------------------------------
+
+def compute_funding_pnl(
+    weights: pd.Series,
+    funding_rates: pd.Series,
+    nav: float,
+    holding_period_days: float = 7.0,
+) -> pd.Series:
+    """Funding P&L for all positions (long and short) over the holding period.
+
+    v4 change from v3: previously only applied to short positions (weight < 0).
+    Now applied universally to all positions regardless of direction.
+
+    Formula: pnl_i = -funding_rate_i × weight_i × NAV × (holding_period / 365)
+
+    Sign algebra:
+      Long position (weight > 0), positive funding:  -positive × positive → negative (cost) ✓
+      Short position (weight < 0), positive funding: -positive × negative → positive (income) ✓
+      Long position (weight > 0), negative funding:  -negative × positive → positive (income) ✓
+      Short position (weight < 0), negative funding: -negative × negative → negative (cost) ✓
+
+    Dollar-neutral portfolio (Σ weights = 0) with uniform funding rate → zero net P&L ✓
+
+    Parameters
+    ----------
+    weights:
+        Target fractional weights per asset, signed (positive = long perp).
+        Must use the same index as funding_rates.
+    funding_rates:
+        Annualised funding rate per asset. Positive = longs pay shorts.
+        Typically in range [-0.5, +2.0] (annualised; daily ~0.01%-0.5%).
+    nav:
+        Portfolio NAV in USD at the start of the holding period.
+    holding_period_days:
+        Duration of the holding period in calendar days. Default 7 (weekly rebalance).
+
+    Returns
+    -------
+    pd.Series
+        Funding P&L per asset in USD. Negative = cost. Positive = income.
+        Index matches the intersection of weights and funding_rates indices.
+    """
+    holding_fraction = holding_period_days / 365.0
+    common = weights.index.intersection(funding_rates.index)
+    w = weights.loc[common]
+    f = funding_rates.loc[common]
+    return -f * w * nav * holding_fraction
+
+
+def check_margin_buffer(
+    target_weights: pd.Series,
+    nav: float,
+    initial_margin_rate: float,
+    buffer_threshold: float = 0.30,
+) -> tuple[bool, pd.Series]:
+    """Check whether target weights leave sufficient free margin.
+
+    Returns True if the rebalance is safe to execute. Returns False if
+    the resulting positions would leave less than buffer_threshold free margin.
+
+    When False: scale all target weights proportionally until the buffer is
+    satisfied. Proportional scaling preserves signal direction and conviction.
+
+    Parameters
+    ----------
+    target_weights:
+        Signed fractional weights (fraction of NAV per asset).
+    nav:
+        Portfolio NAV in USD.
+    initial_margin_rate:
+        CFM (or Kraken) initial margin requirement as fraction of notional.
+    buffer_threshold:
+        Minimum free margin as fraction of NAV. Default 0.30 (30%).
+
+    Returns
+    -------
+    (is_safe, adjusted_weights)
+        is_safe: True if no scaling was required.
+        adjusted_weights: weights after scaling (unchanged if is_safe=True).
+
+    Notes
+    -----
+    This function is a LIVE EXECUTION guard. In the backtest, margin is assumed
+    to be non-binding at PRISM's gross leverage levels (mean 0.29×, max 1.04×).
+    Do not use this function to gate backtest positions.
+    """
+    gross_notional = target_weights.abs().sum() * nav
+    required_margin = gross_notional * initial_margin_rate
+    free_fraction = (nav - required_margin) / nav
+
+    if free_fraction >= buffer_threshold:
+        return True, target_weights.copy()
+
+    # Scale down proportionally until free margin constraint is satisfied.
+    # At scale s: required_margin = gross_notional × s × margin_rate
+    # free_fraction at scale s = 1 - gross_notional × s × margin_rate / nav
+    # Set equal to buffer_threshold → solve for s:
+    # s = (1 - buffer_threshold) × nav / (gross_notional × margin_rate)
+    if gross_notional * initial_margin_rate < 1e-10:
+        return True, target_weights.copy()
+
+    scale = (1.0 - buffer_threshold) * nav / (gross_notional * initial_margin_rate)
+    scale = min(scale, 1.0)  # never scale up
+    return False, target_weights * scale

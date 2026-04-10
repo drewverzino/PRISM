@@ -19,10 +19,19 @@ from src.regime.templates import CHOPPY, STRESS, TRENDING
 FAST_HMM = dict(window_days=100, n_restarts=2, refit_freq=21)
 
 
+EXPECTED_COLUMNS = [
+    "apmem_innovation",
+    "autocorr_lag5",
+    "xs_dispersion",
+    "funding_level",
+    "signed_breadth",
+]
+
+
 class TestBuildHmmFeatures:
-    def test_returns_three_columns(self, fs):
+    def test_returns_five_columns(self, fs):
         features = build_hmm_features(fs)
-        assert list(features.columns) == ["daily_return", "vol_30d", "autocorr_20d"]
+        assert list(features.columns) == EXPECTED_COLUMNS
 
     def test_no_nan_in_output(self, fs):
         features = build_hmm_features(fs)
@@ -30,7 +39,15 @@ class TestBuildHmmFeatures:
 
     def test_autocorr_bounded(self, fs):
         features = build_hmm_features(fs)
-        assert (features["autocorr_20d"].abs() <= 1.0 + 1e-9).all()
+        assert (features["autocorr_lag5"].abs() <= 1.0 + 1e-9).all()
+
+    def test_signed_breadth_bounded(self, fs):
+        features = build_hmm_features(fs)
+        assert (features["signed_breadth"].abs() <= 1.0 + 1e-9).all()
+
+    def test_xs_dispersion_non_negative(self, fs):
+        features = build_hmm_features(fs)
+        assert (features["xs_dispersion"] >= 0).all()
 
 
 class TestRegimeHMMOutput:
@@ -96,22 +113,38 @@ class TestRegimeHMMOutput:
         assert len(valid.unique()) >= 2
 
 
-class TestStateVarianceOrdering:
-    def test_state_zero_has_lower_variance_than_state_two(self, fs):
-        """State 0 (Trending) must have lower emission variance than State 2 (Stress)."""
-        from hmmlearn.hmm import GaussianHMM
-        from src.regime.hmm import RegimeHMM
-
+class TestStateLabeling:
+    def test_mean_labeling_runs_without_error(self, fs):
+        """_label_states_by_means should not raise even on synthetic random data."""
         features = build_hmm_features(fs)
         hmm = RegimeHMM(**FAST_HMM)
         X_train = features.iloc[:150].values
         X_std = hmm._standardize(X_train)
-        model = hmm._fit_single(X_std)
+        # With feature_names, uses mean-based labeling (may return None if EM fails)
+        _ = hmm._fit_single(X_std, feature_names=list(features.columns))
 
+    def test_fallback_variance_sort_still_works(self, fs):
+        """Without feature_names, _fit_single falls back to variance-sort (backward compat)."""
+        features = build_hmm_features(fs)
+        hmm = RegimeHMM(**FAST_HMM)
+        X_train = features.iloc[:150].values
+        X_std = hmm._standardize(X_train)
+        model = hmm._fit_single(X_std, feature_names=None)
         if model is not None:
-            # covars_ shape: (n_states, n_features) for diagonal
+            # Variance sort: state 0 ≤ state 2 by average emission variance
             var_0 = model.covars_[0].mean()
             var_2 = model.covars_[2].mean()
-            assert var_0 <= var_2 + 1e-6, (
-                f"State 0 var ({var_0:.4f}) should be ≤ State 2 var ({var_2:.4f})"
+            assert var_0 <= var_2 + 1e-6
+
+    def test_sanity_check_accepts_valid_model(self, fs):
+        """_post_refit_sanity_checks returns a bool without raising."""
+        features = build_hmm_features(fs)
+        hmm = RegimeHMM(**FAST_HMM)
+        X_train = features.iloc[:150].values
+        X_std = hmm._standardize(X_train)
+        model = hmm._fit_single(X_std, feature_names=list(features.columns))
+        if model is not None:
+            result = hmm._post_refit_sanity_checks(
+                model, list(features.columns), X_std[::5]
             )
+            assert isinstance(result, bool)

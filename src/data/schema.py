@@ -34,6 +34,9 @@ ALL_TABLES: list[str] = [
     "recession_prob",
     "commodity_prices",
     "credit_spread",
+    "options_chain",
+    "kraken_funding_rate",
+    "kraken_ohlcv",
 ]
 
 _SCHEMA_SQL: str = """
@@ -177,6 +180,51 @@ CREATE TABLE IF NOT EXISTS credit_spread (
     date    TEXT    NOT NULL PRIMARY KEY,
     oas     REAL    NOT NULL,
     source  TEXT    NOT NULL DEFAULT 'fred'
+);
+
+-- ---------------------------------------------------------------------------
+-- Options chain (Deribit, Amendment D)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS options_chain (
+    date            TEXT    NOT NULL,
+    currency        TEXT    NOT NULL,
+    instrument_name TEXT    NOT NULL,
+    mid_iv          REAL,
+    delta           REAL,
+    gamma           REAL,
+    open_interest   REAL,
+    volume          REAL,
+    expiry_date     TEXT,
+    option_type     TEXT,
+    dte             INTEGER,
+    underlying_price REAL,
+    source          TEXT    NOT NULL DEFAULT 'deribit',
+    PRIMARY KEY (date, instrument_name)
+);
+
+-- ---------------------------------------------------------------------------
+-- Kraken Futures (Amendment F — Phase 2 venue)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS kraken_funding_rate (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    rate    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'kraken_futures',
+    PRIMARY KEY (symbol, date)
+);
+
+CREATE TABLE IF NOT EXISTS kraken_ohlcv (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    open    REAL    NOT NULL,
+    high    REAL    NOT NULL,
+    low     REAL    NOT NULL,
+    close   REAL    NOT NULL,
+    volume  REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'kraken_futures',
+    PRIMARY KEY (symbol, date)
 );
 
 -- ---------------------------------------------------------------------------

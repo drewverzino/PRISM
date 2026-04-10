@@ -1,9 +1,9 @@
 # CTL Signal History
-**Type:** experiments  **Updated:** 2026-04-07  
+**Type:** experiments  **Updated:** 2026-04-08  
 **Tags:** #ctl #ic #signal #experiments
 
 ## Summary
-CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book.
+CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0910. 37 experiments specifically targeted this book.
 
 ## IC Progression (kept experiments)
 
@@ -41,6 +41,46 @@ CTL book IC history across all autoresearch sessions. IC range over kept experim
 | 1 | TFS mean-reversion autocorrelation scaling: TFS IC +0.0002,  | 0.024840 |
 | 8 | CTL vol term structure inversion scaling: CTL IC +0.0001, co | 0.024928 |
 | 1 | CTS activation gate 3/4->2/4: CTS IC +0.033, Sharpe +0.231,  | 0.024928 |
+| 0 | [v4-s15-baseline] 3-book TF/CT/FC; CT IC=-0.118 REMOVE_CANDI | -0.118200 |
+| 1 | [v4-s15-1] CT transition gating: mvrv_zscore (level*14d_pct_ | -0.114000 |
+| 7 | [v4-s15-2] CT bug fix: recession_momentum sign fix (IC was - | 0.057000 |
+| 7 | [v4-s15-3] FC dead-weight ablation: funding_carry (IC=-0.036 | 0.057398 |
+| 7 | [v4-s15-4] TF ablation: tsmom_63d prior_weight 2.0→0.0; 63d  | 0.057398 |
+| 7 | [v4-s16-1] TF ablation: oi_momentum (14d window too slow at  | 0.057398 |
+| 7 | [v4-s16-2] CT ablation: oi_exhaustion (90d OI pct-rank fires | 0.070453 |
+| 3 | [v4-s16-3] CT funding_extreme gate: 14d→21d momentum window  | 0.072889 |
+| 3 | [v4-s16-4] CT mvrv_zscore gate: 14d→21d momentum (gate horiz | 0.074283 |
+| 0 | [v4-s17-0] TF IC horizon 5d→14d (natural horizon; IC decay p | 0.074283 |
+| 0 | [v4-s17-1] TF oi_momentum re-enabled (prior_weight 0.0->2.0) | 0.074283 |
+| 0 | [v4-s17-2] TF oi_momentum EWM smoothing (span=3); reduces HI | 0.074283 |
+| 0 | [v4-s17-4] TF btc_leadlag 3d EWM smoothing + oi_momentum cli | 0.074283 |
+| 0 | [v4-s17-5] CT dvol_fear normalization span 252->504 (2yr bas | 0.077224 |
+| 0 | [v4-s17-6] CT funding_extreme normalization span 252->504 (2 | 0.073196 |
+| 0 | [v4-s17-7] FC vrp normalization span 252->504 (2yr baseline; | 0.073196 |
+| 0 | CT mvrv_fd: fractionally-differenced MVRV (d=0.4) replaces r | 0.082402 |
+| 0 | FC VRP frac_diff (d=0.4): fractionally-differenced VRP achie | 0.082402 |
+| 0 | FC funding_momentum EWM smoothing (span=3) before 28d diff:  | 0.082402 |
+| 0 | CT mvrv_zscore percentile rank (252d): stationary bounded [0 | 0.079436 |
+| 0 | TF vol_dispersion Parkinson vol window 21d->14d: horizon-mat | 0.079436 |
+| 0 | TF tsmom_21d EWM smoothing (span=3): smoothed return before  | 0.079436 |
+| 0 | TF oi_momentum EWM span 3->5: more smoothing of 14d OI pct_c | 0.079436 |
+| 0 | TF oi_momentum EWM span 5->7: additional smoothing; TF IC +0 | 0.079436 |
+| 0 | TF oi_momentum EWM span 7->10: TF IC +0.048->+0.049; composi | 0.079436 |
+| 0 | [v4-s18-38] CT funding_divergence EWM smooth (span=3) before | 0.079017 |
+| 0 | [v4-s18-42] FC funding_persistence EWM smooth (span=3) after | 0.079017 |
+| 0 | [v4-s18-46] FC VRP frac_diff clip at +-5: FC IC +0.0001; avg | 0.079017 |
+| 0 | [v4-s18-53] CT mvrv percentile rank 252d->126d: CT IC +0.079 | 0.083098 |
+| 0 | [v4-s18-54] CT mvrv percentile rank 126d->84d: CT IC +0.083- | 0.086802 |
+| 0 | [v4-s18-57] CT funding_extreme 14d->7d avg: CT IC +0.087->+0 | 0.089342 |
+| 0 | [v4-s18-61] TF tsmom_21d EWM span 3->5: TF IC +0.049->+0.051 | 0.089342 |
+| 0 | [v4-s18-64] FC funding_stability EWM (span=3) before 28d std | 0.089342 |
+| 0 | [v4-s18-65] FC funding_stability EWM span 3->5 before std: F | 0.089342 |
+| 0 | [v4-s18-66] FC funding_stability EWM span 5->7 before std: F | 0.089342 |
+| 0 | [v4-s18-70] FC funding_momentum EWM (span=3) after 28d diff: | 0.089342 |
+| 0 | [v4-s18-71] CT recession_momentum VIX EWM smooth (span=3) be | 0.090462 |
+| 0 | [v4-s18-72] CT recession_momentum VIX EWM span 3->5: CT IC + | 0.090747 |
+| 0 | [v4-s18-73] CT recession_momentum VIX EWM span 5->7: CT IC + | 0.091014 |
+| 0 | [v4-s18-74] CT recession_momentum VIX EWM span 7->10: avg_co | 0.090985 |
 
 ## CTL-Targeted Experiments
 
@@ -80,6 +120,9 @@ CTL book IC history across all autoresearch sessions. IC range over kept experim
 | VRP (DVOL-RV) as CTL scaler: CTL IC -0.0001, negligible effe | discard | Pattern #20 confirmed: VRP doesn't add value in any form |
 | CTL signal-agreement modulation (combiner): Sharpe 1.64->1.5 | discard | Answers open question: modulation incompatible with contrarian books |
 | Directional CUSUM gating (CTL neg-only, CTS pos-only): Sharp | discard | Symmetric CUSUM is correctly designed — both books need all events |
+| [v4-s15-baseline] 3-book TF/CT/FC; CT IC=-0.118 REMOVE_CANDI | keep | v4 migration; veto gate FAILED (CT IC < 0 at 21d); composite -0.092 |
+| [v4-s17-12] TF btc_leadlag window 7d->14d: TF IC +0.0003 but | discard | [v4-s17-12] TF btc_leadlag window 7d->14d: TF IC +0.0003 but corr +0.005 (14d BT |
+| [v4-s18-56] CT mvrv gate momentum 21d->14d: CT IC -0.002; co | discard | [v4-s18-56] CT mvrv gate momentum 21d->14d: CT IC -0.002; composite 0.029287 < p |
 
 ## Cross-references
 - [[architecture/signal_books]]

@@ -272,7 +272,7 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
     # --- 2. Regime: rule-based + HMM + blend_v4 ---
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
-    _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(features)
+    _, hmm_post, _ = RegimeHMM(n_restarts=5).fit_predict(features)
     blended_posterior = RegimeBlender().blend_v4(
         rule_states, hmm_post.reindex(rule_states.index)
     )
@@ -379,7 +379,7 @@ def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
                 cost = turnover * COST_PER_TURNOVER
         else:
             actual_weights = target_weights
-            turnover = sum(abs(v) for v in actual_weights.values()) / 2
+            turnover = actual_weights.abs().sum() / 2
             cost = turnover * COST_PER_TURNOVER
 
         period_mask = (

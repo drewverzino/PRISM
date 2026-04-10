@@ -1,9 +1,9 @@
 # TFL Signal History
-**Type:** experiments  **Updated:** 2026-04-07  
+**Type:** experiments  **Updated:** 2026-04-08  
 **Tags:** #tfl #ic #signal #experiments
 
 ## Summary
-TFL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0672 → 0.0698. 21 experiments specifically targeted this book.
+TFL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0672 → 0.0511. 22 experiments specifically targeted this book.
 
 ## IC Progression (kept experiments)
 
@@ -41,6 +41,46 @@ TFL book IC history across all autoresearch sessions. IC range over kept experim
 | 1 | TFS mean-reversion autocorrelation scaling: TFS IC +0.0002,  | 0.069803 |
 | 8 | CTL vol term structure inversion scaling: CTL IC +0.0001, co | 0.069803 |
 | 1 | CTS activation gate 3/4->2/4: CTS IC +0.033, Sharpe +0.231,  | 0.069803 |
+| 0 | [v4-s15-baseline] 3-book TF/CT/FC; CT IC=-0.118 REMOVE_CANDI | -0.004900 |
+| 1 | [v4-s15-1] CT transition gating: mvrv_zscore (level*14d_pct_ | -0.004900 |
+| 7 | [v4-s15-2] CT bug fix: recession_momentum sign fix (IC was - | -0.004900 |
+| 7 | [v4-s15-3] FC dead-weight ablation: funding_carry (IC=-0.036 | -0.004920 |
+| 7 | [v4-s15-4] TF ablation: tsmom_63d prior_weight 2.0→0.0; 63d  | 0.002530 |
+| 7 | [v4-s16-1] TF ablation: oi_momentum (14d window too slow at  | 0.003293 |
+| 7 | [v4-s16-2] CT ablation: oi_exhaustion (90d OI pct-rank fires | 0.003293 |
+| 3 | [v4-s16-3] CT funding_extreme gate: 14d→21d momentum window  | 0.003293 |
+| 3 | [v4-s16-4] CT mvrv_zscore gate: 14d→21d momentum (gate horiz | 0.003293 |
+| 0 | [v4-s17-0] TF IC horizon 5d→14d (natural horizon; IC decay p | 0.037572 |
+| 0 | [v4-s17-1] TF oi_momentum re-enabled (prior_weight 0.0->2.0) | 0.039591 |
+| 0 | [v4-s17-2] TF oi_momentum EWM smoothing (span=3); reduces HI | 0.041392 |
+| 0 | [v4-s17-4] TF btc_leadlag 3d EWM smoothing + oi_momentum cli | 0.042285 |
+| 0 | [v4-s17-5] CT dvol_fear normalization span 252->504 (2yr bas | 0.042285 |
+| 0 | [v4-s17-6] CT funding_extreme normalization span 252->504 (2 | 0.042285 |
+| 0 | [v4-s17-7] FC vrp normalization span 252->504 (2yr baseline; | 0.042285 |
+| 0 | CT mvrv_fd: fractionally-differenced MVRV (d=0.4) replaces r | 0.042285 |
+| 0 | FC VRP frac_diff (d=0.4): fractionally-differenced VRP achie | 0.042285 |
+| 0 | FC funding_momentum EWM smoothing (span=3) before 28d diff:  | 0.042285 |
+| 0 | CT mvrv_zscore percentile rank (252d): stationary bounded [0 | 0.042285 |
+| 0 | TF vol_dispersion Parkinson vol window 21d->14d: horizon-mat | 0.042475 |
+| 0 | TF tsmom_21d EWM smoothing (span=3): smoothed return before  | 0.044899 |
+| 0 | TF oi_momentum EWM span 3->5: more smoothing of 14d OI pct_c | 0.046594 |
+| 0 | TF oi_momentum EWM span 5->7: additional smoothing; TF IC +0 | 0.047788 |
+| 0 | TF oi_momentum EWM span 7->10: TF IC +0.048->+0.049; composi | 0.048605 |
+| 0 | [v4-s18-38] CT funding_divergence EWM smooth (span=3) before | 0.048605 |
+| 0 | [v4-s18-42] FC funding_persistence EWM smooth (span=3) after | 0.048605 |
+| 0 | [v4-s18-46] FC VRP frac_diff clip at +-5: FC IC +0.0001; avg | 0.048605 |
+| 0 | [v4-s18-53] CT mvrv percentile rank 252d->126d: CT IC +0.079 | 0.048605 |
+| 0 | [v4-s18-54] CT mvrv percentile rank 126d->84d: CT IC +0.083- | 0.048605 |
+| 0 | [v4-s18-57] CT funding_extreme 14d->7d avg: CT IC +0.087->+0 | 0.048605 |
+| 0 | [v4-s18-61] TF tsmom_21d EWM span 3->5: TF IC +0.049->+0.051 | 0.051087 |
+| 0 | [v4-s18-64] FC funding_stability EWM (span=3) before 28d std | 0.051087 |
+| 0 | [v4-s18-65] FC funding_stability EWM span 3->5 before std: F | 0.051087 |
+| 0 | [v4-s18-66] FC funding_stability EWM span 5->7 before std: F | 0.051087 |
+| 0 | [v4-s18-70] FC funding_momentum EWM (span=3) after 28d diff: | 0.051087 |
+| 0 | [v4-s18-71] CT recession_momentum VIX EWM smooth (span=3) be | 0.051087 |
+| 0 | [v4-s18-72] CT recession_momentum VIX EWM span 3->5: CT IC + | 0.051087 |
+| 0 | [v4-s18-73] CT recession_momentum VIX EWM span 5->7: CT IC + | 0.051087 |
+| 0 | [v4-s18-74] CT recession_momentum VIX EWM span 7->10: avg_co | 0.051087 |
 
 ## TFL-Targeted Experiments
 
@@ -67,6 +107,7 @@ TFL book IC history across all autoresearch sessions. IC range over kept experim
 | TFL OI-funding agreement scaling: TFL IC -0.0017, disagreeme | discard | TFL OI-funding agreement scaling: TFL IC -0.0017, disagreement suppression costs |
 | Alt TSMOM weight rebalance (0.30/0.35/0.35 for SOL/AVAX/LINK | discard | Dobrynskaya reversal theory doesn't hold at this cadence |
 | Copper/gold ratio as TFL scaler: zero effect (+0.000006 IC), | discard | Wave 1 confirmed: macro signals don't improve crypto signal IC |
+| [v4-s15-baseline] 3-book TF/CT/FC; CT IC=-0.118 REMOVE_CANDI | keep | v4 migration; veto gate FAILED (CT IC < 0 at 21d); composite -0.092 |
 
 ## Cross-references
 - [[architecture/signal_books]]
@@ -77,37 +118,3 @@ TFL book IC history across all autoresearch sessions. IC range over kept experim
 - [[experiments/sessions/session_05]]
 - [[experiments/sessions/session_06]]
 - [[experiments/sessions/session_07]]
-## From: project_wave1_results.md
-
-Wave 1 deep research integration attempted and fully reverted 2026-04-06.
-
-**Bottom line: ALL macro signal book integrations degraded every metric.** Reverted to baseline.
-
-**What was tried and reverted (net-negative):**
-- TFL-6 copper/gold ratio (8%): diluted proven TSMOM/XSMOM. Sharpe 1.25→1.12.
-- TFS-6 credit spread post-gate (10%): diluted gated core signal. Same degradation.
-- CTL/CTS credit stress scaler (1.2×): neutral on PBO but no metric improvement.
-- Regime blending beta=0.3: caused PBO 0.250→0.500 (independent failure).
-- Adaptive CUSUM k=2.5 in pipeline: too restrictive, Sharpe 1.25→0.73.
-- Cross-book macro signals (same signal in TFL+TFS): PBO 0.250→0.500 from common factor.
-
-**What was retained (infrastructure only, not active in pipeline):**
-- `src/data/fetchers/commodities.py` — copper/gold fetcher (HG=F, GC=F)
-- `src/data/fetchers/fred.py` — credit spread (BAMLH0A0HYM2) extension
-- `src/data/features.py` — copper_gold_ratio() and credit_spread() FeatureStore methods
-- `src/data/schema.py` — commodity_prices and credit_spread tables
-- `src/portfolio/absorption.py` — absorption ratio module
-- `src/portfolio/cusum.py` — adaptive_cusum_filter() function
-
-**Why:** Adding 8% copper/gold to TFL steals weight from TSMOM (35%→31%), which has
-strong documented IC. The macro signals have lower IC than the components they displaced.
-Even book-specific allocation couldn't overcome the dilution effect.
-
-**How to apply:** Do NOT embed macro signals as book components. Instead:
-1. Test as SCALERS (like autocorr/vol-dispersion) — amplify existing signals, don't replace them
-2. Test through autoresearch diagnostic loop with IC validation BEFORE book integration
-3. Adaptive CUSUM needs k calibration via autoresearch, not direct pipeline insertion
-4. Regime probability blending needs non-linear approach (not simple linear interpolation)
-
-**Final state (2026-04-06):** Sharpe 1.25, CAGR 23.3%, MaxDD -15.6%, PBO 0.250 — identical to pre-Wave-1.
-Parameters: 13 (unchanged). 567 tests passing.

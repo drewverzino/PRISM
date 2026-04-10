@@ -418,3 +418,67 @@ has degraded performance because it interferes with what the gating already opti
 - Adaptive CUSUM (k=2.5, in cusum.py) — too restrictive, needs lower k
 - BOCPD module (`src/regime/bocpd.py`) — fires at threshold 0.8 but no historical events exceed it
 - Transition probability extraction in HMM — wired and active but effect is negligible in backtest
+
+---
+
+## S22 — HMM Redesign IS Baseline (2026-04-10) — LOCKED for S23+
+
+**Branch:** `feat/v4-architecture`  
+**Period:** 2020-01-01 to 2025-01-04 (247 weeks, 10-asset universe)  
+**Gate count:** N=90 + S15–S22 autoresearch (trial budget tracked by DSR)
+
+### Full IS Backtest
+
+| Metric | S21 baseline | S22 (5-feature XS HMM) | Delta |
+|--------|-------------|------------------------|-------|
+| Sharpe (ann) | +0.9531 | **+0.9953** | +0.042 |
+| CAGR | 20.6% | 21.0% | +0.4% |
+| Max Drawdown | −21.2% | −21.7% | −0.5% |
+| Calmar | 0.9684 | 0.9720 | +0.004 |
+
+### Validation Gates
+
+| Gate | Result | Threshold |
+|------|--------|-----------|
+| CPCV (15 paths) | **15/15 PASS**, mean OOS Sharpe +1.022 ± 0.37 | ≥ 60% positive |
+| **PBO** | **0.125** (halved from 0.250) | < 0.30 |
+| DSR | PASS | p < 0.05 |
+| Regime stability | 4/4 cells positive | ≥ 3/4 |
+
+**PBO 0.125 = best robustness result in v4 history**, matching S18 DXY breakthrough.
+Sanity check rejection rate: 4/63 refits (6%) — all degenerate occupancy solutions.
+
+### Regime Distribution (IS period, 10-asset)
+
+| State | Old HMM (S1–S21) | New HMM (S22) |
+|-------|------------------|----------------|
+| Trending | ~13% | **42.3%** |
+| Choppy | ~81% | **36.3%** |
+| Stress | ~3% | **21.4%** |
+
+The new cross-sectional features produce a dramatically more discriminating classifier.
+Old 81% Choppy was a degenerate failure of the BTC-only feature set.
+
+### Book ICs (unchanged by HMM change — IC computed pre-regime)
+
+| Book | IC | Horizon |
+|------|----|---------|
+| TF | +0.0135 | 14d |
+| CT | +0.0990 | 21d |
+| FC | +0.0432 | 7d |
+| **Composite** | **+0.036047** | — |
+
+### What changed in S22
+
+- `src/regime/hmm.py`: `build_hmm_features` replaced (3 BTC-only → 5 cross-sectional)
+- `src/regime/hmm.py`: `thin_factor=5` observation thinning for EM fitting
+- `src/regime/hmm.py`: `_label_states_by_means` hierarchical labeling (APMEM→STRESS, autocorr→TRENDING)
+- `src/regime/hmm.py`: `_post_refit_sanity_checks` occupancy-only gate with accepted_model fallback
+- `tests/test_regime/test_hmm.py`: 17 tests (up from 13), 874/874 suite total
+
+### Signal directions for S23
+
+FC book is highest-priority target (leave-one-out contribution +0.351 Sharpe vs TF +0.206, CT +0.142):
+- Cross-asset funding dispersion (std of funding rates across assets)
+- Vol-of-vol gate (reduce TF in Parkinson-vol-of-vol spikes)
+- Hurst scaler with explicit trending-regime gate (regime-unconditional version failed S21)

@@ -1,9 +1,52 @@
 # Data Layer Architecture
 **Type:** architecture  **Updated:** 2026-04-07  
-**Tags:** #data #sources #gate #coinmetrics
+**Tags:** #data #sources #gate #coinmetrics #v4 #universe #kraken
 
 ## Summary
-*(Populated from memory migration)*
+v4 dual-venue universe: 10 Phase 1 assets (CFM) + 15 Phase 2 assets (Kraken Futures) = 25 total.
+All 25 assets backfilled through 2026-04-07. Kraken Futures fetcher added (Step 0E).
+Options chain features added (Step 0D, Deribit, BTC/ETH only).
+
+## v4 Universe (as of 2026-04-07)
+
+### Phase 1 — CFM Nano Perps (10 assets)
+BTC, ETH, SOL, AVAX, LINK, XRP, DOT, DOGE, LTC, ADA.
+OHLCV from yfinance; funding rates from Gate.io. All current to 2026-04-06/07.
+
+### Phase 2 — Kraken Futures PF Perpetuals (15 assets)
+ATOM, FIL, NEAR, TRX, UNI, OP, APT, ARB, SUI, BCH, AAVE, ETC, INJ, RUNE, ICP.
+All Kraken contracts: `contract_size=1, initial_margin=0.02` (uniform, confirmed from /instruments 2026-04-07).
+Funding rates from Gate.io (confirmed for ATOM/FIL/NEAR/TRX/UNI from 2022-01-01).
+OHLCV: yfinance where available; Kraken Charts API fills yfinance gaps (APT/SUI/UNI had drops).
+
+### COST_BPS (round-trip, Phase 2)
+- BCH, AAVE, ETC: 40bps (liquid large-caps)
+- ATOM, FIL, NEAR, TRX, UNI, OP, APT, ARB, SUI: 50bps (default)
+- INJ, RUNE, ICP: 60bps (mid-tier liquidity)
+
+## New Fetchers (v4 Step 0D/0E)
+
+### `src/data/fetchers/deribit_options.py`
+- `compute_gex`, `compute_iv_skew_25d`, `compute_pc_oi_ratio`, `compute_term_structure`, `compute_call_put_volume`
+- BTC/ETH only; all other assets return NaN (not 0.0)
+- NaN vs 0.0 is critical: NaN triggers graceful degradation in IC weighting (feature dropped + renorm);
+  0.0 would be treated as a valid signal and contaminate IC for non-BTC/ETH assets
+
+### `src/data/fetchers/kraken_futures.py`
+- `fetch_instruments`: Gate 1 — 321 PF perpetuals available, all contract_size=1, margin_rate=0.02
+- `fetch_funding_rates`: 24 hourly premiums → daily sum → ×365 annualised (matches Gate.io convention)
+- `fetch_ohlcv`: `/api/charts/v1/trade/{symbol}/1D` (NOT `/derivatives/api/v3/ohlc` — that 404s)
+- `fetch_open_interest`: tickers endpoint → contracts × mark_price in USD
+- Rate limit: 1.1s sleep (within 1 req/s limit)
+
+## New Schema Tables (v4)
+- `options_chain (date, currency, instrument_name, mid_iv, delta, gamma, open_interest, volume, expiry_date, option_type, dte, underlying_price, source; PK: date, instrument_name)`
+- `kraken_funding_rate (symbol, date, rate, source; PK: symbol, date)`
+- `kraken_ohlcv (symbol, date, open, high, low, close, volume, source; PK: symbol, date)`
+
+## Known Gaps
+- `leverage_ratio`: 0 rows — CoinGlass Hobbyist API key required ($29/mo)
+- `options_chain`, `kraken_funding_rate`, `kraken_ohlcv`: 0 rows — not yet populated (Steps 4+)
 
 ## Findings
 

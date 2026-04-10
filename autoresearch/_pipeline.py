@@ -225,7 +225,7 @@ def run_backtest_pipeline(
     # ------------------------------------------------------------------
     rule_states = RuleBasedClassifier().compute(fs)
     hmm_features = build_hmm_features(fs)
-    _, hmm_post = RegimeHMM(n_restarts=5).fit_predict(hmm_features)
+    _, hmm_post, _ = RegimeHMM(n_restarts=5).fit_predict(hmm_features)
     blended_posterior = RegimeBlender().blend_v4(
         rule_states, hmm_post.reindex(rule_states.index)
     )

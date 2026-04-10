@@ -100,6 +100,34 @@ def weighted_composite(
     return result
 
 
+def compute_quadratic_convexity(log_prices: pd.Series, window: int = 21) -> pd.Series:
+    """Second derivative of a quadratic fit to the log-price path.
+
+    Fits a degree-2 polynomial to the most recent *window* log-price observations
+    and returns the leading coefficient (second-order term).  A positive value
+    means the price path is concave-up (accelerating); a negative value means
+    it is concave-down (decelerating / exhausting).
+
+    Used in two books with opposite sign conventions:
+      - TF scaler: positive convexity → amplify (trend accelerating).
+      - CT signal: negative convexity → long (trend decelerating = exhaustion).
+
+    The polynomial is fit to evenly-spaced indices [0, window-1] so the
+    coefficient is scale-free with respect to the time axis.  Caller applies
+    ts_standardize() to make the output cross-time comparable.
+
+    raw=True is required by pd.Series.rolling.apply — passes a numpy array.
+    """
+    x = np.arange(window, dtype=float)
+
+    def _fit(y: np.ndarray) -> float:
+        if np.isnan(y).any():
+            return np.nan
+        return float(np.polyfit(x, y, 2)[0])  # second-order coefficient
+
+    return log_prices.rolling(window, min_periods=window).apply(_fit, raw=True)
+
+
 def causal_butterworth_smooth(
     ic_series: pd.Series,
     cutoff_period: int = 13,

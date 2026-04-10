@@ -56,7 +56,7 @@ from src.signals.books.tf import TFBook  # noqa: E402
 # ---------------------------------------------------------------------------
 # Constants — DO NOT MODIFY
 # ---------------------------------------------------------------------------
-BOOK_IC_HORIZONS = {"tf": 14, "ct": 21, "fc": 7}  # TF updated 5d→14d S17-0: natural horizon confirmed by IC decay (+0.003 at 5d vs +0.038 at 14d)
+BOOK_IC_HORIZONS = {"tf": 14, "ct": 21, "fc": 7}  # TF updated 5d→14d S17-0: natural horizon confirmed by IC decay (+0.003 at 5d vs +0.038 at 14d); CT 28d tested S21-pre: IC 0.089 < 21d IC 0.099, composite -0.003 vs baseline — 21d is the true peak
 CORR_PENALTY = 0.3  # diversity penalty weight
 IS_FRACTION = 0.80  # first 80% of data is in-sample
 PARAM_BUDGET = 25  # maximum free parameters (spec Section 12 budget)

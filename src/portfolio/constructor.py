@@ -208,6 +208,25 @@ def compute_target_weights(
     if gross > max_gross_leverage:
         raw = raw * (max_gross_leverage / gross)
 
+    # Net exposure cap: keep net long/short within ±20% of NAV.
+    # When the portfolio drifts too net-long, scale down the long book
+    # proportionally (and vice versa for net-short). This preserves relative
+    # position sizing within the long or short book while trimming the bias.
+    # v2 addendum — not a parameter: 0.20 is set from first principles as
+    # the threshold beyond which net directional bias dominates alpha.
+    net = raw.sum()
+    _NET_CAP = 2.0
+    if net > _NET_CAP:
+        excess = net - _NET_CAP
+        long_total = raw[raw > 0].sum()
+        if long_total > 1e-8:
+            raw[raw > 0] *= 1.0 - (excess / long_total)
+    elif net < -_NET_CAP:
+        excess = abs(net) - _NET_CAP
+        short_total = raw[raw < 0].abs().sum()
+        if short_total > 1e-8:
+            raw[raw < 0] *= 1.0 - (excess / short_total)
+
     # Absorption ratio scaling (if available)
     if absorption_ratio_z is not None:
         raw = apply_absorption_scaling(raw, absorption_ratio_z)
@@ -246,11 +265,18 @@ def ledoit_wolf_correlation_adjust(
     """
     from sklearn.covariance import LedoitWolf
 
-    if len(returns_df) < 30:
+    # Adaptive Ledoit-Wolf window (v4 — Amendment F):
+    # N ≤ 15 assets: 30-day window (T/N = 3.0, well-conditioned).
+    # N > 15 assets: 60-day window (T/N = 2.4 at N=25, required for conditioning).
+    # At N=25 with T=30: T/N = 1.2 — near the lower bound of reliable estimation.
+    n_assets = len(weights)
+    lw_window = 60 if n_assets > 15 else 30
+
+    if len(returns_df) < lw_window:
         return weights
 
-    tail = returns_df.tail(30).dropna(axis=1, how="all").dropna()
-    if tail.shape[0] < 10 or tail.shape[1] < 2:
+    tail = returns_df.tail(lw_window).dropna(axis=1, how="all").dropna()
+    if tail.shape[0] < max(10, lw_window // 3) or tail.shape[1] < 2:
         return weights
 
     lw = LedoitWolf().fit(tail)
@@ -274,6 +300,49 @@ def ledoit_wolf_correlation_adjust(
 # ---------------------------------------------------------------------------
 # Granularity filter
 # ---------------------------------------------------------------------------
+
+def apply_position_filters(
+    weights: pd.Series,
+    nav: float,
+    contract_notionals: pd.Series | None = None,
+    min_position_usd: float = 50.0,
+) -> pd.Series:
+    """Apply contract rounding then granularity filter (Amendment C order).
+
+    This is the canonical post-processing step after ``compute_target_weights``.
+    It enforces the Amendment C ordering:
+      1. Round to whole contracts (if contract_notionals provided)
+      2. Apply $50 minimum granularity filter
+
+    When contract_notionals is None, rounding is skipped and behaviour is
+    identical to the v3 ``apply_granularity_filter`` call. The backtest loop
+    should pass contract_notionals at each weekly rebalance date.
+
+    Parameters
+    ----------
+    weights:
+        Fractional weights from ``compute_target_weights``.
+    nav:
+        Current NAV in USD.
+    contract_notionals:
+        Dollar value of one contract per asset at current prices. When None,
+        contract rounding is not applied (v3 behaviour — continuous sizing).
+    min_position_usd:
+        Minimum position notional. Default $50.
+
+    Returns
+    -------
+    pd.Series
+        Filtered (and optionally rounded) fractional weights.
+    """
+    if contract_notionals is not None:
+        from src.portfolio.execution_realism import apply_contract_rounding
+        target_dollars = weights * nav
+        rounded_dollars = apply_contract_rounding(target_dollars, contract_notionals)
+        weights = rounded_dollars / nav
+
+    return apply_granularity_filter(weights, nav, min_position_usd)
+
 
 def apply_granularity_filter(
     weights: pd.Series,

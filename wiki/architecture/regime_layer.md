@@ -3,7 +3,7 @@
 **Tags:** #regime #hmm #rule-based #templates #blender
 
 ## Summary
-3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~21%), Choppy (~75%), Stress (~3%). Regime-conditional book weights are fixed templates derived from first principles — never optimized.
+3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~42%), Choppy (~36%), Stress (~21%) — measured on 10-asset IS period after S22 feature redesign. Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 
 ## Findings
 
@@ -13,11 +13,30 @@
 - **Choppy:** everything else
 - 2-period persistence filter prevents rapid state switching
 
-### HMM (`src/regime/hmm.py`)
-- 3-state diagonal Gaussian HMM on [daily return, 30d vol, 20d autocorr]
+### HMM (`src/regime/hmm.py`) — updated S22
+- 3-state diagonal Gaussian HMM on 5 **cross-sectional** features (not BTC-only):
+  1. `apmem_innovation` — log(Parkinson_vol / EWM(vol, 21)), cross-asset mean (unexpected vol)
+  2. `autocorr_lag5` — 20d rolling lag-5 autocorr, cross-asset mean (weekly momentum persistence)
+  3. `xs_dispersion` — std of daily returns across all assets (regime disagreement)
+  4. `funding_level` — mean funding rate across all assets (leverage/crowding level)
+  5. `signed_breadth` — fraction of assets with positive 14d return, rescaled [-1,+1]
 - Monthly refit on 2-year rolling window. 20 random restarts.
-- States sorted by emission variance ascending: Trend=0, Chop=1, Stress=2 (prevents label switching)
-- Warm-start from previous parameters
+- Warm-start from previous parameters.
+- **Observation thinning:** EM fits every 5th day (~101 obs) to reduce autocorrelation;
+  prediction uses full daily sequence. Standardization statistics from full 504d window.
+- **State labeling — hierarchical (`_label_states_by_means`):**
+  1. STRESS = state with highest `apmem_innovation` emission mean (unambiguous vol-shock signature)
+  2. TRENDING = of the two remaining states, the one with higher `autocorr_lag5` mean
+  3. CHOPPY = residual state
+  APMEM and autocorr orderings are guaranteed by construction. Output is reordered to
+  canonical indices: TRENDING=0, CHOPPY=1, STRESS=2.
+- **Post-refit sanity check:** occupancy only — each state must occupy ≥ 5% of thinned
+  training sequence. If check fails and a prior accepted model exists, retain prior model
+  (no prediction gap). First refit always accepted.
+- **Fallback:** `_sort_states_by_variance` retained for feature_names=None calls (backward compat).
+- **Prior features (v1 — S1–S21):** [daily_return, vol_30d, autocorr_20d] — BTC-only.
+  Produced ~81% Choppy classification — insufficient discriminating power.
+- **Sanity check rejection rate (S22 IS):** 4/63 refits (6%), all genuine degenerate occupancy.
 
 ### Blender (`src/regime/blender.py`)
 - Blends rule-based (hard) and HMM (soft posterior) outputs

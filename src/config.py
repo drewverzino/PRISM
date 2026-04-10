@@ -15,7 +15,14 @@ DB_PATH = PROJECT_ROOT / "data" / "prism.db"
 FEATURE_STORE_DIR = PROJECT_ROOT / "feature_store"
 
 # --- Universe ---
-DEFAULT_SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK"]
+# Phase 1: 10 assets executed via Coinbase CFM perpetual contracts.
+# ADA is included conditionally — requires Gate.io funding history confirmed
+# ≥ 2022-01-01. If not confirmable, Phase 1 = 9 assets (remove ADA).
+PHASE1_SYMBOLS: list[str] = [
+    "BTC", "ETH", "SOL", "AVAX", "LINK",
+    "XRP", "DOT", "DOGE", "LTC", "ADA",
+]
+DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS  # backward-compat alias
 
 # --- API Keys (optional — fetchers check these at runtime) ---
 FRED_API_KEY: str | None = os.getenv("FRED_API_KEY") or None
@@ -29,7 +36,7 @@ YF_SYMBOL_MAP = {
     "SOL":  "SOL-USD",
     "AVAX": "AVAX-USD",
     "LINK": "LINK-USD",
-    # Wave-2 candidates (universe expansion 2026-04-06)
+    # Phase 2 candidates — Kraken Futures execution (confirmed 2026-04-07)
     "ADA":  "ADA-USD",
     "APT":  "APT-USD",
     "ARB":  "ARB11841-USD",   # CoinMarketCap-disambiguated ticker
@@ -38,17 +45,19 @@ YF_SYMBOL_MAP = {
     "DOT":  "DOT-USD",
     "FIL":  "FIL-USD",
     "LTC":  "LTC-USD",
-    "MATIC": "MATIC-USD",     # spot only; Gate.io perp rebranded to POL_USDT
     "NEAR": "NEAR-USD",
     "OP":   "OP-USD",
-    "POL":  "POL-USD",
     "SUI":  "SUI-USD",
     "TRX":  "TRX-USD",
     "UNI":  "UNI-USD",
     "XRP":  "XRP-USD",
-    # Legacy / backfill entries
-    "HBAR": "HBAR-USD",
-    "BNB":  "BNB-USD",
+    # Phase 2 Gate 3 selections — Kraken listed 2022, large-cap alts
+    "BCH":  "BCH-USD",
+    "AAVE": "AAVE-USD",
+    "ETC":  "ETC-USD",
+    "INJ":  "INJ-USD",
+    "RUNE": "RUNE-USD",
+    "ICP":  "ICP-USD",
 }
 
 # --- Gate.io symbol mapping ---
@@ -61,7 +70,7 @@ GATE_SYMBOL_MAP = {
     "SOL":  "SOL_USDT",
     "AVAX": "AVAX_USDT",
     "LINK": "LINK_USDT",
-    # Wave-2 candidates — 15 confirmed active contracts (2026-04-06)
+    # Phase 1 alts — confirmed active on Gate.io (2026-04-06)
     "ADA":  "ADA_USDT",
     "APT":  "APT_USDT",
     "ARB":  "ARB_USDT",
@@ -72,11 +81,17 @@ GATE_SYMBOL_MAP = {
     "LTC":  "LTC_USDT",
     "NEAR": "NEAR_USDT",
     "OP":   "OP_USDT",
-    "POL":  "POL_USDT",
     "SUI":  "SUI_USDT",
     "TRX":  "TRX_USDT",
     "UNI":  "UNI_USDT",
     "XRP":  "XRP_USDT",
+    # Phase 2 Gate 3 selections — add to GATE_SYMBOL_MAP for funding data
+    "BCH":  "BCH_USDT",
+    "AAVE": "AAVE_USDT",
+    "ETC":  "ETC_USDT",
+    "INJ":  "INJ_USDT",
+    "RUNE": "RUNE_USDT",
+    "ICP":  "ICP_USDT",
 }
 
 # --- Coin Metrics symbol mapping ---
@@ -100,4 +115,93 @@ BINANCE_SYMBOL_MAP = {
 DERIBIT_SYMBOL_MAP = {
     "BTC": "BTC",
     "ETH": "ETH",
+}
+
+# ---------------------------------------------------------------------------
+# v4 Execution — All-Perp Model (Amendment B)
+# ---------------------------------------------------------------------------
+
+# Venue routing: Phase 1 assets execute on CFM; Phase 2 on Kraken Futures.
+# Phase 2 assets populated after Step 0E Gate 3 selection is complete.
+VENUE_ROUTING: dict[str, str] = {
+    # Phase 1 — Coinbase Financial Markets (CFM)
+    "BTC": "CFM", "ETH": "CFM", "SOL": "CFM", "AVAX": "CFM", "LINK": "CFM",
+    "XRP": "CFM", "DOT": "CFM", "DOGE": "CFM", "LTC": "CFM", "ADA": "CFM",
+    # Phase 2 — Kraken Futures (Gate 3 selection confirmed 2026-04-07)
+    "ATOM": "KRAKEN", "FIL": "KRAKEN", "NEAR": "KRAKEN", "TRX": "KRAKEN",
+    "UNI": "KRAKEN", "OP": "KRAKEN", "APT": "KRAKEN", "ARB": "KRAKEN",
+    "SUI": "KRAKEN", "BCH": "KRAKEN", "AAVE": "KRAKEN", "ETC": "KRAKEN",
+    "INJ": "KRAKEN", "RUNE": "KRAKEN", "ICP": "KRAKEN",
+}
+
+# CFM contract multipliers (contracts per unit of underlying).
+# BTC: confirmed 1/100 (nano perp). All others: MUST BE VERIFIED from CFM
+# documentation before the backtest is run (Step 0C prerequisite).
+# Do not assume 1 unit per contract for the Dec 2025 expansion contracts.
+CFM_CONTRACT_MULTIPLIERS: dict[str, float] = {
+    "BTC":  0.01,    # 1/100 BTC nano perp — confirmed
+    "ETH":  0.1,     # PLACEHOLDER — verify from CFM docs
+    "SOL":  1.0,     # PLACEHOLDER — verify from CFM docs
+    "AVAX": 1.0,     # PLACEHOLDER — verify from CFM docs
+    "LINK": 1.0,     # PLACEHOLDER — verify from CFM docs
+    "XRP":  1.0,     # PLACEHOLDER — verify from CFM docs (Dec 2025 contract)
+    "DOT":  1.0,     # PLACEHOLDER — verify from CFM docs (Dec 2025 contract)
+    "DOGE": 1.0,     # PLACEHOLDER — verify from CFM docs (Dec 2025 contract)
+    "LTC":  1.0,     # PLACEHOLDER — verify from CFM docs (Dec 2025 contract)
+    "ADA":  1.0,     # PLACEHOLDER — verify from CFM docs (Dec 2025 contract)
+}
+
+# CFM initial margin rates per contract (approximate — verify before live trading).
+CFM_MARGIN_RATES: dict[str, float] = {
+    "BTC": 0.10, "ETH": 0.10, "SOL": 0.10, "AVAX": 0.10, "LINK": 0.10,
+    "XRP": 0.10, "DOT": 0.10, "DOGE": 0.10, "LTC": 0.10, "ADA": 0.10,
+}
+
+# ---------------------------------------------------------------------------
+# v4 Phase 2 — Kraken Futures (Amendment F)
+# ---------------------------------------------------------------------------
+
+# Kraken Futures symbol convention: PF_{BASE}USD for USD-margined perpetuals.
+KRAKEN_SYMBOL_MAP: dict[str, str] = {
+    # Phase 2 — 15 assets confirmed from /instruments on 2026-04-07
+    # All PF perpetuals: contract_size=1, margin_rate=0.02 (uniform across all)
+    "ATOM": "PF_ATOMUSD",
+    "FIL":  "PF_FILUSD",
+    "NEAR": "PF_NEARUSD",
+    "TRX":  "PF_TRXUSD",
+    "UNI":  "PF_UNIUSD",
+    "OP":   "PF_OPUSD",
+    "APT":  "PF_APTUSD",
+    "ARB":  "PF_ARBUSD",
+    "SUI":  "PF_SUIUSD",
+    "BCH":  "PF_BCHUSD",
+    "AAVE": "PF_AAVEUSD",
+    "ETC":  "PF_ETCUSD",
+    "INJ":  "PF_INJUSD",
+    "RUNE": "PF_RUNEUSD",
+    "ICP":  "PF_ICPUSD",
+}
+
+# Kraken contract multipliers — verified from /instruments on 2026-04-07.
+# All PF perpetuals use contract_size=1 (one unit of underlying per contract).
+KRAKEN_CONTRACT_MULTIPLIERS: dict[str, float] = {sym: 1.0 for sym in KRAKEN_SYMBOL_MAP}
+
+# Kraken initial margin rates — verified from /instruments on 2026-04-07.
+# All PF perpetuals: initialMargin=0.02 (2% across all listed instruments).
+KRAKEN_MARGIN_RATES: dict[str, float] = {sym: 0.02 for sym in KRAKEN_SYMBOL_MAP}
+
+# ---------------------------------------------------------------------------
+# v4 Transaction costs (round-trip basis points)
+# ---------------------------------------------------------------------------
+
+COST_BPS: dict[str, int] = {
+    # Phase 1 — CFM nano perps
+    "BTC": 10, "ETH": 10,
+    "SOL": 25, "AVAX": 25,
+    "LINK": 40, "XRP": 40, "DOT": 40, "DOGE": 40, "LTC": 40, "ADA": 40,
+    # Phase 2 — Kraken Futures (50bps default; calibrate from observed spreads)
+    "ATOM": 50, "FIL": 50, "NEAR": 50, "TRX": 50, "UNI": 50,
+    "OP": 50, "APT": 50, "ARB": 50, "SUI": 50,
+    "BCH": 40, "AAVE": 40, "ETC": 40,   # liquid large-caps — slightly tighter
+    "INJ": 60, "RUNE": 60, "ICP": 60,   # mid-tier liquidity — slightly wider
 }

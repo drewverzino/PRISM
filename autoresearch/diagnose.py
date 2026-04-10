@@ -46,7 +46,7 @@ REGIME_NAMES: dict[int, str] = {0: "trending", 1: "choppy", 2: "stress"}
 VOL_TARGET: float = 0.15
 PERIODS_PER_YEAR: float = 52.0
 DD_THRESHOLD: float = 0.05
-BOOK_IC_HORIZONS: dict[str, int] = {"tfl": 7, "tfs": 3, "ctl": 7, "cts": 28}
+BOOK_IC_HORIZONS: dict[str, int] = {"tf": 5, "ct": 21, "fc": 7}
 IC_HORIZONS: list[int] = [1, 3, 7, 14, 28]
 NOTES_DIR: Path = Path(__file__).resolve().parent / "notes"
 
@@ -147,20 +147,9 @@ def vol_utilization_analysis(
             continue
 
         # For each rebalance date, look up regime label (forward-fill from daily)
+        # v4: regime_labels already contains "trending"/"choppy"/"stress" directly
         weekly_regime = regime_labels.reindex(weekly_returns.index, method="ffill")
-        # Map dominant book to regime
-        # regime_labels contains book names like "tfl", "ctl" not ints
-        # Determine regime from book name
-        book_to_regime = {
-            "tfl": "trending",
-            "tfs": "trending",
-            "ctl": "choppy",
-            "cts": "choppy",
-        }
-        # More precise: use regime_weights_df regime states — here approximate
-        # by checking which book dominates (tfl dominant → trending/stress)
-        # We'll use a simple heuristic: label by which group the dominant book falls in
-        regime_mask = weekly_regime.map(book_to_regime) == regime_name
+        regime_mask = weekly_regime == regime_name
         subset = weekly_returns.loc[regime_mask.reindex(weekly_returns.index, fill_value=False)]
         if len(subset) >= 2:
             by_regime[regime_name] = _realized_vol(subset.values)
@@ -299,16 +288,9 @@ def regime_pnl_decomposition(
         return {name: {"sharpe": 0.0, "cagr": 0.0, "max_dd": 0.0, "pct_time": 0.0, "pct_pnl": 0.0}
                 for name in REGIME_NAMES.values()}
 
-    # Map book names to regime names for the dominant-book approach
-    book_to_regime = {
-        "tfl": "trending",
-        "tfs": "trending",
-        "ctl": "choppy",
-        "cts": "choppy",
-    }
-
+    # v4: regime_labels already contains "trending"/"choppy"/"stress" directly
     weekly_regime = regime_labels.reindex(weekly_returns.index, method="ffill").fillna("unknown")
-    weekly_regime_name = weekly_regime.map(book_to_regime).fillna("unknown")
+    weekly_regime_name = weekly_regime
 
     total_pnl = float(np.sum(weekly_returns.values))
 
@@ -667,7 +649,7 @@ def _format_diagnostic_md(results: dict) -> str:
         lines.append("")
         lines.append("| Book | Ablated Sharpe | Marginal Sharpe | Rank |")
         lines.append("|------|----------------|-----------------|------|")
-        for book in ["tfl", "tfs", "ctl", "cts"]:
+        for book in ["tf", "ct", "fc"]:
             if book in contrib:
                 c = contrib[book]
                 lines.append(
@@ -685,7 +667,7 @@ def _format_diagnostic_md(results: dict) -> str:
     sep = "|------|" + "--------|" * len(IC_HORIZONS) + "--------|-------------|"
     lines.append(header)
     lines.append(sep)
-    for book in ["tfl", "tfs", "ctl", "cts"]:
+    for book in ["tf", "ct", "fc"]:
         if book in ic_data:
             d = ic_data[book]
             ics = d.get("ic_by_horizon", {})
@@ -776,7 +758,7 @@ def run_diagnostics() -> dict:
     from src.config import DB_PATH, DEFAULT_SYMBOLS
     from src.data.features import FeatureStore
     from src.data.store import DataStore
-    from src.portfolio.cusum import gate_ctlcts_on_cusum
+
     from autoresearch._pipeline import run_backtest_pipeline
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
@@ -814,16 +796,8 @@ def run_diagnostics() -> dict:
         realized_vol = _realized_vol(rets_arr)
 
         # CUSUM zeroed fraction
-        print("Computing CUSUM zeroed fraction...")
-        ctl_scores = book_scores.get("ctl", pd.DataFrame())
-        cts_scores = book_scores.get("cts", pd.DataFrame())
-        if not ctl_scores.empty and not cts_scores.empty:
-            ctl_gated, _ = gate_ctlcts_on_cusum(ctl_scores, cts_scores, result.cusum_events)
-            n_total = ctl_gated.size
-            n_zeroed = int((ctl_gated.abs() < 1e-9).values.sum())
-            pct_cusum_zeroed = n_zeroed / n_total if n_total > 0 else 0.0
-        else:
-            pct_cusum_zeroed = 0.0
+        # v4: CTL/CTS merged into CT book — separate CUSUM gating no longer applies
+        pct_cusum_zeroed = 0.0
 
         close_panel = fs.price_panel()
 
@@ -853,7 +827,7 @@ def run_diagnostics() -> dict:
         # --- Analysis 4: Signal contribution (leave-one-out ablations) ---
         print("Analysis 4/7: Signal contribution (leave-one-out ablations)...")
         ablated_sharpes: dict[str, float] = {}
-        for book_to_zero in ["tfl", "tfs", "ctl", "cts"]:
+        for book_to_zero in ["tf", "ct", "fc"]:
             print(f"  Ablating {book_to_zero}...")
             zeroed_scores = {
                 name: (pd.DataFrame(0.0, index=df.index, columns=df.columns) if name == book_to_zero else df)

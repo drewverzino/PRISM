@@ -1,13 +1,14 @@
 # CT Book Signal History
-**Type:** experiments  **Updated:** 2026-04-08  
+**Type:** experiments  **Updated:** 2026-04-10  
 **Tags:** #ct #ic #signal #v4 #experiments
 
 ## Summary
 
 CT (Contrarian) book — v4 architecture. Replaces CTL + CTS from v3.
-IC horizon: **21 trading days**. Estimation window: W=84d.
+IC horizon: **21 trading days** (28d tested S21-pre — rejected; 21d confirmed as true peak).
+Estimation window: W=84d.
 
-**Current status:** Session 18 complete. CT IC at **+0.099** (21d). CT is approaching SUSPICIOUS_IC boundary (0.10) — experiments must be conservative from here. Key S18 win: DXY EWM pre-smoothing (span=7) before 21d momentum was the single largest S18 improvement (+0.011 CT IC, PBO 0.375→0.125).
+**Current status:** Session 21 complete (10-asset universe). CT IC at **+0.099** (21d, unchanged from S18). S21 retests of funding-gated xs_reversal_7d and BTC/ETH-only return_skewness_extreme both rejected. CT design is unchanged from S18. The CT IC of 0.099 is stable across 5-asset and 10-asset universes.
 
 ---
 
@@ -15,22 +16,24 @@ IC horizon: **21 trading days**. Estimation window: W=84d.
 
 CT answers: *which direction does positioning extreme / valuation cycle favor for this asset?*
 
-10 features. **Post-S16 active features (prior_weight > 0):** 8 of 10.
+14 features (S19 expanded from 10; all 4 S19 additions ablated in S20). **Active features (prior_weight > 0):** 8 of 14.
 
 | Feature | Sign convention | Prior weight | Assets | Notes |
 |---------|-----------------|--------------|--------|-------|
-| mvrv_zscore | -ts_standardize(mvrv, span=504) × gate | 2× (long-side) | BTC/ETH only | S15-1: gate = level×21d_pct_change > 0 (S16-3: window 14d→21d) |
-| funding_extreme | -ts_standardize(funding_14d, span=504) × gate | 2× (long-side) | All | S15-1: gate = level×21d_diff > 0 (S16-4: window 14d→21d); span=504: S17-6 |
-| dvol_fear | +ts_standardize(dvol, span=504) | 2× (long-side) | BTC/ETH only | span 252→504: S17-5 (DVOL is multi-year vol cycle indicator) |
-| liquidation_cascade | +ts_standardize(liq_long - liq_short, 7d_sum) | 2× (long-side) | All | S17-8b EWM smoothing tested and discarded; S17-14 acceleration gate discarded |
-| oi_exhaustion | xs_standardize((0.5-pct_rank_90d)×2) | **0.0 (ABLATED S16-2)** | All | IC=-0.070 at 21d; fires SHORT in bull markets (anti-predictive) |
-| funding_divergence | xs_standardize(-EWM(funding_14d_panel, span=3)) | 1× | All | S17-8 ablation → SUSPICIOUS_IC; S18-38: EWM pre-smooth reduces rank-reversal turnover |
-| fear_greed | — | **0.0 (ABLATED S15-2)** | All | IC=-0.109 at 21d; dvol_fear dominates |
-| recession_momentum | ts_standardize((EWM(vix,10)_z + log(EWM(dxy,7)/shift(21))_z)/2) | 1× | All | S15-2: sign fixed; S18-71/74: VIX EWM span=10; S18-77/79: DXY EWM span=7 pre-momentum |
-| iv_skew_25d | -ts_standardize(put_iv - call_iv) | 1× | BTC/ETH only | |
+| mvrv_zscore | -(84d percentile rank − 0.5)×2 × ts_std × gate | 2× (long-side) | BTC/ETH only | Alts: NaN (S20 revert — 252d log-price proxy ≈ tsmom_63d, caused avg_corr +0.042) |
+| funding_extreme | -ts_standardize(funding_14d, span=504) × gate | 2× (long-side) | All | gate = level×21d_diff > 0; span=504: S17-6 |
+| dvol_fear | +ts_standardize(dvol, span=504) | 2× (long-side) | BTC/ETH only | span 252→504: S17-5 |
+| liquidation_cascade | +ts_standardize(liq_long − liq_short, 7d_sum) | 2× (long-side) | All | |
+| oi_exhaustion | xs_standardize((0.5−pct_rank_90d)×2) | **0.0 (ABLATED S16-2)** | All | IC=−0.070 at 21d; fires SHORT in bull markets |
+| funding_divergence | xs_standardize(−EWM(funding_14d_panel, span=3)) | 1× | All | S18-38: EWM pre-smooth |
+| fear_greed | — | **0.0 (ABLATED S15-2)** | All | IC=−0.109 at 21d |
+| recession_momentum | ts_standardize((EWM(vix,10)_z + log(EWM(dxy,7)/shift(21))_z)/2) | 1× | All | S18-71/74/77/79 |
+| iv_skew_25d | -ts_standardize(put_iv − call_iv) | 1× | BTC/ETH only | |
 | pc_oi_ratio | -ts_standardize(put_oi / call_oi) | 1× | BTC/ETH only | |
-
-BTC/ETH-only features (mvrv_zscore, dvol_fear, iv_skew_25d, pc_oi_ratio) return NaN for alts.
+| xs_reversal_7d | -xs_standardize(7d log return panel) | **0.0 (ABLATED S20)** | All | avg_corr +0.051; negated 7d XS return ≈ btc_leadlag + breadth in TF |
+| return_skewness_extreme | -ts_standardize(63d rolling skew) | **0.0 (ABLATED S20)** | All | SUSPICIOUS_IC = 0.122 > 0.10 gate; auto-rejected |
+| drawdown_convexity_extreme | -ts_standardize(21d quadratic convexity) | **0.0 (ABLATED S20)** | All | Net negative: composite −0.005, avg_corr +0.014, no IC gain |
+| variance_ratio | -ts_standardize(VR(1,10)) | **0.0 (ABLATED S20)** | All | SUSPICIOUS_IC = 0.109 > 0.10 gate; auto-rejected |
 
 ---
 
@@ -51,6 +54,10 @@ BTC/ETH-only features (mvrv_zscore, dvol_fear, iv_skew_25d, pc_oi_ratio) return 
 | 18 | s18-38 | funding_divergence EWM pre-smooth span=3 before XS ranking (reduces rank-reversal noise) | +0.084 |
 | 18 | s18-71/72/73/74 | VIX EWM span=3→5→7→10 before ts_standardize (daily VIX spikes → 10d smooth) | +0.088 |
 | 18 | s18-77/79 | DXY EWM span=5→7 before 21d momentum (single largest S18 gain: +0.011 CT IC) | **+0.099** |
+| 20 | s20-triage | S19 additions all ablated (xs_reversal_7d, return_skewness_extreme, drawdown_convexity_extreme, variance_ratio, alt mvrv proxy). CT design unchanged from S18. | **+0.099** (unchanged) |
+| 21 | s21-pre | CT horizon 28d tested: IC 0.089 < 21d IC 0.099; composite −0.004608 → rejected; 21d confirmed | **+0.099** (unchanged) |
+| 21 | s21-xs-reversal | xs_reversal_7d funding-gated (w=0.5): avg_corr +0.042; funding gate insufficient for orthogonality → rejected | **+0.099** (unchanged) |
+| 21 | s21-skewness | return_skewness_extreme BTC/ETH only (w=0.5): SUSPICIOUS_IC fires at 0.2 and 0.5 weights → rejected | **+0.099** (unchanged) |
 
 Note: S17-6 reduced CT IC from +0.077 to +0.073 (direct -0.004) but reduced avg_corr by -0.006.
 The diversity effect dominated: composite improved despite slightly lower CT IC.
@@ -70,6 +77,24 @@ Note: S18-79 DXY EWM improved PBO 0.375→0.125 (gate CLEARED). Pre-smoothing DX
 | s17-9v | CT VIX normalization span 252→504 | CT IC drops; VIX is mean-reverting within 1yr; 252 correct |
 | s17-9b | CT mvrv_zscore span 504→756 | Slightly worse; 2yr optimal for mvrv half-cycle |
 | s17-14 | CT liquidation_cascade 14d acceleration gate | CT IC -0.001; over-filters valid cascade events |
+
+**S20 triage discards (all S19 additions):**
+
+| Experiment | Description | Result |
+|-----------|-------------|--------|
+| s20-xs_reversal | xs_reversal_7d ablation (added S19, weight=1.0) | avg_corr +0.051; negated 7d XS return ≈ btc_leadlag + breadth in TF |
+| s20-skewness | return_skewness_extreme ablation (added S19, weight=0.5) | SUSPICIOUS_IC = 0.122 > 0.10 gate; auto-rejected |
+| s20-convexity | drawdown_convexity_extreme ablation (added S19, weight=0.5) | Composite −0.005, avg_corr +0.014; net negative in all dimensions |
+| s20-vr | variance_ratio CT weight=0.5 | SUSPICIOUS_IC = 0.109 > 0.10 gate; auto-rejected |
+| s20-alt-mvrv | alt mvrv_zscore proxy revert (252d log-price z-score) | ≈ tsmom_63d; catastrophic avg_corr 0.096→0.138+; alts reverted to NaN |
+
+**S21 discards (10-asset universe retests):**
+
+| Experiment | Description | Result |
+|-----------|-------------|--------|
+| s21-horizon-28d | CT IC horizon 21d→28d | CT IC 0.099→0.089; composite −0.005; 21d is true peak |
+| s21-xs-reversal-gate | xs_reversal_7d w=0.5, funding>0 gate | avg_corr +0.042; funding gate insufficient; still corr with TF XS signals |
+| s21-skewness-btceth | return_skewness_extreme BTC/ETH only, w=0.5 | SUSPICIOUS_IC at w=0.2 and w=0.5; IC > 0.10 gate triggered |
 
 **SUSPICIOUS_IC finding (S17-8):** Ablating funding_divergence caused CT IC to jump from 0.073 to 0.124.
 This IC of 0.124 is above the MAX_PLAUSIBLE_BOOK_IC gate (0.10). The gate correctly rejected this:
