@@ -178,10 +178,18 @@ class FCBook(BaseBook):
             # ── Feature (STUB): msm_carry_regime ─────────────────────────
             # 2-state HMM on funding rate. P(stable carry) × sign(stable mean).
             # Monthly-refit 504d window. Activate by setting weight=1.0.
-            msm_raw = _compute_msm_carry_regime(funding)
-            feature_frames["msm_carry_regime"][sym] = ts_standardize(
-                msm_raw.reindex(funding.index)
-            )
+            # Guard: skip MSM fitting when weight=0.0 to avoid O(n_assets × n_refits)
+            # HMM fitting overhead in evaluate.py tests (each fit ~0.1s; 5 assets × 10
+            # refits × 6 starts = 300 fits ≈ 30 seconds per book.compute() call).
+            if FC_PRIOR_WEIGHTS.get("msm_carry_regime", 0.0) > 0.0:
+                msm_raw = _compute_msm_carry_regime(funding)
+                feature_frames["msm_carry_regime"][sym] = ts_standardize(
+                    msm_raw.reindex(funding.index)
+                )
+            else:
+                feature_frames["msm_carry_regime"][sym] = pd.Series(
+                    np.nan, index=funding.index
+                )
 
             # ── Feature 9: VRP (options — BTC/ETH only) ──────────────────
             # VRP = DVOL_30d (implied vol in %) - Parkinson_30d (realized vol in %)
