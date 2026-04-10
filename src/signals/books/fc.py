@@ -69,6 +69,10 @@ FC_PRIOR_WEIGHTS: dict[str, float] = {
     "funding_stability":      1.0,
     "vrp":                    1.0,
     "options_term_structure": 1.0,
+    "msm_carry_regime":       0.0,  # MODEL-BASED STUB: 2-state HMM on funding rate.
+                                     # Monthly-refit 504d window, 5 restarts.
+                                     # Signal = P(stable carry) × sign(stable state mean).
+                                     # Activate by setting weight=1.0.
 }
 
 # Assets with MVRV / DVOL data (Deribit options available)
@@ -170,6 +174,14 @@ class FCBook(BaseBook):
             funding_std = funding.rolling(28, min_periods=14).std().clip(lower=1e-8)
             stability_raw = 1.0 / funding_std
             feature_frames["funding_stability"][sym] = ts_standardize(stability_raw)
+
+            # ── Feature (STUB): msm_carry_regime ─────────────────────────
+            # 2-state HMM on funding rate. P(stable carry) × sign(stable mean).
+            # Monthly-refit 504d window. Activate by setting weight=1.0.
+            msm_raw = _compute_msm_carry_regime(funding)
+            feature_frames["msm_carry_regime"][sym] = ts_standardize(
+                msm_raw.reindex(funding.index)
+            )
 
             # ── Feature 9: VRP (options — BTC/ETH only) ──────────────────
             # VRP = DVOL_30d (implied vol in %) - Parkinson_30d (realized vol in %)
@@ -313,3 +325,148 @@ def _bucket_atm_iv(bucket: pd.DataFrame) -> float:
     bucket["atm_dist"] = (bucket["delta"] - 0.50).abs()
     atm_options = bucket.nsmallest(3, "atm_dist")
     return float(atm_options["mid_iv"].median())
+
+
+# ---------------------------------------------------------------------------
+# MSM carry regime signal (MODEL-BASED STUB — weight=0.0)
+# ---------------------------------------------------------------------------
+
+def _compute_msm_carry_regime(
+    funding_rate: pd.Series,
+    train_window: int = 504,
+    refit_freq: int = 21,
+    n_restarts: int = 5,
+) -> pd.Series:
+    """Monthly-refit 2-state HMM on funding rates — carry regime probability.
+
+    Rolling loop (mirrors RegimeHMM.fit_predict):
+      - Fit 2-state GaussianHMM on funding_rate[t-train_window:t]
+      - Identify stable state: state with lower emission variance
+      - Predict filtered posteriors on [t:t+refit_freq]
+      - Warm-start from previous model parameters
+
+    Signal = P(stable_state) × sign(stable_state_mean)
+      +1.0 = stable positive carry regime (harvest short carry)
+      -1.0 = stable negative carry regime (harvest long carry)
+       0.0 = chaotic/oscillating regime (no reliable carry signal)
+
+    This is fundamentally different from funding_stability (which measures
+    backward-looking rolling variance) because it estimates the PROBABILITY
+    of being in a persistent-carry regime using the full transition dynamics.
+
+    Returns
+    -------
+    pd.Series
+        Values in [-1, +1].  NaN during burn-in (first train_window bars).
+    """
+    import warnings
+    from hmmlearn.hmm import GaussianHMM
+
+    n = len(funding_rate)
+    signal = pd.Series(np.nan, index=funding_rate.index, dtype=float)
+
+    if n < train_window:
+        return signal
+
+    refit_indices = list(range(train_window, n, refit_freq))
+    prev_params: dict | None = None  # {startprob_, transmat_, means_, covars_}
+
+    for k, refit_idx in enumerate(refit_indices):
+        train_start = refit_idx - train_window
+        X_raw = funding_rate.iloc[train_start:refit_idx].values.astype(float)
+
+        valid_mask = ~np.isnan(X_raw)
+        if valid_mask.sum() < 60:
+            continue
+
+        X_fit = X_raw[valid_mask]
+
+        # Standardise for numerical stability
+        X_mu = float(X_fit.mean())
+        X_std = float(X_fit.std()) + 1e-8
+        X_std_arr = ((X_fit - X_mu) / X_std).reshape(-1, 1)
+
+        # Fit with random restarts; optionally warm-start
+        best_model: GaussianHMM | None = None
+        best_score = -np.inf
+
+        for seed in range(n_restarts):
+            try:
+                model = GaussianHMM(
+                    n_components=2,
+                    covariance_type="full",
+                    n_iter=100,
+                    random_state=seed,
+                    tol=1e-3,
+                )
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    model.fit(X_std_arr)
+                    score = model.score(X_std_arr)
+                if np.isfinite(score) and score > best_score:
+                    best_score = score
+                    best_model = model
+            except Exception:
+                continue
+
+        # Warm-start attempt
+        if prev_params is not None:
+            try:
+                model_w = GaussianHMM(
+                    n_components=2,
+                    covariance_type="full",
+                    n_iter=100,
+                    init_params="",
+                    tol=1e-3,
+                )
+                model_w.startprob_ = prev_params["startprob_"]
+                model_w.transmat_ = prev_params["transmat_"]
+                model_w.means_ = prev_params["means_"]
+                model_w.covars_ = prev_params["covars_"]
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    model_w.fit(X_std_arr)
+                    score_w = model_w.score(X_std_arr)
+                if np.isfinite(score_w) and score_w > best_score:
+                    best_score = score_w
+                    best_model = model_w
+            except Exception:
+                pass
+
+        if best_model is None:
+            continue
+
+        # Identify stable state: lower emission variance
+        vars_ = np.array([float(best_model.covars_[i][0, 0]) for i in range(2)])
+        stable_state = int(np.argmin(vars_))
+
+        # Stable state mean in original (un-standardised) units for sign
+        stable_mean_std = float(best_model.means_[stable_state][0])
+        stable_mean_orig = stable_mean_std * X_std + X_mu
+
+        # Save warm-start params
+        prev_params = {
+            "startprob_": best_model.startprob_.copy(),
+            "transmat_": best_model.transmat_.copy(),
+            "means_": best_model.means_.copy(),
+            "covars_": best_model.covars_.copy(),
+        }
+
+        # Predict posteriors on forward window
+        next_refit_idx = refit_indices[k + 1] if k + 1 < len(refit_indices) else n
+        X_pred_raw = funding_rate.iloc[refit_idx:next_refit_idx].values.astype(float)
+        X_pred_std = ((X_pred_raw - X_mu) / X_std).reshape(-1, 1)
+
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                posteriors = best_model.predict_proba(X_pred_std)
+        except Exception:
+            continue
+
+        p_stable = posteriors[:, stable_state]
+        direction = float(np.sign(stable_mean_orig)) if abs(stable_mean_orig) > 1e-7 else 1.0
+
+        signal.iloc[refit_idx:next_refit_idx] = p_stable * direction
+
+    return signal
