@@ -425,47 +425,149 @@ class TestFCVRP:
 
 class TestFCPriorWeights:
 
-    def test_all_prior_weights_equal(self):
-        """All 10 FC features have equal prior weight = 1.0 (symmetric carry)."""
-        values = set(FC_PRIOR_WEIGHTS.values())
+    def test_active_prior_weights_equal(self):
+        """Active FC features have equal prior weight = 1.0 (symmetric carry).
+
+        S15-3 ablation (2026-04-07): three negative-IC features set to 0.0:
+        - funding_carry: IC=-0.036 at 7d; identical to CT funding_extreme (cross-book redundancy)
+        - oi_carry_pressure: IC=-0.042 at 7d; OI×sign interaction anti-predictive at 7d
+        - cme_basis: IC=-0.053 at 7d; BTC-only weekday data with negative IC
+        Active features retain weight=1.0; ablated features have weight=0.0.
+        """
+        # msm_carry_regime is a weight=0.0 stub (inactive until S22 autoresearch)
+        ablated = {"funding_carry", "oi_carry_pressure", "cme_basis", "msm_carry_regime"}
+        active_weights = {k: v for k, v in FC_PRIOR_WEIGHTS.items() if k not in ablated}
+        values = set(active_weights.values())
         assert values == {1.0}, (
-            f"FC prior weights are not all equal: {FC_PRIOR_WEIGHTS}. "
-            f"FC has no directional bias — all weights should be 1.0."
+            f"Active FC prior weights are not all equal: {active_weights}. "
+            f"Non-ablated features should all have weight 1.0."
         )
+        for fname in ablated:
+            assert FC_PRIOR_WEIGHTS[fname] == 0.0, (
+                f"Ablated/stub feature {fname} should have weight 0.0, got {FC_PRIOR_WEIGHTS[fname]}"
+            )
 
     def test_all_nine_features_have_priors(self):
-        """Prior weights dict must have exactly 9 entries (8 TS + 2 XS less funding_magnitude).
+        """Prior weights dict must have exactly 10 entries (9 original + msm_carry_regime stub).
 
         funding_magnitude was removed 2026-04-07: IC correlation with funding_carry
         was r = -0.951, exceeding the 0.70 orthogonality threshold. funding_magnitude
         had lower IC (-0.045 vs +0.058) so it was dropped per spec Section 3 Step 2.
+        msm_carry_regime added as S22 autoresearch stub (weight=0.0).
         """
-        assert len(FC_PRIOR_WEIGHTS) == 9, (
-            f"Expected 9 FC features, found {len(FC_PRIOR_WEIGHTS)}: {list(FC_PRIOR_WEIGHTS)}"
+        assert len(FC_PRIOR_WEIGHTS) == 10, (
+            f"Expected 10 FC features, found {len(FC_PRIOR_WEIGHTS)}: {list(FC_PRIOR_WEIGHTS)}"
         )
 
     def test_weighted_composite_renormalizes_for_nan(self):
         """NaN features must reduce the effective weight, not the composite value.
 
-        With 9 features each weight 1.0: if 3 are NaN, the remaining 6 should
-        sum to 1.0 (not 0.67) in effective weight.
+        With 10 features total (6 active at weight 1.0, 4 inactive at weight 0.0):
+        for asset B, the last 4 features (i >= 6) are NaN. Of those, 3 are active
+        (funding_stability, vrp, options_term_structure) and 1 is inactive
+        (msm_carry_regime w=0.0). The renormalized composite for B uses only the
+        3 non-NaN active features, each at 0.5, so the result should still equal 0.5.
         """
         n = 50
         dates = pd.date_range("2020-01-01", periods=n, freq="D")
         assets = ["A", "B"]
 
-        # Create 9 feature panels; last 3 are NaN for asset B
+        # Create panels for all 10 features; last 4 are NaN for asset B
         panels = {}
         for i, fname in enumerate(FC_PRIOR_WEIGHTS):
             values = np.ones((n, 2)) * 0.5  # all features = 0.5 z-score
-            if i >= 6:  # last 3 features NaN for B
+            if i >= 6:  # funding_stability, vrp, options_term_structure, msm_carry_regime NaN for B
                 values[:, 1] = np.nan
             panels[fname] = pd.DataFrame(values, index=dates, columns=assets)
 
         composite = _weighted_composite(panels, FC_PRIOR_WEIGHTS)
 
-        # Asset A: all 9 features = 0.5, weighted avg should equal 0.5
+        # Asset A: all 6 active features = 0.5, weighted avg should equal 0.5
         assert composite["A"].dropna().mean() == pytest.approx(0.5, abs=1e-10)
 
-        # Asset B: 6 features = 0.5, 3 NaN; renormalized avg should still equal 0.5
+        # Asset B: 3 active features = 0.5, 3 active NaN; renormalized avg should still equal 0.5
         assert composite["B"].dropna().mean() == pytest.approx(0.5, abs=1e-10)
+
+
+# ---------------------------------------------------------------------------
+# Test: MSM carry regime helper
+# ---------------------------------------------------------------------------
+
+class TestMSMCarryRegime:
+
+    def _make_funding_series(self, n: int = 700, seed: int = 5) -> pd.Series:
+        rng = np.random.default_rng(seed)
+        dates = pd.date_range("2020-01-01", periods=n, freq="D")
+        return pd.Series(rng.normal(0.0002, 0.0005, n), index=dates)
+
+    def _make_regime_funding(self, n: int = 700) -> pd.Series:
+        """Funding series with two clear regimes: stable positive then stable negative."""
+        dates = pd.date_range("2020-01-01", periods=n, freq="D")
+        rng = np.random.default_rng(99)
+        pos = np.full(560, 0.0003) + rng.normal(0, 0.0001, 560)
+        neg = np.full(140, -0.0003) + rng.normal(0, 0.0001, 140)
+        return pd.Series(np.concatenate([pos, neg]), index=dates)
+
+    def test_returns_series_same_index(self):
+        """Output must be pd.Series with same index as input."""
+        from src.signals.books.fc import _compute_msm_carry_regime
+        funding = self._make_funding_series(700)
+        result = _compute_msm_carry_regime(funding, train_window=504, refit_freq=21)
+        assert isinstance(result, pd.Series)
+        assert result.index.equals(funding.index)
+
+    def test_nan_during_burnin(self):
+        """First train_window bars must all be NaN."""
+        from src.signals.books.fc import _compute_msm_carry_regime
+        funding = self._make_funding_series(700)
+        result = _compute_msm_carry_regime(funding, train_window=504, refit_freq=21)
+        assert result.iloc[:504].isna().all(), (
+            f"Expected NaN in first 504 bars, got {result.iloc[:504].notna().sum()} non-NaN"
+        )
+
+    def test_non_nan_after_burnin(self):
+        """After train_window, signal should produce non-NaN values."""
+        from src.signals.books.fc import _compute_msm_carry_regime
+        funding = self._make_funding_series(700)
+        result = _compute_msm_carry_regime(funding, train_window=504, refit_freq=21)
+        assert result.iloc[510:].notna().sum() > 0, (
+            "No non-NaN values found after burn-in"
+        )
+
+    def test_output_in_minus_one_to_one(self):
+        """Signal = P(stable) × sign — must be in [-1, +1]."""
+        from src.signals.books.fc import _compute_msm_carry_regime
+        funding = self._make_funding_series(700)
+        result = _compute_msm_carry_regime(funding, train_window=504, refit_freq=21)
+        valid = result.dropna()
+        assert (valid.abs() <= 1.0 + 1e-9).all(), (
+            f"Signal outside [-1, +1]: min={valid.min():.4f}, max={valid.max():.4f}"
+        )
+
+    def test_stable_positive_regime_produces_positive_signal(self):
+        """During a persistent positive funding regime, signal should be positive."""
+        from src.signals.books.fc import _compute_msm_carry_regime
+        funding = self._make_regime_funding(700)
+        result = _compute_msm_carry_regime(funding, train_window=504, refit_freq=21)
+
+        # Days 510–555: inside the stable positive regime (after burn-in)
+        window = result.iloc[510:556].dropna()
+        if len(window) >= 5:
+            assert window.mean() > 0, (
+                f"Expected positive signal in stable positive funding regime. "
+                f"Mean: {window.mean():.4f}"
+            )
+
+    def test_weight_is_stub(self):
+        """msm_carry_regime must start at weight=0.0."""
+        from src.signals.books.fc import FC_PRIOR_WEIGHTS
+        assert FC_PRIOR_WEIGHTS["msm_carry_regime"] == 0.0, (
+            f"msm_carry_regime weight should be 0.0 (stub), got {FC_PRIOR_WEIGHTS['msm_carry_regime']}"
+        )
+
+    def test_fc_book_unaffected_by_stub(self, fs):
+        """FCBook.compute() must still pass validate_forecast with weight=0.0."""
+        from src.signals.books.fc import FCBook
+        result = FCBook().compute(fs)
+        validate_forecast(result, book_name="fc")
+        assert result.stack().dropna().std() > 1e-6
