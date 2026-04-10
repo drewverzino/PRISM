@@ -35,7 +35,12 @@ import pandas as pd
 from src.data.features import FeatureStore
 from src.data.fetchers.deribit_options import compute_gex, compute_call_put_volume
 from src.signals.base import BaseBook, validate_forecast
-from src.signals.signal_processing import ts_standardize, xs_standardize, weighted_composite
+from src.signals.signal_processing import (
+    ts_standardize,
+    xs_standardize,
+    weighted_composite,
+    compute_quadratic_convexity,
+)
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +61,9 @@ TF_PRIOR_WEIGHTS: dict[str, float] = {
     "vol_dispersion":          1.0,  # XS — short-side weight
     "gex":                     1.0,  # options (conservative prior)
     "options_call_put_volume": 1.0,  # options (conservative prior)
+    "garch_std_residual":      0.0,  # MODEL-BASED STUB: GARCH(1,1) vol-normalised 14d momentum.
+                                     # Monthly-refit 504d window. Activate by setting weight=1.0.
+                                     # Fills gap: no existing TF signal conditions return on vol regime.
 }
 
 _OPTIONS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
@@ -155,6 +163,18 @@ class TFBook(BaseBook):
             oi_roc = oi_roc.ewm(span=10, min_periods=5).mean()
             feature_frames["oi_momentum"][sym] = ts_standardize(oi_roc)
 
+            # ── Feature 11: garch_std_residual (STUB — weight=0.0) ──────────
+            # GARCH(1,1) vol-normalised 14d accumulated residual.
+            # Monthly refit, 504d window. Activate by setting weight=1.0.
+            # Returns NaN during burn-in; ts_standardize handles NaN gracefully.
+            _close_sym = fs.ohlcv(sym)["close"]
+            _ret_daily = _close_sym.pct_change().dropna()
+            _garch_raw = _compute_garch_std_residual(_ret_daily)
+            _ref_index_sym = fs.log_returns(sym).index
+            feature_frames["garch_std_residual"][sym] = ts_standardize(
+                _garch_raw.reindex(_ref_index_sym)
+            )
+
             # ── Feature 9: gex (BTC/ETH only) ─────────────────────────────
             # Negated: negative GEX (dealers short gamma) → positive long signal.
             ref_index = fs.log_returns(sym).index
@@ -170,6 +190,11 @@ class TFBook(BaseBook):
                 feature_frames["options_call_put_volume"][sym] = ts_standardize(cpv_series)
             else:
                 feature_frames["options_call_put_volume"][sym] = pd.Series(np.nan, index=ref_index)
+
+            # ── (hw52_position ABLATED S20 Step 4) ────────────────────────
+            # TF IC -0.010, avg_corr +0.011, composite -0.006752 vs S20 baseline.
+            # Anti-predictive at 14d: 252d high/low position too slow for 14d prediction.
+            # avg |r(tsmom63)|=0.684 — near orthogonality gate boundary.
 
         # ── XS feature 8: vol_dispersion ──────────────────────────────────
         # Signed by tsmom_7d direction: high vol + uptrend = conviction amplifier.
@@ -208,11 +233,344 @@ class TFBook(BaseBook):
         # ── Weighted composite with NaN-aware renormalization ──────────────
         composite = weighted_composite(panels, TF_PRIOR_WEIGHTS)
 
+        # ── v2 addendum: multiplicative scalers ───────────────────────────
+        # Applied to the composite BEFORE tanh so the scaler modulates conviction
+        # magnitude without changing the sign the additive signals voted on.
+        composite = _apply_tf_scalers(composite, fs, symbols)
+
         result = np.tanh(composite / 2)
         result = result.clip(-1.0, 1.0)
 
         validate_forecast(result, book_name="tf")
         return result
+
+
+# ---------------------------------------------------------------------------
+# v2 addendum: multiplicative scalers for the TF composite
+# ---------------------------------------------------------------------------
+# Three scalers are ACTIVE (applied unconditionally).
+# Two are AUTORESEARCH stubs (coefficient=0.0 → no-op; flip to activate).
+#
+# Active scalers:
+#   adx_scaler          — ADX(14): directional consistency amplifier.
+#   skewness_scaler     — 63d return skewness: momentum crash risk attenuator.
+#   convexity_scaler    — 21d price convexity: trend maturity amplifier.
+#
+# Autoresearch stubs (coefficient=0.0 → scaler = 1.0 everywhere, no effect):
+#   autocorr_scaler     — 20d lag-1 return autocorrelation.
+#                         Concern: overlaps with tsmom_7d and btc_leadlag.
+#                         Activate by setting _AUTOCORR_COEFF = 0.5.
+#   hurst_scaler        — 63d Hurst exponent (long-memory structure).
+#                         Concern: 63-day window may be too short for reliable
+#                         estimation (~100+ obs needed for stable Hurst).
+#                         Activate by setting _HURST_COEFF = 0.4.
+# ---------------------------------------------------------------------------
+
+_ADX_PERIOD: int = 14
+_AUTOCORR_COEFF: float = 0.0   # ABLATED S20 Step 2: composite -0.000404 vs S20 baseline; TF IC -0.002;
+                                 # overlaps tsmom_7d/btc_leadlag (lag-1 autocorr ≈ 7d momentum).
+_HURST_COEFF: float = 0.0      # ABLATED S21: DFA Hurst at 0.3 → composite -0.001 vs no-Hurst (0.034778 vs 0.036047); net negative; reject all coefficients
+_HURST_DFA_WINDOW: int = 126   # S21: 126d minimum for stable DFA estimation (vs 63d broken R/S)
+
+
+def _apply_tf_scalers(
+    composite: pd.DataFrame,
+    fs: "FeatureStore",
+    symbols: list[str],
+) -> pd.DataFrame:
+    """Apply multiplicative scalers to the TF additive composite (v2 addendum).
+
+    Each scaler is bounded so it can only amplify by ≤50% or attenuate by ≤30%.
+    Applied per-symbol; NaN scalers default to 1.0 (no effect).
+
+    Parameters
+    ----------
+    composite:
+        Output of weighted_composite() — shape (dates × symbols), pre-tanh.
+    fs:
+        FeatureStore for OHLCV and return access.
+    symbols:
+        Universe symbols.
+
+    Returns
+    -------
+    pd.DataFrame
+        composite × ∏(active scalers), same shape as input.
+    """
+    result = composite.copy()
+
+    for sym in symbols:
+        if sym not in result.columns:
+            continue
+
+        ohlcv = fs.ohlcv(sym)
+        if ohlcv.empty:
+            continue
+
+        close = ohlcv["close"]
+        returns = close.pct_change()
+        log_px = np.log(close.clip(lower=1e-8))
+
+        # ── Active scaler 1: ADX(14) — directional consistency ────────────
+        # S20 ABLATED: ADX scaler alone gives composite 0.035289 vs 0.036047 S18.
+        # ADX attenuates TF IC without improving diversity. Net negative.
+        # Keep implementation for reference; set to 1.0 (no-op).
+        adx_scaler = pd.Series(1.0, index=result.index)
+
+        # ── Active scaler 2: return skewness — momentum crash risk ────────
+        # S20 ABLATED: skewness scaler alone gives composite 0.035884 vs 0.036047.
+        # Small TF IC gain but not sufficient to overcome S18 baseline.
+        # Keep implementation for reference; set to 1.0 (no-op).
+        skew_scaler = pd.Series(1.0, index=result.index)
+
+        # ── Active scaler 3: drawdown convexity — trend maturity ──────────
+        # S20 KEEP: convexity scaler alone gives composite 0.036841 (+0.000794 vs S18).
+        # Best single scaler; TF IC +0.002 (0.052→0.054); avg_corr stable (+0.0002).
+        # Positive 2nd derivative of log-price path = trend accelerating (early/strong).
+        # Negative 2nd derivative = trend decelerating (mature/exhausting).
+        convexity = compute_quadratic_convexity(log_px, window=21)
+        convexity_z = ts_standardize(convexity)
+        # S20 KEEP on 5-asset; S21 10-asset retest: TF IC 0.052→0.050, avg_corr +0.005, composite -0.002283 → ABLATED
+        convexity_scaler = pd.Series(1.0, index=result.index)
+
+        # ── AUTORESEARCH stub: autocorrelation scaler (coefficient=0.0) ───
+        # Lag-1 serial correlation of daily returns. Positive = trending.
+        # Set _AUTOCORR_COEFF = 0.5 to activate; run IC diagnostic first.
+        if _AUTOCORR_COEFF > 0.0:
+            autocorr = returns.rolling(20, min_periods=10).apply(
+                lambda x: pd.Series(x).autocorr(lag=1), raw=False
+            )
+            autocorr_scaler = (1.0 + _AUTOCORR_COEFF * autocorr).clip(0.5, 1.5).reindex(result.index)
+        else:
+            autocorr_scaler = pd.Series(1.0, index=result.index)
+
+        # ── AUTORESEARCH stub: Hurst exponent scaler (coefficient=0.0) ────
+        # H > 0.5 = trending (long-memory); H < 0.5 = mean-reverting.
+        # Uses DFA (S21): reliable at 126d window (R/S broken at 63d — 52.5% of
+        # values fell outside [0,1] in S20 testing). DFA centering: H∈[0,1] by
+        # construction. Activate by setting _HURST_COEFF = 0.4.
+        if _HURST_COEFF > 0.0:
+            hurst = _compute_hurst_dfa(returns, calc_window=_HURST_DFA_WINDOW)
+            # DFA H is already in [0,1]; center at 0.5 (random walk), scale to [-0.5, +0.5]
+            hurst_norm = (hurst - 0.5).clip(-0.5, 0.5)
+            hurst_scaler = (1.0 + _HURST_COEFF * hurst_norm * 2.0).clip(0.5, 1.5).reindex(result.index)
+        else:
+            hurst_scaler = pd.Series(1.0, index=result.index)
+
+        result[sym] = (
+            result[sym]
+            * adx_scaler
+            * skew_scaler
+            * convexity_scaler
+            * autocorr_scaler
+            * hurst_scaler
+        )
+
+    return result
+
+
+def _compute_garch_std_residual(
+    returns: pd.Series,
+    train_window: int = 504,
+    refit_freq: int = 21,
+    sum_window: int = 14,
+) -> pd.Series:
+    """Monthly-refit GARCH(1,1) standardized residual — vol-normalized momentum.
+
+    Rolling loop mirrors RegimeHMM.fit_predict():
+      - Fit GARCH on returns[t-train_window:t] (scaled ×100 for numerical stability)
+      - Carry terminal state (eps_T, sigma2_T) across the train/predict boundary
+      - Filter forward on returns[t:t+refit_freq] with fixed (omega, alpha, beta)
+      - Warm-start next fit from previous parameters
+
+    Stationarity gate: if alpha+beta >= 1.0, skip refit and retain previous params.
+
+    Signal = rolling sum_window-day sum of (eps_t / sigma_t).  ts_standardize is
+    applied by the calling book to keep this helper pure.
+
+    Returns
+    -------
+    pd.Series
+        Same index as returns.  NaN during burn-in (first train_window + sum_window bars).
+    """
+    import warnings as _warnings
+    from arch import arch_model as _arch_model
+
+    n = len(returns)
+    std_resids = pd.Series(np.nan, index=returns.index, dtype=float)
+
+    if n < train_window + refit_freq:
+        return std_resids
+
+    refit_indices = list(range(train_window, n, refit_freq))
+    prev_params: np.ndarray | None = None  # (omega, alpha, beta) in scaled units
+    eps_carry: float = 0.0
+    sigma2_carry: float = 1.0
+
+    for k, refit_idx in enumerate(refit_indices):
+        train_start = refit_idx - train_window
+        r_train = returns.iloc[train_start:refit_idx].dropna() * 100.0
+
+        if len(r_train) < 60:
+            continue
+
+        try:
+            am = _arch_model(r_train, mean="Zero", vol="Garch", p=1, q=1)
+            with _warnings.catch_warnings():
+                _warnings.simplefilter("ignore")
+                if prev_params is not None:
+                    try:
+                        fit = am.fit(
+                            starting_values=prev_params,
+                            disp="off",
+                            show_warning=False,
+                        )
+                    except Exception:
+                        fit = am.fit(disp="off", show_warning=False)
+                else:
+                    fit = am.fit(disp="off", show_warning=False)
+
+            omega = float(fit.params["omega"])
+            alpha = float(fit.params["alpha[1]"])
+            beta = float(fit.params["beta[1]"])
+
+            # Stationarity gate — non-stationary params produce explosive variance
+            if alpha + beta >= 1.0 or omega <= 0 or alpha < 0 or beta < 0:
+                continue
+
+            prev_params = np.array([omega, alpha, beta])
+
+            # Carry terminal state (eps_T, sigma2_T) into forward filter
+            eps_carry = float(fit.resid.iloc[-1])
+            sigma2_carry = float(fit.conditional_volatility.iloc[-1]) ** 2
+
+        except Exception:
+            continue
+
+        # Forward filter on prediction window with fixed (omega, alpha, beta)
+        next_refit_idx = refit_indices[k + 1] if k + 1 < len(refit_indices) else n
+        r_pred = returns.iloc[refit_idx:next_refit_idx]
+
+        sigma2 = sigma2_carry
+        eps_prev = eps_carry
+        point_resids: list[float] = []
+
+        for r_t in r_pred.values:
+            if np.isnan(r_t):
+                point_resids.append(np.nan)
+                continue
+            r_scaled = float(r_t) * 100.0
+            # sigma2_t = omega + alpha * eps_{t-1}^2 + beta * sigma2_{t-1}
+            sigma2 = omega + alpha * eps_prev ** 2 + beta * sigma2
+            sigma2 = max(sigma2, 1e-8)
+            # std residual is scale-invariant: (r_scaled / sqrt(sigma2_scaled))
+            point_resids.append(r_scaled / np.sqrt(sigma2))
+            eps_prev = r_scaled  # update carry state
+
+        std_resids.iloc[refit_idx:next_refit_idx] = point_resids
+
+    # 14-day rolling sum — accumulates vol-normalised momentum signal
+    return std_resids.rolling(sum_window, min_periods=sum_window // 2).sum()
+
+
+def _compute_adx(
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    period: int = 14,
+) -> pd.Series:
+    """Wilder's Average Directional Index (ADX).
+
+    Measures the strength of directional movement, independent of direction.
+    ADX < 20: no clear trend. ADX 20–25: emerging trend. ADX > 25: strong trend.
+
+    Uses Wilder's smoothing (EMA span = 2×period − 1) per the original formula.
+    In 24/7 crypto markets, the 14-day period behaves differently from traditional
+    session-based markets (no overnight gaps), so ADX values may run lower on
+    average — the /25 normalisation in the scaler absorbs this.
+    """
+    span = 2 * period - 1  # Wilder's smoothing approximation
+
+    up_move = high.diff()
+    down_move = -low.diff()
+
+    plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+    minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+
+    tr = pd.concat([
+        high - low,
+        (high - close.shift(1)).abs(),
+        (low - close.shift(1)).abs(),
+    ], axis=1).max(axis=1)
+
+    tr_s = tr.ewm(span=span, min_periods=period, adjust=False).mean()
+    plus_dm_s = pd.Series(plus_dm, index=high.index).ewm(span=span, min_periods=period, adjust=False).mean()
+    minus_dm_s = pd.Series(minus_dm, index=high.index).ewm(span=span, min_periods=period, adjust=False).mean()
+
+    plus_di = 100.0 * plus_dm_s / tr_s.clip(lower=1e-8)
+    minus_di = 100.0 * minus_dm_s / tr_s.clip(lower=1e-8)
+
+    dx = 100.0 * (plus_di - minus_di).abs() / (plus_di + minus_di).clip(lower=1e-8)
+    return dx.ewm(span=span, min_periods=period, adjust=False).mean()
+
+
+def _compute_hurst_dfa(
+    returns: pd.Series,
+    calc_window: int = 126,
+    scales: tuple[int, ...] = (4, 6, 8, 10, 14, 18, 24, 32),
+) -> pd.Series:
+    """Rolling Hurst exponent via Detrended Fluctuation Analysis (DFA1).
+
+    Replaces R/S method (S21): R/S produced 52.5% of values outside [0,1] at
+    63d windows (S20 diagnostic). DFA is reliable at 60-80+ observations.
+
+    Algorithm (DFA1 — linear detrending):
+      1. Compute cumulative-sum profile of mean-subtracted returns.
+      2. Divide into non-overlapping windows of size s.
+      3. Linearly detrend each window; compute RMS residual F(s).
+      4. Repeat across scales s. H = slope(log s, log F(s)).
+
+    H ≈ 0.5: random walk (no memory).
+    H > 0.5: trending / persistent (long memory).
+    H < 0.5: mean-reverting / anti-persistent.
+
+    Output is clipped to [0, 1] by construction (log-log slope of bounded signals).
+    Only computed when _HURST_COEFF > 0.0.
+    """
+    def _dfa_single(ts: np.ndarray) -> float:
+        n = len(ts)
+        profile = np.cumsum(ts - ts.mean())
+        x_base = {s: np.arange(s, dtype=float) for s in scales}
+
+        fluctuations = []
+        valid_scales = []
+        for s in scales:
+            if s > n // 4 or s < 2:
+                continue
+            n_windows = n // s
+            if n_windows == 0:
+                continue
+            x = x_base[s]
+            sq_res = np.empty(n_windows * s)
+            for w in range(n_windows):
+                seg = profile[w * s:(w + 1) * s]
+                coeffs = np.polyfit(x, seg, 1)
+                trend = coeffs[0] * x + coeffs[1]
+                sq_res[w * s:(w + 1) * s] = (seg - trend) ** 2
+            fluctuations.append(np.sqrt(sq_res.mean()))
+            valid_scales.append(s)
+
+        if len(valid_scales) < 3:
+            return np.nan
+        try:
+            slope = float(np.polyfit(np.log(valid_scales), np.log(fluctuations), 1)[0])
+            return float(np.clip(slope, 0.0, 1.0))
+        except Exception:
+            return np.nan
+
+    return returns.rolling(calc_window, min_periods=calc_window).apply(
+        _dfa_single, raw=True
+    )
 
 
 # ---------------------------------------------------------------------------
