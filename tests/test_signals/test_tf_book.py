@@ -404,6 +404,8 @@ class TestTFPriorWeights:
         S17-1: oi_momentum RE-ENABLED at 2.0. With TF IC horizon corrected to 14d, the 14d
         OI window now matches the IC horizon (window=horizon match). Previously ablated when
         horizon was 5d (window too slow); now correctly active at 14d.
+        S18-7: tsmom_63d with 28d window DISCARDED — avg_corr jumped 0.100→0.108 (28d too
+        close to 21d, adds cross-book correlation). tsmom_63d remains ablated at 0.0.
         Active long-side: tsmom_7d, tsmom_21d, oi_momentum.
         """
         active_long_side = ["tsmom_7d", "tsmom_21d", "oi_momentum"]
@@ -416,19 +418,22 @@ class TestTFPriorWeights:
         )
 
     def test_other_features_have_weight_1(self):
-        """All non-long-side, non-ablated features must have prior weight 1.0.
+        """All non-long-side, non-ablated, non-stub features must have prior weight 1.0.
 
         S16-1 ablation: xsmom_21d set to 0.0 — 21d XS window adds cross-book
         correlation at 14d IC horizon without proportional IC contribution.
+        S18-7: tsmom_63d moved to long_side (now active at 2.0 with 28d window).
+        model_stubs: weight=0.0 inactive signals added as S22 autoresearch candidates.
         """
         long_side = {"tsmom_7d", "tsmom_21d", "tsmom_63d", "oi_momentum"}
         ablated_xs = {"xsmom_21d"}
+        model_stubs = {"garch_std_residual"}
         for fname, w in TF_PRIOR_WEIGHTS.items():
             if fname in long_side:
                 continue
-            if fname in ablated_xs:
+            if fname in ablated_xs or fname in model_stubs:
                 assert w == 0.0, (
-                    f"{fname} should be ablated (0.0), got {w}"
+                    f"{fname} should be 0.0 (ablated/stub), got {w}"
                 )
             else:
                 assert w == 1.0, (
@@ -436,15 +441,126 @@ class TestTFPriorWeights:
                 )
 
     def test_exactly_ten_features(self):
-        """TF book must have exactly 10 features (4 long-side + 4 XS + 2 options)."""
-        assert len(TF_PRIOR_WEIGHTS) == 10, (
-            f"Expected 10 TF features, found {len(TF_PRIOR_WEIGHTS)}: {list(TF_PRIOR_WEIGHTS)}"
+        """TF book must have exactly 11 features (10 original + garch_std_residual stub)."""
+        assert len(TF_PRIOR_WEIGHTS) == 11, (
+            f"Expected 11 TF features, found {len(TF_PRIOR_WEIGHTS)}: {list(TF_PRIOR_WEIGHTS)}"
         )
 
     def test_total_prior_weight(self):
-        """Total prior weight: 3×2.0 + 5×1.0 + 2×0.0
-        (tsmom_63d, xsmom_21d ablated; oi_momentum re-enabled S17-1) = 11.0."""
+        """Total prior weight: 3×2.0 + 5×1.0 + 3×0.0
+        (tsmom_63d, xsmom_21d ablated; garch_std_residual stub; oi_momentum re-enabled S17-1) = 11.0."""
         total = sum(TF_PRIOR_WEIGHTS.values())
         assert total == pytest.approx(11.0, abs=1e-10), (
             f"Total prior weight is {total}, expected 11.0"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 8: GARCH standardized residual helper
+# ---------------------------------------------------------------------------
+
+class TestGARCHResidual:
+
+    def _make_returns(self, n: int = 700, seed: int = 0) -> pd.Series:
+        rng = np.random.default_rng(seed)
+        dates = pd.date_range("2020-01-01", periods=n, freq="D")
+        return pd.Series(rng.normal(0, 0.02, n), index=dates)
+
+    def test_returns_series_same_length(self):
+        """Output must be a pd.Series with the same index as input."""
+        from src.signals.books.tf import _compute_garch_std_residual
+        returns = self._make_returns(700)
+        result = _compute_garch_std_residual(returns, train_window=504, refit_freq=21, sum_window=14)
+        assert isinstance(result, pd.Series)
+        assert len(result) == len(returns)
+        assert result.index.equals(returns.index)
+
+    def test_nan_during_burnin(self):
+        """First train_window bars must be NaN (no prediction until first refit)."""
+        from src.signals.books.tf import _compute_garch_std_residual
+        returns = self._make_returns(700)
+        result = _compute_garch_std_residual(returns, train_window=504, refit_freq=21, sum_window=14)
+        assert result.iloc[:504].isna().all(), (
+            f"Expected NaN in first 504 bars, got {result.iloc[:504].notna().sum()} non-NaN"
+        )
+
+    def test_non_nan_after_burnin(self):
+        """After burn-in + sum_window, signal should produce non-NaN values."""
+        from src.signals.books.tf import _compute_garch_std_residual
+        returns = self._make_returns(700)
+        result = _compute_garch_std_residual(returns, train_window=504, refit_freq=21, sum_window=14)
+        assert result.iloc[520:].notna().sum() > 0, (
+            "No non-NaN values found after burn-in + sum_window"
+        )
+
+    def test_signal_bounded_before_standardize(self):
+        """Raw accumulated residuals (before ts_standardize) should be O(10).
+
+        GARCH standardized residuals are typically in [-4, +4] per bar; 14-day
+        sums should be in roughly [-30, +30]. Values outside [-100, +100] indicate
+        a numerical issue in the GARCH filter.
+        """
+        from src.signals.books.tf import _compute_garch_std_residual
+        returns = self._make_returns(700)
+        result = _compute_garch_std_residual(returns, train_window=504, refit_freq=21, sum_window=14)
+        valid = result.dropna()
+        assert (valid.abs() < 100).all(), (
+            f"Accumulated GARCH residuals outside [-100, +100]: max abs = {valid.abs().max():.1f}"
+        )
+
+    def test_causal_refit_identical_before_divergence(self):
+        """Signal before data diverges must be identical for two series that share history.
+
+        Two series share the first 560 bars exactly. After bar 560 they diverge.
+        The refit at bar 525 (= 504 + 21) uses data [21:525] — same for both.
+        All prediction values from bar 525 to 545 use that identical model.
+        Signal values at these dates must be exactly equal.
+        """
+        from src.signals.books.tf import _compute_garch_std_residual
+        rng = np.random.default_rng(7)
+        n = 600
+        base = pd.Series(rng.normal(0, 0.02, n))
+
+        a = base.copy(); a.iloc[560:] = rng.normal(0.05, 0.005, 40)
+        b = base.copy(); b.iloc[560:] = rng.normal(-0.05, 0.005, 40)
+
+        sig_a = _compute_garch_std_residual(a, train_window=504, refit_freq=21, sum_window=14)
+        sig_b = _compute_garch_std_residual(b, train_window=504, refit_freq=21, sum_window=14)
+
+        common_a = sig_a.iloc[530:546].dropna()
+        common_b = sig_b.iloc[530:546].dropna()
+        if len(common_a) > 0 and len(common_b) > 0:
+            np.testing.assert_array_almost_equal(
+                common_a.values, common_b.reindex(common_a.index).values,
+                decimal=6,
+                err_msg="GARCH signal differs before data divergence — possible lookahead"
+            )
+
+    def test_weight_is_stub(self):
+        """garch_std_residual must start at weight=0.0 (inactive stub)."""
+        from src.signals.books.tf import TF_PRIOR_WEIGHTS
+        assert TF_PRIOR_WEIGHTS["garch_std_residual"] == 0.0, (
+            f"garch_std_residual weight should be 0.0 (stub), got {TF_PRIOR_WEIGHTS['garch_std_residual']}"
+        )
+
+    def test_tf_book_unaffected_by_stub(self, fs):
+        """TFBook.compute() must still pass validate_forecast with weight=0.0."""
+        book = TFBook()
+        result = book.compute(fs)
+        validate_forecast(result, book_name="tf")
+        assert result.stack().dropna().std() > 1e-6
+
+    def test_prior_weight_count_updated(self):
+        """TF_PRIOR_WEIGHTS must now have 11 entries (10 original + garch_std_residual)."""
+        from src.signals.books.tf import TF_PRIOR_WEIGHTS
+        assert len(TF_PRIOR_WEIGHTS) == 11, (
+            f"Expected 11 TF features after adding garch_std_residual, got {len(TF_PRIOR_WEIGHTS)}"
+        )
+
+    def test_total_prior_weight_unchanged(self):
+        """Total prior weight must remain 11.0 (garch_std_residual adds 0.0)."""
+        from src.signals.books.tf import TF_PRIOR_WEIGHTS
+        total = sum(TF_PRIOR_WEIGHTS.values())
+        assert total == pytest.approx(11.0, abs=1e-10), (
+            f"Total prior weight is {total}, expected 11.0 (garch stub adds 0.0)"
         )
