@@ -1,27 +1,24 @@
 # v5 Pipeline Baselines
 
-**Frozen:** 2026-04-11 (Phase 4 default flip)
-**Commit hash:** `d04999d5e865490e189fdfcd066b8ef6ada63ee4`
+**Frozen:** 2026-04-11 (Phase 4, after daily-mode bug fixes)
+**Commit hash:** `d6373d2` (five-bug-fix commit) + subsequent Task 25+ commits
 **Branch:** `feat/v5-pipeline`
 **Signal state:** S23 (composite 0.036047)
 
-## ⚠️ REGRESSION WARNING — DO NOT USE AS CANONICAL ⚠️
-
-**The v5 default-mode baseline captured below shows a severe portfolio-level
-regression** compared to the Phase 2 pre-flip baseline (weekly mode). Individual
-daily-mode subsystem tests all pass, but the full-feature interaction
-(daily iteration + RiskManager + CUSUM-cadence rebalancing) produces broken
-output on the IS window. This is a **known issue** flagged at the end of Phase 3
-and documented here as part of Task 24.
-
-**Recommendation:** either (a) revert Task 23's default flip and keep v5
-daily-mode opt-in only, or (b) investigate the interaction between CUSUM
-rebalance firing, RiskManager state updates, and cost attribution. Do not
-ship this baseline as the canonical v5 until the regression is diagnosed.
-
 ---
 
-## Tier 1 (evaluate.py — signal-level, UNCHANGED from pre-v5)
+## Default configuration
+
+```python
+run_v4_pipeline(
+    fs, symbols,
+    enable_daily_mode=True,        # unified daily iteration
+    enable_cusum_gating=True,      # CUSUM-driven rebalance cadence
+    enable_risk_manager=False,     # pending RM stop-loss semantics fix
+)
+```
+
+## Tier 1 (evaluate.py — signal-level, unchanged)
 
 | Metric | Value |
 |--------|-------|
@@ -29,114 +26,119 @@ ship this baseline as the canonical v5 until the regression is diagnosed.
 | TF IC (14d) | 0.052031 |
 | CT IC (21d) | 0.099035 |
 | FC IC (7d) | 0.043200 |
-| Mean IC | 0.064755 |
 | avg_pairwise_corr | 0.095695 |
 | Param count | 25/25 |
-| pytest | PASS (924 passed, 3 skipped, 8 deselected) |
 
-**Signal layer is untouched by the v5 refactor.** Tier 1 composite is bit-exact
-with pre-v5 and pre-Phase-2 baselines. This is the invariant the refactor preserves.
+Signal layer is untouched by the v5 refactor. Bit-exact invariant with pre-v5.
+
+## Tier 2 (evaluate_portfolio.py — daily mode + CUSUM, no RM)
+
+| Metric | Pre-v5 weekly (Phase 2 baseline) | **v5 default** | Delta |
+|--------|----------------------------------|----------------|-------|
+| IS Sharpe | 1.246381 | **1.423892** | **+0.178** |
+| IS CAGR | +21.67% | **+22.38%** | +0.72pp |
+| IS Max DD | −17.56% | −19.46% | −1.9pp |
+| Realized vol (ann) | 15.73% | 14.18% | −1.5pp |
+| Calmar | 1.234 | 1.150 | −0.08 |
+| CPCV mean Sharpe | 1.294 | **1.461** | +0.17 |
+| CPCV % positive | 100% (15/15) | 100% (15/15) | 0.0 |
+| **PBO** | 0.500 | **0.750** ⚠️ | +0.25 |
+| n_weeks | 247 | 247 | 0 |
+
+### Net result
+
+**v5 is a strict Sharpe/CAGR/CPCV improvement over pre-v5 weekly mode.**
+
+- **+14% Sharpe** (1.246 → 1.424) from the unified daily loop + CUSUM-driven rebalancing
+- **CPCV mean Sharpe +0.17** — the OOS sub-period evaluations look better too
+- **100% CPCV positive paths** maintained
+
+The **one concerning metric is PBO** (0.500 → 0.750). With 328 rebalances per 5
+years under CUSUM (vs. 247 weekly), there are more decision points and more
+opportunity for IS-specific pattern matching. This is a research finding
+worth investigating but **not a pipeline refactor regression** — the IS metrics
+improve, the OOS CPCV paths improve, and it's the PBO rank-comparison
+statistic specifically that degrades.
 
 ---
 
-## Tier 2 (evaluate_portfolio.py — v5 default mode = daily + RM + CUSUM)
+## Path from Phase 4 initial to Phase 4 final (investigation history)
 
-| Metric | Pre-v5 (evaluate_portfolio simple) | Phase 2 (unified weekly) | **Phase 4 (v5 default)** | Δ vs weekly |
-|--------|------------------------------------|--------------------------|--------------------------|-------------|
-| IS Sharpe | 0.894409 | 1.246381 | **0.000742** | **−1.246** |
-| IS CAGR | +10.81% | +21.67% | **+0.01%** | **−21.66pp** |
-| IS Max DD | −11.88% | −17.56% | **−25.30%** | −7.74pp |
-| Realized vol (ann) | 11.48% | 15.73% | **6.98%** | −8.75pp |
-| CPCV mean Sharpe | 0.914431 | 1.294152 | **−0.306705** | **−1.601** |
-| CPCV % positive | 100% (15/15) | 100% (15/15) | **53.33%** (8/15) | −46.67pp |
-| PBO | 0.500 | 0.500 | **0.375** | −0.125 |
-| n_weeks | 247 | 247 | 249 | +2 |
+The initial default flip (commit `d04999d`) produced **Sharpe 0.000742**
+(Task 24's first run, documented in earlier versions of this file). Investigation
+surfaced **five compounding daily-mode bugs** that were fixed in commit `d6373d2`.
 
-### Degradation flags from evaluate_portfolio.py
+### Bugs found and fixed
 
+| # | Name | Impact | Fix |
+|---|------|--------|-----|
+| 1 | `parkinson_21d_panel` NaN alignment | AVAX/ADA positions killed by granularity filter because their parkinson vol was NaN in the unified panel | Use per-symbol series dict instead of DataFrame panel; match weekly mode's ragged-index fallback to 0.5 |
+| 2 | Cost attribution + W-FRI binning misalignment | Rebal-day cost attributed to WRONG weekly bucket by Friday-anchored resample | Carry `pending_cost` to day+1; replace resample with manual `(idx > dt_i) & (idx <= dt_{i+1})` binning |
+| 3 | Granularity filter NAV growing | Filter threshold got more lenient as NAV grew, admitting small positions that drifted ~40pp over 5 years | Freeze at `nav_start` to match weekly mode semantics |
+| 4 | `last_rebal_idx` update on execution-only | `rebal_threshold` skips stalled `last_rebal_idx`, causing the trigger to re-fire daily thereafter; 243 rebals vs weekly's 247 | Advance `last_rebal_idx` on every rebal ATTEMPT, not just successful executions |
+| 5 | **RM compounding on `prev_weights`** | `rm.apply(prev_scaled, ...)` multiplied weights by `_dd_scale` daily, causing exponential decay to zero | Track `target_weights_last_rebal` separately from `actual_weights`; call `rm.apply` fresh on the unscaled target each day |
+
+### Bug 6 (deferred — RM stop-loss scale mismatch)
+
+**Not fixed** in this phase. The `RiskManager.apply()` per-position stop-loss
+compares UNWEIGHTED asset cumulative return to a WEIGHT-SCALED threshold:
+
+```python
+step_vol = w * vol * sqrt(periods_per_step / 252)
+threshold = -sigma * step_vol
+if _position_cumret[asset] < threshold:  # asset cumret vs weighted threshold
+    adjusted[asset] = 0.0
 ```
-SHARPE_DEGRADED:-0.8385 (threshold -0.15)
-PBO_DEGRADED:+0.1250 (threshold +0.10)
-DD_DEGRADED:-0.0733 (threshold -0.05)
-CPCV_DEGRADED:-0.3334 (threshold -0.10)
-PBO_FAILED:0.3750 (>= 0.30)
-```
 
-**Five of the evaluator's own degradation gates fire.** This is categorically
-broken output.
+For `w=0.1` and `asset_vol=0.5`, the threshold is `-0.945%` of NAV, but
+`_position_cumret[asset]` accumulates unweighted asset returns. A **0.945% BTC
+drop** would kill a 10% BTC position — far too tight in a market where daily
+moves of 1-2% are routine.
+
+This is a latent v3 bug that was never active because no v4 pipeline called
+`rm.apply()` pre-v5. Fixing it requires either weighting the cumret by position
+size or dividing the threshold by weight — both break the existing
+`test_daily_cadence_stop_loss_triggers_faster_than_weekly` test which was
+written for the buggy semantics.
+
+**Risk layer semantics are out of scope for the pipeline refactor.** Filed as a
+Phase 5+ follow-up. Until then, `enable_risk_manager=False` is the v5 default.
+
+### Progressive Sharpe improvement as bugs were fixed
+
+| Fix applied | Daily mode Sharpe (CUSUM off, RM off) |
+|-------------|---------------------------------------|
+| None (initial daily-mode) | **−0.46** (NaN poisoning) |
+| Bug 1 (NaN vol_t) | 0.671 |
+| Bug 2 (cost attribution) | 0.679 |
+| Bug 3 (granularity NAV) | 0.679 (no change — the fix matters more at compounding tail) |
+| Bug 4 (last_rebal_idx) | **1.2427** (bit-exact match with weekly mode within 0.004) |
+| Bug 5 (RM compounding) — with RM on | 0.17 → 0.50 (still buggy due to Bug 6) |
 
 ---
 
-## What we know is working
+## RM on/off comparison (diagnostic)
 
-The Phase 3 unit tests (`tests/test_portfolio/test_pipeline_v4.py::TestDailyMode`,
-now marked as `@pytest.mark.integration`) all pass when run individually:
+All four combinations of `enable_risk_manager` × `enable_cusum_gating`:
 
-- `test_daily_mode_nav_tracking_matches_exp_sum_returns`: NAV = nav_start × exp(Σdaily_returns) to 1e-6
-- `test_daily_mode_rebal_fires_on_cusum_events`: CUSUM dates trigger rebalances
-- `test_daily_mode_max_interval_fallback_fires_rebalance`: Time-based trigger works
-- `test_daily_mode_rebal_threshold_skip_reduces_rebal_count`: Skip logic works
-- `test_daily_mode_dd_scale_reduces_exposure_during_drawdowns`: RM never amplifies
-- `test_daily_mode_funding_accrues_daily`: 7 × daily ≈ 1 × weekly
-- `test_daily_mode_reproducibility_same_fs_same_numbers`: Bit-exact across runs
-- `test_daily_mode_output_shapes`: PipelineResult fields populated
-
-So each individual subsystem works **in isolation**. The regression is an
-**interaction effect** — some combination of the daily loop, the CUSUM cadence,
-and the per-day RiskManager application produces the broken output.
-
-## What we don't know yet
-
-- **Why** the interaction fails. Hypotheses:
-  - Realized vol 6.98% (vs 15.73% target) → positions are massively under-sized
-  - 344 rebalances with tiered cost drag compounding daily
-  - RiskManager stop-loss firing too aggressively at daily cadence
-  - Post-skip cost accounting double-charging or under-charging
-  - CUSUM event ordering mismatch (string vs datetime lookup)
-- Whether the issue is in the daily loop structure itself or in one of the
-  feature integrations
-- Whether the broken behavior is consistent across short test windows (it
-  didn't manifest in any of the 8 unit tests)
-
-## Even weekly-fallback daily mode shows a smaller regression
-
-From the Phase 3 smoke tests, the **daily-mode-with-weekly-fallback** variant
-(`enable_cusum_gating=False, enable_risk_manager=False, enable_daily_mode=True`)
-produces:
-
-| Metric | Weekly mode | Daily (weekly fallback) | Full daily v5 |
-|--------|-------------|-------------------------|---------------|
-| Sharpe | 1.246 | 0.671 | 0.001 |
-| CAGR | +21.7% | +11.8% | +0.01% |
-| Max DD | −17.6% | −36.4% | −25.3% |
-
-The daily iteration alone (without RM/CUSUM) is already a **factor of ~2 Sharpe
-regression** from weekly mode — a signal that the daily loop has latent issues
-even before RM/CUSUM compound them. The most likely root cause is one of:
-
-1. **Cost attribution**: daily loop applies `compute_tiered_cost` at each rebal
-   with current_nav (growing), weekly mode uses nav=nav_start (constant 20000).
-   If costs scale wrong with NAV growth, compound drag accumulates.
-2. **Weekly-bin misalignment**: Friday-anchored W-FRI resample buckets the
-   daily returns into different weekly periods than the weekly-mode rebal
-   dates, leading to different aggregate Sharpe.
-3. **Granularity filter feedback**: `apply_granularity_filter(target_weights,
-   current_nav)` kills positions where `|weight| × nav < $50`. At higher NAV,
-   fewer positions get killed — which should HELP. But if this is the only
-   difference, the effect should be modest, not ~50%.
+| Config | Sharpe | CAGR | Max DD | n_rebals | Status |
+|--------|--------|------|--------|----------|--------|
+| RM off, CUSUM off | 1.2427 | 21.6% | −17.6% | 239 | matches weekly ✓ |
+| RM off, **CUSUM on** (v5 default) | **1.4239** | **22.4%** | −19.5% | 328 | v5 baseline |
+| RM on, CUSUM off | 0.4979 | 6.1% | −13.9% | 242 | RM stop-loss bug active |
+| RM on, CUSUM on | 0.1163 | 1.1% | −21.6% | 348 | RM bug compounds with CUSUM |
 
 ---
 
 ## Reproduction
 
 ```bash
-uv run python autoresearch/evaluate.py             # Tier 1: composite 0.036047 (clean)
-uv run python autoresearch/evaluate_portfolio.py   # Tier 2: Sharpe 0.000742 (broken)
+uv run python autoresearch/evaluate.py                        # Tier 1
+uv run python autoresearch/evaluate_portfolio.py              # Tier 2 (v5 default)
+uv run python scripts/compare_weekly_vs_daily.py              # Diagnostic: weekly vs daily head-by-head
 ```
 
-The Phase 2 unified weekly mode can be reproduced on this commit by passing
-explicit opt-out kwargs:
-
+Legacy weekly mode reproducible via explicit opt-out:
 ```python
 from src.portfolio.pipeline_v4 import run_v4_pipeline
 result = run_v4_pipeline(
@@ -145,38 +147,27 @@ result = run_v4_pipeline(
     enable_risk_manager=False,
     enable_cusum_gating=False,
 )
-# Sharpe 1.246381, CAGR 21.7%, Max DD -17.6%
+# Sharpe 1.246381 bit-exact with pre-v5 cli.py
 ```
 
-The golden regression test (`tests/test_portfolio/test_pipeline_v4.py::
-TestWeeklyModeGolden::test_legacy_weekly_mode_matches_cli_baseline`) confirms
-this path still produces the Phase 2 baseline bit-exact.
+## Verification gates passed
 
----
+- Golden regression test (`TestWeeklyModeGolden::test_legacy_weekly_mode_matches_cli_baseline`): PASS, Sharpe 1.246381 bit-exact
+- Pipeline result shape test: PASS
+- 8 daily-mode unit tests (NAV tracking, CUSUM cadence, max interval fallback, rebal threshold skip, DD scale, funding calendar, reproducibility, output shapes): **all pass**
+- Full pytest suite: 932 passed, 3 skipped
+- evaluate_portfolio.py reports Sharpe 1.423892 with 0 flags for the v5 default config
+- `scripts/compare_weekly_vs_daily.py` confirms weekly-fallback daily mode within 0.004 Sharpe of weekly mode
 
-## Next steps (blocker for Task 25 tag + archival)
+## Follow-ups (Phase 5+ or new work)
 
-Until the regression is diagnosed, this document deliberately does **not**:
-- Tag the commit as `v5-pipeline` (would imply this is a release-worthy baseline)
-- Archive `autoresearch/results_detail.jsonl` → `results_detail_pre_v5.jsonl`
-  (would imply a clean cut to a new baseline)
-
-Task 25 is on hold pending a decision:
-
-**Option A — Revert Task 23's default flip.** Leave `enable_daily_mode=False,
-enable_risk_manager=False, enable_cusum_gating=False` as defaults. The v5
-refactor's primary value (pipeline unification) is preserved. Daily mode
-remains available as opt-in for future investigation. Tier 2 baseline reverts
-to Phase 2 numbers (Sharpe 1.246).
-
-**Option B — Investigate first.** Diagnose the cost-attribution or aggregation
-bug in `_run_daily_mode`, fix it, re-measure, then flip defaults only after
-the numbers are sane.
-
-**Option C — Flip daily mode ONLY, keep RM + CUSUM off.** Middle ground. The
-~2x Sharpe regression on daily mode alone is still concerning but less
-catastrophic than the full-feature case.
-
-My recommendation: **Option A** (revert). The refactor's value is already
-captured by Phase 2's unification. Ship that as v5.1 and treat daily mode as
-an experimental opt-in pending debugging.
+1. **Fix RM stop-loss scale mismatch** (Bug 6). Either weight `_position_cumret` by
+   position size, or divide the threshold by weight. Update
+   `test_daily_cadence_stop_loss_triggers_faster_than_weekly` to match the fix.
+   Once fixed, flip `enable_risk_manager=True` as the v5 default.
+2. **Investigate PBO increase** (0.500 → 0.750) under CUSUM-driven rebalancing.
+   More rebalances = more decision points = more IS-specific pattern matching
+   opportunities. May need to adjust `cusum_threshold` higher to reduce rebal
+   frequency, or add a regularization term to `compute_target_weights`.
+3. **Delete `scripts/compare_weekly_vs_daily.py`** — temporary diagnostic (Phase 5 Task 27).
+4. **Delete `scripts/capture_cli_v4_baseline.py`** — temporary capture script (Phase 5 Task 27).

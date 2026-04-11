@@ -3023,35 +3023,35 @@ Model is not converging.  Current: -558.410488438476 is not greater than -558.41
 Model is not converging.  Current: -557.1462482051915 is not greater than -557.1196949980989. Delta is -0.026553207092547382
 [wiki] ingest skipped: 'NoneType' object has no attribute 'lower'
 --- AUTORESEARCH TIER3 ---
-timestamp: 2026-04-11T20:00:47
+timestamp: 2026-04-11T20:55:38
 is_period: 2020-01-01 to 2025-01-04
-sharpe: 0.000742
-cagr: 0.000052
-max_dd: -0.253003
-realized_vol: 0.069750
-calmar: 0.000205
-sortino: 0.001117
-portfolio_score: 0.000295
-n_weeks: 249
-cpcv_pct_positive: 0.5333
-cpcv_mean_sharpe: -0.306705
-pbo: 0.375000
+sharpe: 1.423892
+cagr: 0.223796
+max_dd: -0.194616
+realized_vol: 0.141835
+calmar: 1.149934
+sortino: 2.477299
+portfolio_score: 1.594812
+n_weeks: 247
+cpcv_pct_positive: 1.0000
+cpcv_mean_sharpe: 1.460724
+pbo: 0.750000
 pbo_passed: False
-vs_prev_sharpe_delta: -0.8385
-vs_prev_pbo_delta: +0.1250
-vs_prev_dd_delta: -0.0733
-vs_prev_cpcv_delta: -0.3334
-flags: SHARPE_DEGRADED:-0.8385 (threshold -0.15); PBO_DEGRADED:+0.1250 (threshold +0.10); DD_DEGRADED:-0.0733 (threshold -0.05); CPCV_DEGRADED:-0.3334 (threshold -0.10); PBO_FAILED:0.3750 (>= 0.30)
-btc_sharpe: 1.123232
-spy_sharpe: 0.813832
-alpha_vs_btc: -0.061244
-alpha_vs_spy: -0.053466
-ir_vs_btc: -1.217229
-ir_vs_spy: -1.050422
-beta_to_btc: 0.017316
-beta_to_spy: 0.035421
-up_capture_btc: 0.009438
-down_capture_btc: 0.015152
-up_capture_spy: 0.040665
-down_capture_spy: 0.060149
+vs_prev_sharpe_delta: +0.5847
+vs_prev_pbo_delta: +0.5000
+vs_prev_dd_delta: -0.0149
+vs_prev_cpcv_delta: +0.1333
+flags: PBO_DEGRADED:+0.5000 (threshold +0.10); PBO_FAILED:0.7500 (>= 0.30)
+btc_sharpe: 1.097911
+spy_sharpe: 0.809770
+alpha_vs_btc: 0.153453
+alpha_vs_spy: 0.155919
+ir_vs_btc: -0.852570
+ir_vs_spy: 0.095566
+beta_to_btc: -0.000434
+beta_to_spy: -0.020993
+up_capture_btc: 0.054607
+down_capture_btc: -0.072160
+up_capture_spy: 0.224973
+down_capture_spy: -0.204493
 --- END TIER3 ---
