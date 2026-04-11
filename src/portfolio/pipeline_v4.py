@@ -51,6 +51,11 @@ class PipelineResult:
     cusum_events: Optional[pd.DatetimeIndex] = None
     trading_symbols: list[str] = field(default_factory=list)
     config: dict = field(default_factory=dict)
+    # Additional fields exposed for diagnose.py backward compat (v5 Phase 2 Task 9)
+    net_forecast: Optional[pd.DataFrame] = None
+    conviction: Optional[pd.DataFrame] = None
+    weekly_weights: list = field(default_factory=list)  # target weights per rebal date (weekly mode)
+    sizing_diagnostics: dict = field(default_factory=dict)  # mean_abs_forecast, mean_conviction, etc.
 
 
 def run_v4_pipeline(
@@ -73,11 +78,19 @@ def run_v4_pipeline(
     enable_cusum_gating: bool = False,   # → True in Phase 4
     enable_daily_mode: bool = False,     # → True in Phase 4
     cost_bps_overrides: Optional[dict[str, float]] = None,
+    book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     log_prefix: str = "v4",
 ) -> PipelineResult:
     """Run the v4 portfolio pipeline and return a PipelineResult.
 
     See the design spec for full parameter documentation.
+
+    Parameters
+    ----------
+    book_scores_override:
+        If provided, skips book computation and uses these scores instead.
+        Used by ablation studies in autoresearch/diagnose.py to zero out
+        individual books and measure marginal contribution.
     """
     if enable_daily_mode:
         raise NotImplementedError("Daily mode is added in Phase 3, not Phase 2")
@@ -86,6 +99,7 @@ def run_v4_pipeline(
         fs, symbols,
         nav_start=nav_start,
         rebal_threshold=rebal_threshold,
+        book_scores_override=book_scores_override,
     )
 
 
@@ -95,6 +109,7 @@ def _run_weekly_mode(
     *,
     nav_start: float,
     rebal_threshold: float,
+    book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
 ) -> PipelineResult:
     """Legacy weekly-mode pipeline — verbatim reproduction of cli._run_pipeline_v4.
 
@@ -117,12 +132,16 @@ def _run_weekly_mode(
     )
     from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
-    log.info("v4: computing TF/CT/FC book scores...")
-    book_scores = {
-        "tf": TFBook().compute(fs),
-        "ct": CTBook().compute(fs),
-        "fc": FCBook().compute(fs),
-    }
+    if book_scores_override is not None:
+        log.info("v4: using injected book_scores override (ablation mode)")
+        book_scores = book_scores_override
+    else:
+        log.info("v4: computing TF/CT/FC book scores...")
+        book_scores = {
+            "tf": TFBook().compute(fs),
+            "ct": CTBook().compute(fs),
+            "fc": FCBook().compute(fs),
+        }
 
     log.info("v4: computing static per-asset IC weights (full window)...")
     returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
@@ -172,6 +191,15 @@ def _run_weekly_mode(
     trading_returns_panel = returns_panel[trading_symbols]
     prev_weights: pd.Series | None = None
     weekly_rets: list[float] = []
+    # Sizing chain diagnostics (for diagnose.py backward compat)
+    weekly_weights_list: list[pd.Series] = []
+    _sum_abs_forecast = 0.0
+    _sum_conviction = 0.0
+    _sum_exposure = 0.0
+    _sum_abs_weight = 0.0
+    _count_datapoints = 0
+    _gran_killed_slots = 0
+    _gran_total_slots = 0
 
     funding_panel = pd.DataFrame({
         sym: fs.funding_rate(sym) * 3 * 365 for sym in trading_symbols
@@ -212,7 +240,18 @@ def _run_weekly_mode(
             exposure_scalar=exposure,
             avg_correlation=avg_corr,
         )
+        pre_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
         target_weights = apply_granularity_filter(target_weights, nav_start)
+        post_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
+        _gran_killed_slots += max(0, pre_gran_nonzero - post_gran_nonzero)
+        _gran_total_slots += pre_gran_nonzero
+
+        # Accumulate sizing chain diagnostics
+        _sum_abs_forecast += float(forecasts_t.abs().sum())
+        _sum_conviction += float(conviction_t.sum())
+        _sum_exposure += float(exposure)
+        _sum_abs_weight += float(target_weights.abs().sum())
+        _count_datapoints += 1
 
         if prev_weights is not None:
             max_delta = max(
@@ -245,6 +284,7 @@ def _run_weekly_mode(
         )
         funding_pnl = compute_funding_carry(actual_weights, fund_rates)
         weekly_rets.append(port_ret - txn_cost + funding_pnl)
+        weekly_weights_list.append(actual_weights.copy() if hasattr(actual_weights, "copy") else pd.Series(actual_weights))
         prev_weights = actual_weights.copy()
 
     weekly_returns = pd.Series(
@@ -253,12 +293,29 @@ def _run_weekly_mode(
         name="portfolio_return",
     )
 
+    # Finalize sizing chain diagnostics
+    n_dp = max(1, _count_datapoints)
+    n_syms_trade = max(1, len(trading_symbols))
+    sizing_diagnostics = {
+        "mean_abs_forecast": _sum_abs_forecast / (n_dp * n_syms_trade),
+        "mean_conviction": _sum_conviction / (n_dp * n_syms_trade),
+        "mean_exposure_scalar": _sum_exposure / n_dp,
+        "mean_abs_weight": _sum_abs_weight / (n_dp * n_syms_trade),
+        "pct_granularity_killed": (
+            _gran_killed_slots / _gran_total_slots if _gran_total_slots > 0 else 0.0
+        ),
+    }
+
     return PipelineResult(
         weekly_returns=weekly_returns,
         rule_states=rule_states,
         blended_posterior=blended_posterior,
         book_scores=book_scores,
         trading_symbols=trading_symbols,
+        net_forecast=net_forecast,
+        conviction=conviction,
+        weekly_weights=weekly_weights_list,
+        sizing_diagnostics=sizing_diagnostics,
         config={
             "nav_start": nav_start,
             "rebal_threshold": rebal_threshold,
