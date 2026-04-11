@@ -40,7 +40,7 @@ class PipelineResult:
     new diagnostics introduced by the v5 refactor.
     """
     weekly_returns: pd.Series
-    rule_states: pd.DataFrame
+    rule_states: pd.Series   # dominant regime state per day (Int64 coded)
     # New in v5 — all optional for backward compat with the legacy tuple return
     daily_returns: Optional[pd.Series] = None
     daily_weights: Optional[pd.DataFrame] = None
