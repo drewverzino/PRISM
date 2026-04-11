@@ -71,12 +71,13 @@ def run_v4_pipeline(
     dd_floor: float = 0.10,
     base_vol_target: float = 0.30,
     ic_curation_threshold: float = 0.08,
-    # All three enable_* flags START as False during Phase 2 and Phase 3 to
-    # preserve backward compatibility with the legacy weekly-mode behavior.
-    # Phase 4 flips all three to True as the new v5 defaults.
-    enable_risk_manager: bool = False,   # → True in Phase 4
-    enable_cusum_gating: bool = False,   # → True in Phase 4
-    enable_daily_mode: bool = False,     # → True in Phase 4
+    # v5 defaults: daily-iteration mode with RiskManager and global CUSUM
+    # cadence. Callers that want the legacy weekly-mode behavior must
+    # explicitly pass enable_*=False (used by the Phase 2 golden test in
+    # tests/test_portfolio/test_pipeline_v4.py).
+    enable_risk_manager: bool = True,    # Phase 4 default (was False in Phases 2-3)
+    enable_cusum_gating: bool = True,    # Phase 4 default (was False in Phases 2-3)
+    enable_daily_mode: bool = True,      # Phase 4 default (was False in Phases 2-3)
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     log_prefix: str = "v4",
