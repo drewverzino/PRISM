@@ -322,3 +322,65 @@ def _run_weekly_mode(
             "mode": "weekly",
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 helpers — CUSUM event precomputation + portfolio vol proxy
+# ---------------------------------------------------------------------------
+
+def _precompute_cusum_events(
+    fs: FeatureStore,
+    cusum_threshold: float,
+) -> pd.DatetimeIndex:
+    """Pre-compute the CUSUM event date index from BTC daily log returns.
+
+    Delegates to src.portfolio.cusum.symmetric_cusum_filter. Called once
+    during the daily-mode setup phase so the main loop can do O(1)
+    membership checks.
+
+    Parameters
+    ----------
+    fs:
+        FeatureStore for loading BTC returns.
+    cusum_threshold:
+        Cumulative-return threshold for the CUSUM filter. Default in the
+        v4 pipeline is 0.05 (5% cumulative move triggers an event).
+
+    Returns
+    -------
+    pd.DatetimeIndex
+        Dates on which the CUSUM filter fires.
+    """
+    from src.portfolio.cusum import symmetric_cusum_filter
+    btc_returns = fs.log_returns("BTC", horizon=1).dropna()
+    return symmetric_cusum_filter(btc_returns, threshold=cusum_threshold)
+
+
+def _precompute_portfolio_vol_proxy(
+    returns_panel: pd.DataFrame,
+    window_5d: int = 5,
+    window_60d: int = 60,
+) -> tuple[pd.Series, pd.Series]:
+    """Compute rolling 5d and 60d portfolio vol proxies for RiskManager.
+
+    Used by the daily-mode pipeline to feed RiskManager's vol-spike halving
+    check: if `portfolio_vol_5d > 2 * portfolio_vol_60d`, positions are
+    halved for `vol_spike_days` days.
+
+    The proxy is equal-weighted: `returns_panel.mean(axis=1).rolling().std()`.
+    The true weighted portfolio vol depends on positions that evolve intraday,
+    but the spike multiplier (`2x`) dominates the absolute level, so the
+    proxy is sufficient for the heuristic. Refine to actual weighted vol
+    in a future iteration if false positives appear.
+
+    Returns
+    -------
+    tuple[pd.Series, pd.Series]
+        ``(port_vol_5d_annualized, port_vol_60d_annualized)``, both as
+        pd.Series indexed by date. NaN entries filled with 0.0 so
+        downstream `.get()` calls return a neutral value.
+    """
+    ew_rets = returns_panel.mean(axis=1).dropna()
+    vol_5d = ew_rets.rolling(window_5d, min_periods=3).std() * np.sqrt(252.0)
+    vol_60d = ew_rets.rolling(window_60d, min_periods=20).std() * np.sqrt(252.0)
+    return vol_5d.fillna(0.0), vol_60d.fillna(0.0)
