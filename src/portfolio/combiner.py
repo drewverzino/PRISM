@@ -24,6 +24,202 @@ from src.regime.bocpd import apply_bocpd_override, PI_STAR
 
 
 # ---------------------------------------------------------------------------
+# Per-asset IC weight computation (v4)
+# ---------------------------------------------------------------------------
+
+def compute_book_ic_weights(
+    book_scores: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    ic_horizon: int = 7,
+    min_obs: int = 30,
+) -> dict[str, pd.Series]:
+    """Compute per-asset IC weights for v4 book routing.
+
+    For each book × asset pair, computes the full-window Spearman IC between
+    the book's signal and the ic_horizon-day forward return. Returns
+    ``max(0, IC)`` as the routing weight — negative IC assets receive zero
+    weight (that book is excluded from that asset's forecast).
+
+    This is an IS diagnostic: weights are computed over the full available
+    window. In a production setting these would be refitted on rolling windows
+    (e.g. past 252 days, monthly).  For IS research context, full-window IC
+    routing is consistent with the IC coverage validation gate.
+
+    Parameters
+    ----------
+    book_scores : dict[str, pd.DataFrame]
+        Book signal panels (dates × assets), values in [-1, +1].
+    returns_panel : pd.DataFrame
+        Daily log return panel (dates × assets).
+    ic_horizon : int
+        Forward return horizon in days. Default 7 (weekly rebalance cadence).
+    min_obs : int
+        Minimum observations required to compute IC. Default 30.
+
+    Returns
+    -------
+    dict[str, pd.Series]
+        Mapping book_name → Series(asset → IC weight ≥ 0).
+        Negative full-window IC → 0. Insufficient data → 0.
+    """
+    from src.validation.book_diagnostics import per_book_ic_coverage
+
+    ic_result = per_book_ic_coverage(
+        book_scores, returns_panel, ic_horizon=ic_horizon, min_obs=min_obs
+    )
+
+    all_symbols = list(returns_panel.columns)
+    weights: dict[str, pd.Series] = {}
+
+    for book_name in book_scores:
+        if book_name not in ic_result["book_results"]:
+            # Fallback: uniform weight (book not in result — shouldn't happen)
+            weights[book_name] = pd.Series(1.0, index=all_symbols)
+            continue
+
+        per_asset = ic_result["book_results"][book_name]["per_asset_ic"]
+
+        ic_vals: dict[str, float] = {}
+        for asset in all_symbols:
+            ic = per_asset.get(asset)
+            if ic is None or (isinstance(ic, float) and np.isnan(ic)):
+                ic_vals[asset] = 0.0
+            else:
+                ic_vals[asset] = max(0.0, float(ic))
+
+        weights[book_name] = pd.Series(ic_vals)
+
+    return weights
+
+
+def compute_rolling_book_ic_weights(
+    book_scores: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    lookback: int | None = None,
+    refit_freq: int = 21,
+    ic_horizon: int = 7,
+    min_obs: int = 90,
+) -> dict[str, pd.DataFrame]:
+    """Rolling per-asset IC weights for v4 book routing.
+
+    At each refit date (every ``refit_freq`` calendar days), computes Spearman
+    IC for each book × asset pair using only past data.  Values are
+    forward-filled between refit dates.
+
+    **Expanding vs rolling window:**
+
+    ``lookback=None`` (default) uses an *expanding* window — all available
+    history up to each refit date.  IC estimates improve monotonically as
+    more data accumulates and there is no abrupt warmup/live transition.
+    At the end of the sample the estimate converges to the full-window IS IC.
+
+    ``lookback=int`` uses a *fixed rolling* window of that many daily
+    observations.  Caution: at the IC magnitudes typical of systematic
+    crypto strategies (0.03–0.12) the standard error of a Spearman
+    correlation on n=252 obs is ≈1/√252≈0.063, larger than many IC values.
+    Rolling windows shorter than ~756 days tend to produce noisy estimates
+    that actively misdirect routing.  Expanding window is recommended unless
+    there is strong evidence of IC regime shifts.
+
+    During the early period before ``min_obs + ic_horizon`` observations are
+    available, uniform weights (1/n_books) are used.
+
+    Parameters
+    ----------
+    book_scores : dict[str, pd.DataFrame]
+        Book signal panels (dates × assets). Expected daily frequency.
+    returns_panel : pd.DataFrame
+        Daily log returns (dates × assets).
+    lookback : int or None
+        Window length in days, or None for expanding window. Default None.
+    refit_freq : int
+        Refit interval in days. Default 21 (~monthly).
+    ic_horizon : int
+        Forward return horizon for IC computation. Default 7.
+    min_obs : int
+        Minimum observations required before IC replaces uniform weights.
+        Default 90 (gives SE ≈ 0.106; appropriate for IC values ≥ 0.05).
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        Mapping book_name → DataFrame(dates × assets) with IC weights ≥ 0.
+        Suitable for passing directly to :func:`compute_net_forecast_v4`.
+    """
+    from src.validation.book_diagnostics import per_book_ic_coverage
+
+    all_dates = next(iter(book_scores.values())).index
+    all_symbols = list(returns_panel.columns)
+    n_books = len(book_scores)
+    uniform_w = 1.0 / n_books
+    returns_dates = returns_panel.index
+
+    # Initialise with NaN; day 0 seeded with uniform so ffill starts cleanly.
+    ic_frames: dict[str, pd.DataFrame] = {
+        book: pd.DataFrame(np.nan, index=all_dates, columns=all_symbols)
+        for book in book_scores
+    }
+    for book in book_scores:
+        ic_frames[book].iloc[0] = uniform_w
+
+    refit_candidates = all_dates[::refit_freq]
+
+    for dt in refit_candidates:
+        dt_pos = int(returns_dates.searchsorted(dt, side="right"))
+
+        if lookback is None:
+            # Expanding window: use all history up to dt
+            window_start_pos = 0
+            n_in_window = dt_pos
+        else:
+            window_start_pos = max(0, dt_pos - lookback)
+            n_in_window = dt_pos - window_start_pos
+
+        if n_in_window < min_obs + ic_horizon:
+            # Insufficient data — uniform fallback
+            for book in book_scores:
+                ic_frames[book].loc[dt] = uniform_w
+            continue
+
+        window_start = returns_dates[window_start_pos]
+        score_slices = {
+            book: book_scores[book].loc[window_start:dt]
+            for book in book_scores
+        }
+        returns_slice = returns_panel.loc[window_start:dt]
+
+        try:
+            ic_result = per_book_ic_coverage(
+                score_slices, returns_slice,
+                ic_horizon=ic_horizon, min_obs=min_obs,
+            )
+        except Exception:
+            for book in book_scores:
+                ic_frames[book].loc[dt] = uniform_w
+            continue
+
+        for book in book_scores:
+            bres = ic_result["book_results"].get(book)
+            if bres is None:
+                ic_frames[book].loc[dt] = uniform_w
+                continue
+            per_asset = bres["per_asset_ic"]
+            for asset in all_symbols:
+                ic = per_asset.get(asset)
+                if ic is None or (isinstance(ic, float) and np.isnan(ic)):
+                    val = 0.0
+                else:
+                    val = max(0.0, float(ic))
+                ic_frames[book].loc[dt, asset] = val
+
+    # Forward-fill between refit dates; remaining NaN → uniform
+    for book in book_scores:
+        ic_frames[book] = ic_frames[book].ffill().fillna(uniform_w)
+
+    return ic_frames
+
+
+# ---------------------------------------------------------------------------
 # Signal normalization
 # ---------------------------------------------------------------------------
 
@@ -215,7 +411,7 @@ def compute_net_forecast_v4(
     book_scores: dict[str, pd.DataFrame],
     blended_posterior: pd.DataFrame,
     bocpd_pi_t: pd.Series | None = None,
-    ic_book_weights: dict[str, float] | None = None,
+    ic_book_weights: dict[str, float] | dict[str, pd.Series] | dict[str, pd.DataFrame] | None = None,
     normalize: bool = True,
     target_scale: float = 0.50,
 ) -> pd.DataFrame:
@@ -233,10 +429,23 @@ def compute_net_forecast_v4(
         Changepoint posterior pi_t in [0, 1], same index as blended_posterior.
         When pi_t > PI_STAR, phi is blended toward the Stress column of M.
         If None, no BOCPD override is applied.
-    ic_book_weights : dict[str, float], optional
-        JS-shrunk cross-book weights from ``compute_book_weights()``.
-        Must have keys "tf", "ct", "fc" and sum to 1.0.
-        If None, uniform weights (1/3 each) are used.
+    ic_book_weights : dict[str, float] or dict[str, pd.Series] or dict[str, pd.DataFrame], optional
+        Three modes:
+
+        *Book-level* (``dict[str, float]``): one IC weight per book, same for
+        all assets.  The original uniform-weight path.
+
+        *Per-asset static* (``dict[str, pd.Series]``): each Series is indexed
+        by asset symbol with values ``max(0, IC)``.  Produced by
+        :func:`compute_book_ic_weights`.  A book's contribution to asset *a*
+        is zeroed out when its IC for *a* is <= 0.
+
+        *Per-asset rolling* (``dict[str, pd.DataFrame]``): each DataFrame is
+        (dates × assets), produced by :func:`compute_rolling_book_ic_weights`.
+        IC weights are time-varying — at each date the routing reflects only
+        past data.  This is the production path for v4.
+
+        If None, uniform book-level weights (1/3 each) are used.
     normalize : bool
         If True (default), normalize book signals to ``target_scale`` before
         combining. Recommended — ensures regime phi controls the mix.
@@ -249,14 +458,22 @@ def compute_net_forecast_v4(
         Shape (dates x symbols). Net forecast per asset, in [-1, +1].
         Does NOT apply the exposure scalar — do that in constructor.py.
 
-    Combination formula (per date d)
-    ---------------------------------
+    Combination formula (per date d, per asset a)
+    ---------------------------------------------
+    Book-level (ic_book_weights is float-valued or None):
         phi[d]         = SCALAR_MATRIX @ posterior[d]          # (3,) regime scalars
         phi[d]         = apply_bocpd_override(phi, pi_t[d], M) # BOCPD adjustment
-        ic             = [ic_tf, ic_ct, ic_fc]                 # (3,) JS-shrunk weights
-        raw_w[d]       = phi[d] * ic                           # element-wise product
+        raw_w[d]       = phi[d] * ic_arr                       # (3,) element-wise
         final_w[d]     = raw_w[d] / sum(raw_w[d])             # normalize to sum=1
-        forecast[d, s] = sum_i final_w[d, i] * book_score_i[d, s]
+        forecast[d, s] = sum_i final_w[d, i] * score_i[d, s]  # same weights for all assets
+
+    Per-asset (ic_book_weights is Series-valued):
+        phi[d]          = SCALAR_MATRIX @ posterior[d]         # (3,) regime scalars
+        phi[d]          = apply_bocpd_override(phi, pi_t[d])   # BOCPD adjustment
+        ic_mat[a]       = [ic_tf[a], ic_ct[a], ic_fc[a]]      # (3,) per asset a
+        raw_w[d, a]     = phi[d] * ic_mat[a]                   # element-wise (3,)
+        final_w[d, a]   = raw_w[d, a] / sum(raw_w[d, a])      # normalize per asset
+        forecast[d, a]  = sum_i final_w[d, a, i] * score_i[d, a]
     """
     # Validate book keys
     missing = set(V4_BOOKS) - set(book_scores)
@@ -271,16 +488,11 @@ def compute_net_forecast_v4(
     else:
         scores = {k: book_scores[k] for k in V4_BOOKS}
 
-    # Default IC weights: uniform
-    if ic_book_weights is None:
-        ic_arr = np.ones(3) / 3.0
-    else:
-        ic_arr = np.array([ic_book_weights[b] for b in V4_BOOKS], dtype=float)
-        ic_arr = ic_arr / (ic_arr.sum() + 1e-12)  # renormalize for safety
-
     # Align all book score dataframes to the posterior index
     dates = blended_posterior.index
     ref_cols = next(iter(scores.values())).columns.tolist()
+    n_symbols = len(ref_cols)
+    n_books = len(V4_BOOKS)
 
     # Pre-align scores to (dates x symbols) once
     aligned: dict[str, pd.DataFrame] = {
@@ -297,25 +509,69 @@ def compute_net_forecast_v4(
     else:
         pi_arr = np.zeros(len(dates))
 
-    # Build per-date final weights matrix (T, 3)
-    final_weights = np.zeros((len(dates), 3))
+    # ── Build IC cube (T, S, B) — unifies all three IC weight modes ───────
+    # All modes ultimately produce a (T, S, B) array; static modes broadcast
+    # via np.newaxis rather than allocating the full T × S × B tensor.
+    _first_val = next(iter(ic_book_weights.values())) if ic_book_weights else None
+
+    if ic_book_weights is None:
+        # Uniform across all times and assets: (1, S, B) broadcasts to (T, S, B)
+        ic_cube = np.full((1, n_symbols, n_books), 1.0 / n_books)
+
+    elif isinstance(_first_val, pd.DataFrame):
+        # Rolling (time-varying): build (T, S, B) from per-book DataFrames
+        ic_cube = np.stack(
+            [
+                np.maximum(
+                    0.0,
+                    ic_book_weights[b]
+                    .reindex(index=dates, columns=ref_cols)
+                    .ffill()
+                    .fillna(1.0 / n_books)
+                    .values,
+                )
+                for b in V4_BOOKS
+            ],
+            axis=2,
+        )  # (T, S, B)
+
+    elif isinstance(_first_val, pd.Series):
+        # Static per-asset: (1, S, B) broadcasts to (T, S, B)
+        ic_matrix = np.array(
+            [
+                [max(0.0, float(ic_book_weights[b].get(a, 0.0))) for b in V4_BOOKS]
+                for a in ref_cols
+            ],
+            dtype=float,
+        )  # (S, B)
+        ic_cube = ic_matrix[np.newaxis, :, :]  # (1, S, B)
+
+    else:
+        # Book-level float: same weight for every asset → (1, S, B)
+        ic_arr = np.array([float(ic_book_weights[b]) for b in V4_BOOKS])
+        ic_arr = ic_arr / (ic_arr.sum() + 1e-12)
+        ic_cube = np.tile(ic_arr, (1, n_symbols, 1))  # (1, S, B)
+
+    # ── Build phi_matrix (T, B) — requires loop for per-date BOCPD override ─
+    phi_matrix = np.zeros((len(dates), n_books))
     for t_idx in range(len(dates)):
         posterior = post_matrix[t_idx]
         phi = compute_regime_scalar(posterior)
         phi = apply_bocpd_override(phi, float(pi_arr[t_idx]), SCALAR_MATRIX)
-        raw_w = phi * ic_arr
-        total = raw_w.sum()
-        if total < 1e-12:
-            final_weights[t_idx] = ic_arr  # fallback to IC weights
-        else:
-            final_weights[t_idx] = raw_w / total
+        phi_matrix[t_idx] = phi
 
-    # Vectorised net forecast: sum_i w_i * score_i
+    # ── Vectorised per-asset combination ──────────────────────────────────
+    # raw_w[t, s, b] = phi[t, b] * ic_cube[t_or_1, s, b]
+    raw_w = phi_matrix[:, np.newaxis, :] * ic_cube  # (T, S, B)
+    total = raw_w.sum(axis=2, keepdims=True)         # (T, S, 1)
+
+    uniform_fallback = np.full((1, n_symbols, n_books), 1.0 / n_books)
+    final_weights = np.where(total > 1e-12, raw_w / total, uniform_fallback)
+
     score_matrix = np.stack(
         [aligned[b].values for b in V4_BOOKS], axis=2
-    )  # (T, S, 3)
+    )  # (T, S, B)
 
-    # final_weights[:, None, :] broadcasts to (T, 1, 3), multiply then sum over books
-    net = (score_matrix * final_weights[:, np.newaxis, :]).sum(axis=2)  # (T, S)
+    net = (score_matrix * final_weights).sum(axis=2)  # (T, S)
 
     return pd.DataFrame(net, index=dates, columns=ref_cols)

@@ -112,6 +112,7 @@ def sharpe_bootstrap_ci(
         "point_sharpe": point_sharpe,
         "ci_lower": ci_lower,
         "ci_upper": ci_upper,
+        "passed": ci_lower > 0,
         "ci_level": ci_level,
         "n_reps": n_reps,
         "block_length": block_length,

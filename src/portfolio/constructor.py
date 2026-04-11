@@ -215,7 +215,7 @@ def compute_target_weights(
     # v2 addendum — not a parameter: 0.20 is set from first principles as
     # the threshold beyond which net directional bias dominates alpha.
     net = raw.sum()
-    _NET_CAP = 2.0
+    _NET_CAP = 0.20
     if net > _NET_CAP:
         excess = net - _NET_CAP
         long_total = raw[raw > 0].sum()
@@ -295,6 +295,69 @@ def ledoit_wolf_correlation_adjust(
         return weights * scale
 
     return weights
+
+
+# ---------------------------------------------------------------------------
+# Rolling Ledoit-Wolf pairwise correlation
+# ---------------------------------------------------------------------------
+
+def compute_rolling_lw_corr(
+    returns_panel: pd.DataFrame,
+    window: int = 63,
+    refit_freq: int = 7,
+    default_corr: float = 0.50,
+) -> pd.Series:
+    """Rolling Ledoit-Wolf mean pairwise correlation for the sizing divisor.
+
+    Computes the average off-diagonal Pearson correlation from a
+    Ledoit-Wolf shrunk covariance every ``refit_freq`` days, using a
+    ``window``-day trailing window.  Returns a step-function Series
+    (constant between refits).  Uses ``default_corr`` during warmup.
+
+    Intended as the ``avg_correlation`` argument to
+    :func:`compute_target_weights`, replacing the fixed 0.50 default with
+    a time-varying estimate that responds to regime shifts in crypto
+    cross-asset correlation (range: 0.30 in idiosyncratic moves to 0.80
+    in macro stress events).
+
+    Parameters
+    ----------
+    returns_panel:
+        Daily log-return panel (dates x assets).
+    window:
+        Lookback in trading days for LW estimation (default 63 = 1 quarter).
+    refit_freq:
+        How often to refit in trading days (default 7 = weekly).
+    default_corr:
+        Correlation to use before enough data is available.
+
+    Returns
+    -------
+    pd.Series
+        Step-function avg pairwise correlation, indexed by trading day.
+    """
+    from sklearn.covariance import LedoitWolf
+
+    dates = returns_panel.index
+    n = len(dates)
+    arr = np.full(n, default_corr)
+
+    for i in range(window, n, refit_freq):
+        tail = returns_panel.iloc[i - window:i].dropna(axis=1, how="any").dropna()
+        if tail.shape[0] < max(15, window // 4) or tail.shape[1] < 2:
+            continue
+        lw = LedoitWolf().fit(tail)
+        cov = lw.covariance_
+        vd = np.sqrt(np.diag(cov))
+        vd = np.where(vd < 1e-10, 1.0, vd)
+        corr = cov / np.outer(vd, vd)
+        np.fill_diagonal(corr, 0)
+        nc = corr.shape[0]
+        rho = float(corr.sum() / (nc * (nc - 1))) if nc > 1 else default_corr
+        next_i = min(i + refit_freq, n)
+        arr[i:next_i] = np.clip(rho, 0.0, 1.0)
+
+    return pd.Series(arr, index=dates)
 
 
 # ---------------------------------------------------------------------------

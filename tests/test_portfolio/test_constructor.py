@@ -80,6 +80,32 @@ class TestComputeTargetWeights:
         # May be clipped if > 0.30
         assert abs(result["BTC"] - min(expected, 0.30)) < 1e-9
 
+    def test_net_exposure_cap_long(self):
+        """All-long portfolio net should be trimmed to ≤0.20."""
+        # With vol=0.6 and vol_target=0.15, raw weights are ~0.19 each.
+        # 5 long assets → net ≈ 0.60, which must be trimmed to 0.20.
+        forecasts = pd.Series({"BTC": 1.0, "ETH": 0.8, "SOL": 0.6, "AVAX": 0.4, "LINK": 0.3})
+        conviction = pd.Series({s: 1.0 for s in forecasts.index})
+        vol = pd.Series({s: 0.6 for s in forecasts.index})
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert result.sum() <= 0.20 + 1e-9
+
+    def test_net_exposure_cap_short(self):
+        """All-short portfolio net should not fall below -0.20."""
+        forecasts = pd.Series({"BTC": -1.0, "ETH": -0.8, "SOL": -0.6, "AVAX": -0.4, "LINK": -0.3})
+        conviction = pd.Series({s: 1.0 for s in forecasts.index})
+        vol = pd.Series({s: 0.6 for s in forecasts.index})
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert result.sum() >= -0.20 - 1e-9
+
+    def test_balanced_portfolio_not_clipped(self):
+        """Long/short balanced portfolio should not be clipped by the net cap."""
+        forecasts = pd.Series({"BTC": 0.5, "ETH": -0.5})
+        conviction = pd.Series({"BTC": 0.8, "ETH": 0.8})
+        vol = pd.Series({"BTC": 0.6, "ETH": 0.6})
+        result = compute_target_weights(forecasts, conviction, vol, nav=20000)
+        assert abs(result.sum()) <= 0.20 + 1e-9
+
     def test_empty_forecasts(self):
         result = compute_target_weights(
             pd.Series(dtype=float),
