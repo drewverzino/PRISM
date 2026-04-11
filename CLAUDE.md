@@ -486,24 +486,51 @@ with any existing signal. This is the orthogonality gate — not negotiable.
 
 ### Portfolio layer (`src/portfolio/`)
 
-- `combiner.py` — Computes net forecast per asset: weighted sum of 4 book scores using
-  blended regime weights. Includes signal-agreement modulation (session 5): suppresses
-  CTS/TFS to 40% when they oppose net direction of other books.
+**v5 unified pipeline** (2026-04-11, tag `v5-pipeline`):
+
+- **`pipeline_v4.py`** — **Canonical v4 pipeline**. `run_v4_pipeline(fs, symbols, ...)`
+  is the single source of truth. All three historical callers (`cli.py._run_pipeline_v4`,
+  `autoresearch/evaluate_portfolio.py._run_pipeline`, `autoresearch/_pipeline.py`) are
+  thin wrappers around it. See `docs/superpowers/specs/2026-04-11-v5-pipeline-refactor-design.md`
+  for the design and `autoresearch/notes/v5_baselines.md` for the baseline numbers.
+
+  **v5 default configuration:**
+  - `enable_daily_mode=True` — iterate day-by-day (NAV tracking, per-day mark-to-market)
+  - `enable_cusum_gating=True` — rebalance on BTC CUSUM events OR every `max_rebal_interval_days`
+  - `enable_risk_manager=False` — pending a stop-loss scale-mismatch fix (Bug 6 in v5_baselines.md)
+
+  **Legacy weekly mode** is reachable via `enable_daily_mode=False, enable_risk_manager=False,
+  enable_cusum_gating=False` — pinned by the Phase 2 golden regression test to bit-exact
+  match the pre-v5 `cli._run_pipeline_v4` numbers (Sharpe 1.246381).
+
+  **Parameter sweep surface** (kwargs to `run_v4_pipeline`):
+  `rebal_threshold`, `cusum_threshold`, `max_rebal_interval_days`, `dd_full_exit`,
+  `dd_exponent`, `dd_floor`, `base_vol_target`, `ic_curation_threshold`, plus the three
+  `enable_*` flags. These are all reachable from autoresearch sessions via kwargs.
+
+- `combiner.py` — Computes net forecast per asset via `compute_net_forecast_v4`
+  (blended regime weights × book IC × conviction). Also exports `compute_book_ic_weights`
+  (per-asset IC routing) and `compute_rolling_book_ic_weights` (expanding-window IC
+  reweighting).
 - `absorption.py` — Wave 1 infrastructure (built, not active): `compute_absorption_ratio()`
   (rolling 30d corr, eigvalsh, first eigenvalue / trace), `apply_absorption_scaling()`
   (piecewise linear: ar_z > 1.5 → 0.3× portfolio scalar; ar_z < -0.5 → 1.3×). Not wired
   into live pipeline — ablation showed neutral impact; retry as scaler in autoresearch.
-- `cusum.py` — Contains both `symmetric_cusum_filter(threshold=0.05)` (ACTIVE in pipeline)
-  and `adaptive_cusum_filter(k=2.5, ewm_span=63)` (Wave 1 infrastructure, NOT active).
-  Adaptive version tried and reverted: at k=2.5 the threshold was ~6.25% in normal vol,
-  cutting event frequency ~40% and collapsing Sharpe from 1.25→0.73. Needs autoresearch
-  to calibrate k; not a drop-in replacement.
+- `cusum.py` — `symmetric_cusum_filter(threshold=0.05)` fires ~15-25 events/year on BTC
+  daily returns. Now ACTIVE in the v5 default (via `enable_cusum_gating=True`) for
+  global rebalance-cadence gating. `adaptive_cusum_filter(k=2.5, ewm_span=63)` remains
+  Wave 1 infrastructure (NOT active) — tried and reverted; needs autoresearch calibration.
 - `conviction.py` — Conviction scorer: |net_forecast|^0.5 × vol_stability^0.2.
   Scales position sizes (not signal direction).
 - `constructor.py` — Vol targeting, Kelly sizing, Ledoit-Wolf correlation adjustment,
-  granularity filter ($50 minimum position). Portfolio vol target: 15% annualized.
-- `risk.py` — Continuous drawdown scaling (linear 1.0→0.0 over 0%→-30% DD), circuit
-  breakers, funding cost gate, correlation cap (>0.85 avg pairwise → reduce 50%).
+  granularity filter ($50 minimum position, held at `nav_start` in v5 for bit-exactness
+  with weekly mode). Portfolio vol target: 15% annualized.
+- `risk.py` — Convex drawdown scaling (`max(0.10, 1 - (DD/0.35)^1.5)`), vol-spike
+  halving, per-position stop-loss, circuit breakers. `apply()` now accepts a
+  `periods_per_step: int = 7` parameter so daily-mode callers can pass `periods_per_step=1`
+  to get the correct per-day stop-loss threshold. **Known bug (Bug 6 in v5_baselines.md):
+  the stop-loss compares unweighted asset cumret against a weighted threshold;
+  `enable_risk_manager` is False by default pending a semantics fix.**
 
 **Position sizing formula:**
 ```
