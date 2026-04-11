@@ -1,0 +1,15 @@
+--- AUTORESEARCH EVAL ---
+timestamp: 2026-04-11T20:12:57
+test_status: PASS (924 passed, 3 skipped, 8 deselected, 10038 warnings in 166.76s (0:02:46))
+tf_ic (14d): 0.052031
+ct_ic (21d): 0.099035
+fc_ic (7d): 0.043200
+mean_ic: 0.064755
+avg_pairwise_corr: 0.095695
+composite: 0.036047
+signal_count: 10
+param_count: 25
+previous_best: 0.036047
+is_period: 2020-01-01 to 2025-01-04
+flags: NONE
+--- END EVAL ---

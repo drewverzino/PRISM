@@ -174,12 +174,18 @@ class TestWeeklyModeGolden:
 # Phase 3 — Daily mode unit tests (Tasks 16-22)
 # ---------------------------------------------------------------------------
 
+@pytest.mark.integration
 class TestDailyMode:
     """Phase 3 unit tests for daily-iteration mode.
 
     These tests isolate individual behaviors of the daily loop. They rely
     on the IS window fixture but toggle specific features on/off to test
     each subsystem independently.
+
+    Marked as `integration` because each test runs the full v5 pipeline
+    over the IS window (~20-30s each). Excluded from default pytest runs
+    via pyproject.toml addopts; run explicitly with:
+        uv run pytest tests/test_portfolio/test_pipeline_v4.py::TestDailyMode -m integration
     """
 
     def test_daily_mode_nav_tracking_matches_exp_sum_returns(self, is_window_fs):

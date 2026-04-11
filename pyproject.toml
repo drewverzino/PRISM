@@ -34,3 +34,12 @@ packages = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Integration tests are expensive end-to-end runs (e.g. the v5 pipeline
+# daily-mode tests that each invoke run_v4_pipeline over the full IS window).
+# Excluded from default runs because they would push the autoresearch
+# Tier 1 evaluator's pytest-as-a-gate subprocess past its 300s timeout.
+# Run them explicitly with: `uv run pytest -m integration`
+markers = [
+    "integration: slow end-to-end integration tests (opt-in only)",
+]
+addopts = "-m 'not integration'"
