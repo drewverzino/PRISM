@@ -173,6 +173,7 @@ class RiskManager:
         realized_vol: pd.Series | None = None,
         portfolio_vol_5d: float = 0.0,
         portfolio_vol_60d: float = 0.0,
+        periods_per_step: int = 7,
     ) -> pd.Series:
         """Apply all risk controls and return adjusted weights.
 
@@ -193,6 +194,12 @@ class RiskManager:
             5-day realised portfolio vol (annualised).
         portfolio_vol_60d:
             60-day realised portfolio vol (annualised).
+        periods_per_step:
+            Number of calendar days between calls to ``apply()``. Default 7
+            (weekly rebalance) preserves pre-v5 behavior. Pass 1 for daily
+            iteration (v5 pipeline daily mode). Used to compute the
+            per-position stop-loss threshold as 3σ of the expected return
+            over ``periods_per_step`` days.
 
         Returns
         -------
@@ -246,12 +253,15 @@ class RiskManager:
                 self._position_cumret[asset] = (
                     self._position_cumret.get(asset, 0.0) + ret_today
                 )
-                # Expected weekly vol of the position = |weight| × asset_vol × √(7/252)
+                # Expected vol over `periods_per_step` days:
+                #   step_vol = |weight| × asset_vol × sqrt(periods_per_step / 252)
+                # At the default 7 this is the pre-v5 weekly threshold. v5 daily
+                # mode passes periods_per_step=1 to get the correct daily threshold.
                 w = abs(float(self._current_weights.get(asset, 0.0)))
                 vol = float(realized_vol.get(asset, 0.5))
-                weekly_vol = w * vol * np.sqrt(7.0 / 252.0)
-                threshold = -self.stop_loss_sigma * weekly_vol
-                if weekly_vol > 1e-6 and self._position_cumret[asset] < threshold:
+                step_vol = w * vol * np.sqrt(float(periods_per_step) / 252.0)
+                threshold = -self.stop_loss_sigma * step_vol
+                if step_vol > 1e-6 and self._position_cumret[asset] < threshold:
                     adjusted[asset] = 0.0
                     self._stopped_out.add(asset)
 

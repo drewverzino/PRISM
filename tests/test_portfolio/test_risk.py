@@ -174,3 +174,55 @@ class TestRiskManager:
         result = rm.apply(self._weights(), nav=13000)  # -35% DD
         # Floor should prevent weights from hitting zero
         assert (result.abs() > 0).any()
+
+
+class TestRiskManagerDailyStopLoss:
+    """Phase 3 (v5 refactor) — per-position stop-loss scales with periods_per_step.
+
+    The pre-v5 `apply()` hardcoded `weekly_vol = w * vol * sqrt(7/252)` which is
+    wrong by a factor of sqrt(7) at daily cadence. The v5 fix adds a
+    `periods_per_step: int = 7` parameter; the daily-mode pipeline passes 1.
+    """
+
+    def test_daily_cadence_stop_loss_triggers_faster_than_weekly(self):
+        """At periods_per_step=1, the stop-loss threshold is ~sqrt(7) tighter than weekly."""
+        # Daily cadence: threshold = 3 * 0.5 * 0.80 * sqrt(1/252) ≈ 0.0756
+        rm_daily = RiskManager(initial_nav=10_000, stop_loss_sigma=3.0)
+        weights_daily = pd.Series({"BTC": 0.5})
+        rm_daily.notify_rebalance(weights_daily)
+
+        adjusted = weights_daily.copy()
+        for _day in range(12):  # -0.12 cumret, should cross -0.0756
+            asset_rets = pd.Series({"BTC": -0.01})
+            realized_vol = pd.Series({"BTC": 0.80})
+            adjusted = rm_daily.apply(
+                adjusted, nav=10_000,
+                asset_returns=asset_rets,
+                realized_vol=realized_vol,
+                periods_per_step=1,
+            )
+            if adjusted["BTC"] == 0.0:
+                break
+
+        assert adjusted["BTC"] == 0.0, (
+            "Daily cadence stop-loss should fire before 12 days of -1% daily returns"
+        )
+        assert "BTC" in rm_daily._stopped_out
+
+    def test_weekly_cadence_default_behavior_unchanged(self):
+        """At periods_per_step=7 (default), a single -10% weekly move does not trigger stop-loss."""
+        # Weekly cadence: threshold = 3 * 0.5 * 0.80 * sqrt(7/252) ≈ 0.200
+        rm_weekly = RiskManager(initial_nav=10_000, stop_loss_sigma=3.0)
+        weights = pd.Series({"BTC": 0.5})
+        rm_weekly.notify_rebalance(weights)
+
+        asset_rets = pd.Series({"BTC": -0.10})
+        realized_vol = pd.Series({"BTC": 0.80})
+        adjusted = rm_weekly.apply(
+            weights, nav=10_000,
+            asset_returns=asset_rets,
+            realized_vol=realized_vol,
+        )
+        # Default periods_per_step=7: threshold ~-0.200, cumret -0.10 → no stop-out
+        assert adjusted["BTC"] > 0.0
+        assert "BTC" not in rm_weekly._stopped_out
