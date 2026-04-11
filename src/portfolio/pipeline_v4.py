@@ -71,13 +71,18 @@ def run_v4_pipeline(
     dd_floor: float = 0.10,
     base_vol_target: float = 0.30,
     ic_curation_threshold: float = 0.08,
-    # v5 defaults: daily-iteration mode with RiskManager and global CUSUM
-    # cadence. Callers that want the legacy weekly-mode behavior must
-    # explicitly pass enable_*=False (used by the Phase 2 golden test in
-    # tests/test_portfolio/test_pipeline_v4.py).
-    enable_risk_manager: bool = True,    # Phase 4 default (was False in Phases 2-3)
-    enable_cusum_gating: bool = True,    # Phase 4 default (was False in Phases 2-3)
-    enable_daily_mode: bool = True,      # Phase 4 default (was False in Phases 2-3)
+    # v5 defaults (Phase 4 revised): daily-iteration mode with global CUSUM
+    # cadence but WITHOUT the RiskManager. The unified daily loop + CUSUM
+    # combination is a strict Sharpe/CAGR improvement over pre-v5 weekly mode
+    # on the IS window (1.42 vs 1.246). The RiskManager has a latent
+    # scale-mismatch bug in its per-position stop-loss (compares unweighted
+    # asset cumret against a weight-scaled threshold), which was not active
+    # in pre-v5 because no v4 pipeline called rm.apply(). Fixing the bug is
+    # a separate piece of work; until then, enable_risk_manager=False keeps
+    # the refactor's Sharpe gain without activating the buggy stop-loss.
+    enable_risk_manager: bool = False,   # pending RM stop-loss semantics fix
+    enable_cusum_gating: bool = True,    # Phase 4 default (Sharpe 1.24 -> 1.42)
+    enable_daily_mode: bool = True,      # Phase 4 default (behavior-preserving vs weekly when rm/cusum off)
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     log_prefix: str = "v4",
@@ -532,11 +537,19 @@ def _run_daily_mode(
 
     port_vol_5d_series, port_vol_60d_series = _precompute_portfolio_vol_proxy(returns_panel)
 
-    # Pre-compute parkinson vol panel for trading symbols (used by RiskManager
-    # each day and by target-weight vol_t at rebalances)
-    parkinson_21d_panel = pd.DataFrame(
-        {sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols}
-    )
+    # Pre-compute parkinson vol as a dict of per-symbol series. Intentionally
+    # NOT a DataFrame: the DataFrame constructor aligns to the UNION of all
+    # symbol indices, padding missing dates with NaN. That corrupts the
+    # `dt in series.index` check used downstream by weekly mode's vol_t
+    # fallback — panel version always returns True (unified index), then
+    # the value is NaN, then NaN flows through compute_target_weights
+    # and gets zeroed by the granularity filter even when weekly mode
+    # would have returned a 0.5 fallback for that symbol. Using per-symbol
+    # series with their native (ragged) indices preserves weekly-mode
+    # semantics exactly.
+    parkinson_21d_series: dict[str, pd.Series] = {
+        sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
+    }
 
     _N_FULL = len(symbols)
     _N_TRADE = len(trading_symbols)
@@ -545,7 +558,22 @@ def _run_daily_mode(
     # === State initialization ===
     current_nav = nav_start
     prev_weights: pd.Series | None = None
+    # target_weights_last_rebal holds the UNSCALED target weights from the
+    # most recent rebal. Daily RiskManager application uses this as the
+    # input (not the previously-scaled weights), so the daily DD scaling
+    # doesn't compound exponentially. Critical bug fix from the first
+    # Phase 4 v5 baseline run: calling rm.apply(prev_weights, ...) daily
+    # was multiplying weights by _dd_scale every day, producing exponential
+    # decay to zero (RM-on Sharpe dropped from 1.24 to 0.17).
+    target_weights_last_rebal: pd.Series | None = None
     last_rebal_idx: int = -max_rebal_interval_days  # forces first rebal
+    # Pending cost carries the rebal-day transaction cost to the NEXT day.
+    # Weekly mode attributes cost at rebal day dt_i to weekly_rets[i], which
+    # represents the period (dt_i, dt_{i+1}] — the rebal day itself is not in
+    # its own bin. For bit-exact aggregation, daily mode must subtract the
+    # cost from day_{i+1}'s return (first day of the period) rather than
+    # day_i's return (the rebal day, which has no MTM anyway).
+    pending_cost: float = 0.0
     rm = RiskManager(
         initial_nav=nav_start,
         dd_full_exit=dd_full_exit,
@@ -580,16 +608,21 @@ def _run_daily_mode(
         else:
             asset_rets_today = pd.Series(0.0, index=symbols)
 
+        # --- Step 0: apply yesterday's rebal cost (pending_cost) ---
+        # Cost is carried from the rebal day to the first day of the new
+        # period to match weekly mode's (dt, next_dt] bin semantics.
+        port_log_ret = -pending_cost
+        pending_cost = 0.0
+
         # --- Step 1: mark-to-market yesterday's position ---
         if prev_weights is not None:
-            port_log_ret = float(sum(
+            mtm = float(sum(
                 float(prev_weights.get(s, 0.0)) * float(asset_rets_today.get(s, 0.0))
                 for s in trading_symbols
             ))
-            if not np.isfinite(port_log_ret):
-                port_log_ret = 0.0   # defensive: never let NaN poison NAV
-        else:
-            port_log_ret = 0.0
+            if not np.isfinite(mtm):
+                mtm = 0.0   # defensive: never let NaN poison NAV
+            port_log_ret += mtm
 
         # --- Step 2: daily funding carry accrual ---
         # costs.compute_funding_carry(weights, funding_rates_ann, periods_per_year=365)
@@ -628,11 +661,17 @@ def _run_daily_mode(
         txn_cost = 0.0
 
         if should_rebal:
-            # Compute target weights at dt
+            # Compute target weights at dt. Match weekly mode's vol_t semantics
+            # exactly: use per-symbol series indices (not a DataFrame panel),
+            # fall back to 0.5 only when `dt` is outside the symbol's series
+            # range, and let NaN values inside the series propagate through
+            # compute_target_weights (weekly mode does this too, and the NaN
+            # gets zeroed by the granularity filter downstream — e.g. SOL
+            # during its 21-day burn-in from 2020-04-10 to 2020-04-30).
             vol_t = pd.Series({
                 sym: (
-                    parkinson_21d_panel[sym].reindex([dt]).iloc[0]
-                    if dt in parkinson_21d_panel[sym].index else 0.5
+                    parkinson_21d_series[sym].reindex([dt]).iloc[0]
+                    if dt in parkinson_21d_series[sym].index else 0.5
                 )
                 for sym in trading_symbols
             })
@@ -651,13 +690,20 @@ def _run_daily_mode(
 
             target_weights = compute_target_weights(
                 forecasts_t, conviction_t, vol_t,
-                nav=current_nav,
+                nav=nav_start,  # constant — matches weekly mode (compute_target_weights is NAV-independent anyway)
                 vol_target=_BASE_VOL_TARGET_FACTOR * vs,
                 exposure_scalar=exposure,
                 avg_correlation=avg_corr,
             )
             pre_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
-            target_weights = apply_granularity_filter(target_weights, current_nav)
+            # Granularity threshold: match weekly mode's frozen-NAV semantics.
+            # Weekly mode uses nav_start ($20k) for the $50 minimum-position
+            # threshold — i.e. a position must be >= $50/$20k = 0.25%. Daily
+            # mode previously used current_nav, which made the threshold more
+            # lenient as NAV grew, admitting small positions that accumulated
+            # into a ~40pp divergence from weekly mode over 5 years.
+            # For bit-exact matching, freeze the filter at nav_start.
+            target_weights = apply_granularity_filter(target_weights, nav_start)
             post_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
             _gran_killed_slots += max(0, pre_gran_nonzero - post_gran_nonzero)
             _gran_total_slots += pre_gran_nonzero
@@ -669,6 +715,18 @@ def _run_daily_mode(
             _sum_abs_weight += float(target_weights.abs().sum())
             _count_rebal_points += 1
 
+            # Advance last_rebal_idx on every rebal ATTEMPT (not just on
+            # successful execution). Weekly mode's rebal_dates_iter = dates[::7]
+            # advances every 7 days regardless of whether the rebal executed.
+            # In CUSUM mode, advancing on attempt still gives CUSUM events a
+            # chance to re-trigger between max_interval windows. The critical
+            # property is: trigger cadence matches weekly mode when
+            # enable_cusum_gating=False. Without this fix, rebal_threshold
+            # skips cause last_rebal_idx to stall and the trigger to fire
+            # daily afterward — diverging from weekly mode's every-7-days
+            # cadence and compounding into a ~40pp NAV gap over 5 years.
+            last_rebal_idx = day_idx
+
             # rebal_threshold skip check
             if prev_weights is not None:
                 max_delta = max(
@@ -676,17 +734,19 @@ def _run_daily_mode(
                     for sym in trading_symbols
                 )
                 if max_delta < rebal_threshold:
-                    # Skip rebalance; keep old weights. Do NOT update last_rebal_idx
-                    # so the next trigger check re-fires soon.
+                    # Skip rebalance; keep old weights. Do NOT append to
+                    # rebal_dates_out. last_rebal_idx was updated above.
                     actual_weights = prev_weights
                     txn_cost = 0.0
+                    # Do NOT update target_weights_last_rebal — the unscaled
+                    # target from the last actual rebal is still in effect.
                 else:
                     txn_cost = float(
                         compute_tiered_cost(target_weights, prev_weights, DEFAULT_COST_BPS)
                     )
                     rm.notify_rebalance(target_weights)
                     actual_weights = target_weights
-                    last_rebal_idx = day_idx
+                    target_weights_last_rebal = target_weights.copy()
                     rebal_dates_out.append(dt)
             else:
                 txn_cost = float(
@@ -694,18 +754,37 @@ def _run_daily_mode(
                 )
                 rm.notify_rebalance(target_weights)
                 actual_weights = target_weights
-                last_rebal_idx = day_idx
+                target_weights_last_rebal = target_weights.copy()
                 rebal_dates_out.append(dt)
 
-            port_log_ret -= txn_cost
+            # Carry cost to tomorrow (pending_cost). This matches weekly mode,
+            # which attributes txn_cost to weekly_rets[i] covering the period
+            # (dt_i, dt_{i+1}] — i.e. the cost "belongs to" the 7-day forward
+            # period, not the rebal day itself.
+            pending_cost = txn_cost
 
         # --- Step 4: daily RiskManager application ---
-        if enable_risk_manager and actual_weights is not None:
-            realized_vol_today = (
-                parkinson_21d_panel.loc[dt] if dt in parkinson_21d_panel.index else None
-            )
+        # CRITICAL: rm.apply() must be called with the UNSCALED target weights
+        # (target_weights_last_rebal), not the previously-adjusted weights.
+        # Otherwise the dd_scale multiplier compounds daily — 0.1 * 0.95 * 0.95
+        # * ... = exponential decay to zero. The RiskManager is designed to
+        # take fresh target weights each call and return the scaled version
+        # for THIS day's MTM.
+        if enable_risk_manager and target_weights_last_rebal is not None:
+            # Build per-symbol realized_vol snapshot from the per-symbol
+            # series cache (same semantics as vol_t above). Fall back to
+            # 0.5 for symbols without data at this date; treat NaN (burn-in)
+            # the same way — RiskManager's stop-loss needs a non-NaN vol
+            # to compute a threshold.
+            realized_vol_today = pd.Series({
+                sym: (
+                    parkinson_21d_series[sym].reindex([dt]).iloc[0]
+                    if dt in parkinson_21d_series[sym].index else 0.5
+                )
+                for sym in trading_symbols
+            }).fillna(0.5)
             actual_weights = rm.apply(
-                pd.Series(actual_weights) if not isinstance(actual_weights, pd.Series) else actual_weights,
+                target_weights_last_rebal.copy(),
                 nav=current_nav,
                 asset_returns=asset_rets_today,
                 realized_vol=realized_vol_today,
@@ -739,9 +818,28 @@ def _run_daily_mode(
     daily_returns_series = pd.Series(
         daily_returns_out, index=dt_index, name="portfolio_return_daily"
     )
-    # Friday-anchored weekly aggregation for CPCV/PBO backward compat
-    weekly_returns = daily_returns_series.resample("W-FRI").sum()
-    weekly_returns.name = "portfolio_return"
+
+    # Weekly aggregation using weekly mode's EXACT binning:
+    # weekly_rets[i] covers (dt_i, dt_{i+1}] where dt_i = dates[i*7].
+    # This matches the `period_mask = (idx > dt) & (idx <= next_dt)` semantics
+    # in cli._run_pipeline_v4 (pre-v5) and is bit-exact comparable to weekly
+    # mode when enable_cusum_gating=False (since the 7-day cadence is the same).
+    rebal_buckets = dt_index[::7]
+    weekly_rets_list: list[float] = []
+    weekly_idx_list: list[pd.Timestamp] = []
+    for i in range(len(rebal_buckets) - 1):
+        bucket_start = rebal_buckets[i]
+        bucket_end = rebal_buckets[i + 1]
+        mask = (daily_returns_series.index > bucket_start) & (
+            daily_returns_series.index <= bucket_end
+        )
+        weekly_rets_list.append(float(daily_returns_series.loc[mask].sum()))
+        weekly_idx_list.append(bucket_start)
+    weekly_returns = pd.Series(
+        weekly_rets_list,
+        index=pd.DatetimeIndex(weekly_idx_list),
+        name="portfolio_return",
+    )
 
     daily_nav_series = pd.Series(daily_nav_out, index=dt_index, name="nav")
 
