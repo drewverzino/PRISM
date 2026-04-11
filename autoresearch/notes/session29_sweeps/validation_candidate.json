@@ -1,0 +1,211 @@
+{
+  "timestamp": "2026-04-11T22:30:42",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "n_trials_sensitivity_band": [
+    50,
+    100,
+    200,
+    500
+  ],
+  "n_trials_primary": 100,
+  "n_trials_reconstruction_note": "Post-S25 cumulative = 26 (from session_25.md frontmatter). S26 unknown (~5-10). S27 +10 (from morning_report_s27.md). S28 unknown. S29 +33 (this session's sweeps). Primary estimate 100, sensitivity band {50, 100, 200, 500}.",
+  "results": {
+    "v5_default_0.05_14": {
+      "label": "v5_default_0.05_14",
+      "kwargs": {
+        "cusum_threshold": 0.05,
+        "max_rebal_interval_days": 14
+      },
+      "is_sharpe": 1.423892,
+      "is_cagr": 0.223796,
+      "is_max_dd": -0.194616,
+      "is_realized_vol": 0.141835,
+      "n_rebals": 328,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.460724,
+        "std_sharpe": 0.2148,
+        "pct_positive": 1.0,
+        "n_positive": 15,
+        "n_paths": 15
+      },
+      "pbo": {
+        "pbo": 0.75,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "50": {
+          "expected_max_sharpe": 0.600827,
+          "deflated_sharpe": 9.381203,
+          "p_value": 0.0,
+          "passed": 1
+        },
+        "100": {
+          "expected_max_sharpe": 0.651886,
+          "deflated_sharpe": 8.824166,
+          "p_value": 0.0,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 0.699226,
+          "deflated_sharpe": 8.307698,
+          "p_value": 0.0,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 0.757279,
+          "deflated_sharpe": 7.674366,
+          "p_value": 0.0,
+          "passed": 1
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true,
+        "cells": {
+          "low_vol_pos_trend": {
+            "sharpe": 1.9125,
+            "n_obs": 48,
+            "skipped": false
+          },
+          "high_vol_pos_trend": {
+            "sharpe": 0.2966,
+            "n_obs": 68,
+            "skipped": false
+          },
+          "low_vol_neg_trend": {
+            "sharpe": 1.068,
+            "n_obs": 39,
+            "skipped": false
+          },
+          "high_vol_neg_trend": {
+            "sharpe": null,
+            "n_obs": 15,
+            "skipped": true
+          }
+        }
+      },
+      "bootstrap_ci": {
+        "point_sharpe": 1.421006,
+        "ci_lower": 0.481784,
+        "ci_upper": 2.368547,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "gates": {
+        "pbo": false,
+        "dsr_n_trials_100": true,
+        "regime_grid": true,
+        "bootstrap_ci": true
+      },
+      "elapsed_sec": 23.32
+    },
+    "s29_candidate_0.06_14": {
+      "label": "s29_candidate_0.06_14",
+      "kwargs": {
+        "cusum_threshold": 0.06,
+        "max_rebal_interval_days": 14
+      },
+      "is_sharpe": 1.583223,
+      "is_cagr": 0.250589,
+      "is_max_dd": -0.186471,
+      "is_realized_vol": 0.14124,
+      "n_rebals": 278,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.638159,
+        "std_sharpe": 0.416568,
+        "pct_positive": 1.0,
+        "n_positive": 15,
+        "n_paths": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "50": {
+          "expected_max_sharpe": 1.165203,
+          "deflated_sharpe": 4.84747,
+          "p_value": 1e-06,
+          "passed": 1
+        },
+        "100": {
+          "expected_max_sharpe": 1.264223,
+          "deflated_sharpe": 3.832583,
+          "p_value": 6.3e-05,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.356031,
+          "deflated_sharpe": 2.891608,
+          "p_value": 0.001916,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.468614,
+          "deflated_sharpe": 1.737716,
+          "p_value": 0.04113,
+          "passed": 1
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true,
+        "cells": {
+          "low_vol_pos_trend": {
+            "sharpe": 1.8739,
+            "n_obs": 48,
+            "skipped": false
+          },
+          "high_vol_pos_trend": {
+            "sharpe": 1.01,
+            "n_obs": 68,
+            "skipped": false
+          },
+          "low_vol_neg_trend": {
+            "sharpe": 1.1224,
+            "n_obs": 39,
+            "skipped": false
+          },
+          "high_vol_neg_trend": {
+            "sharpe": null,
+            "n_obs": 15,
+            "skipped": true
+          }
+        }
+      },
+      "bootstrap_ci": {
+        "point_sharpe": 1.580015,
+        "ci_lower": 0.671605,
+        "ci_upper": 2.511677,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "gates": {
+        "pbo": false,
+        "dsr_n_trials_100": true,
+        "regime_grid": true,
+        "bootstrap_ci": true
+      },
+      "elapsed_sec": 21.47
+    }
+  }
+}
