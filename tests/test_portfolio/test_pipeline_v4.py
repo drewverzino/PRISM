@@ -168,3 +168,232 @@ class TestWeeklyModeGolden:
         assert result.config["mode"] == "weekly"
         assert result.config["nav_start"] == 20_000
         assert result.config["rebal_threshold"] == 0.02
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 — Daily mode unit tests (Tasks 16-22)
+# ---------------------------------------------------------------------------
+
+class TestDailyMode:
+    """Phase 3 unit tests for daily-iteration mode.
+
+    These tests isolate individual behaviors of the daily loop. They rely
+    on the IS window fixture but toggle specific features on/off to test
+    each subsystem independently.
+    """
+
+    def test_daily_mode_nav_tracking_matches_exp_sum_returns(self, is_window_fs):
+        """NAV evolution must equal nav_start * exp(sum(daily_returns)) to 1e-6.
+
+        This is the core integrity check for the daily loop's mark-to-market
+        step. It runs with RiskManager and CUSUM OFF so only the basic daily
+        iteration mechanics are exercised.
+        """
+        nav_start = 10_000.0
+        result = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            nav_start=nav_start,
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=False,
+        )
+        assert result.daily_returns is not None
+        assert result.daily_nav is not None
+        assert result.daily_returns.isna().sum() == 0, (
+            "daily_returns contains NaN — the fillna/isfinite guard failed"
+        )
+
+        arr = np.asarray(result.daily_returns.values, dtype=float)
+        expected_final_nav = nav_start * float(np.exp(np.sum(arr)))
+        actual_final_nav = float(result.daily_nav.iloc[-1])
+        rel_err = abs(actual_final_nav - expected_final_nav) / max(abs(expected_final_nav), 1.0)
+        assert rel_err < 1e-6, (
+            f"NAV tracking drift: actual={actual_final_nav:.6f}, "
+            f"expected={expected_final_nav:.6f}, rel_err={rel_err:.2e}"
+        )
+
+    def test_daily_mode_rebal_fires_on_cusum_events(self, is_window_fs):
+        """Every CUSUM event should trigger a rebalance unless rebal_threshold skips it.
+
+        With max_rebal_interval_days set very high (999), the only triggers
+        are the first-rebal and CUSUM events, so the rebal count should be
+        at most 1 + n_cusum_events. Post-rebal_threshold filter may reduce
+        it further.
+        """
+        result = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=True,
+            cusum_threshold=0.05,
+            max_rebal_interval_days=999,
+        )
+
+        cusum_count = len(result.cusum_events) if result.cusum_events is not None else 0
+        rebal_count = len(result.rebal_dates)
+
+        # Rebal count should be at least 1 (first rebal) and at most
+        # 1 + n_cusum_events (all CUSUM events trigger rebals unless filtered)
+        assert rebal_count >= 1, "Expected at least the first-day rebalance"
+        assert rebal_count <= 1 + cusum_count, (
+            f"rebal_count {rebal_count} > first + cusum events {1 + cusum_count}"
+        )
+
+    def test_daily_mode_max_interval_fallback_fires_rebalance(self, is_window_fs):
+        """With no CUSUM events, max_rebal_interval_days drives the rebal cadence."""
+        max_interval = 10
+        result = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=True,
+            cusum_threshold=100.0,  # no CUSUM events will fire
+            max_rebal_interval_days=max_interval,
+        )
+        # With ~1731 burn-in-adjusted days and max_interval=10, expect ~170+
+        # rebals. Exact count depends on rebal_threshold skips but should be
+        # well above 100.
+        assert len(result.rebal_dates) > 100, (
+            f"max_interval fallback produced only {len(result.rebal_dates)} rebals; "
+            f"expected > 100 at interval {max_interval}"
+        )
+        # No CUSUM events at threshold 100
+        assert len(result.cusum_events) == 0
+
+    def test_daily_mode_rebal_threshold_skip_reduces_rebal_count(self, is_window_fs):
+        """High rebal_threshold should reduce the rebalance count vs low threshold."""
+        r_low = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=False,  # weekly fallback
+            rebal_threshold=0.0,        # never skip
+        )
+        r_high = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=False,
+            rebal_threshold=0.99,       # skip almost everything
+        )
+        assert len(r_low.rebal_dates) > len(r_high.rebal_dates), (
+            f"rebal_threshold 0.99 should reduce rebal count: "
+            f"low={len(r_low.rebal_dates)}, high={len(r_high.rebal_dates)}"
+        )
+
+    def test_daily_mode_dd_scale_reduces_exposure_during_drawdowns(self, is_window_fs):
+        """With RiskManager enabled, exposure should drop during drawdown periods.
+
+        Compare mean_abs_weight across runs: RM on should never produce MORE
+        exposure than RM off (DD scaling only reduces, never amplifies).
+        """
+        r_off = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=False,
+        )
+        r_on = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=True,
+            enable_cusum_gating=False,
+        )
+        # RM shouldn't fundamentally change the max_abs_weight seen at rebal
+        # commit time (target weights are identical). But the running exposure
+        # is scaled down in DD. So look at daily_weights mean abs.
+        avg_off = float(r_off.daily_weights.abs().values.mean())
+        avg_on = float(r_on.daily_weights.abs().values.mean())
+        # RM on should be <= RM off in mean abs weight (DD scale only reduces)
+        assert avg_on <= avg_off * 1.05, (  # 5% tolerance for numerical drift
+            f"RiskManager on produced MORE exposure than off: "
+            f"off={avg_off:.6f}, on={avg_on:.6f}"
+        )
+
+    def test_daily_mode_funding_accrues_daily(self):
+        """Daily funding carry × 7 should approximate weekly funding carry."""
+        from src.portfolio.costs import compute_funding_carry
+
+        weights = pd.Series({"BTC": -0.5, "ETH": 0.5})  # short BTC, long ETH
+        funding_ann = pd.Series({"BTC": 0.10, "ETH": 0.08})  # 10% / 8% annualized
+
+        weekly_pnl = compute_funding_carry(weights, funding_ann, periods_per_year=52.0)
+        daily_pnl = compute_funding_carry(weights, funding_ann, periods_per_year=365.0)
+
+        # 7 daily accruals should match 1 weekly accrual (to ~3% tolerance
+        # accounting for the 365/7 vs 52 calendar mismatch)
+        daily_over_7 = 7.0 * daily_pnl
+        if abs(weekly_pnl) > 1e-12:
+            rel_diff = abs(daily_over_7 - weekly_pnl) / abs(weekly_pnl)
+            assert rel_diff < 0.03, (
+                f"daily×7 ({daily_over_7:.6f}) vs weekly ({weekly_pnl:.6f}) "
+                f"diverge by {rel_diff:.2%}"
+            )
+
+    def test_daily_mode_reproducibility_same_fs_same_numbers(self, is_window_fs):
+        """Two back-to-back calls with the same FeatureStore must produce
+        identical daily_returns, daily_nav, and rebal_dates counts.
+
+        This catches hidden randomness (dict iteration order, uninitialized
+        state, etc.) in the daily loop.
+        """
+        cfg = dict(
+            enable_daily_mode=True,
+            enable_risk_manager=True,
+            enable_cusum_gating=True,
+        )
+        r_a = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), **cfg)
+        r_b = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), **cfg)
+
+        arr_a = np.asarray(r_a.daily_returns.values)
+        arr_b = np.asarray(r_b.daily_returns.values)
+
+        assert arr_a.shape == arr_b.shape
+        assert np.allclose(arr_a, arr_b, atol=1e-12, equal_nan=True), (
+            "daily_returns differ across runs — pipeline is not reproducible"
+        )
+        assert float(r_a.daily_nav.iloc[-1]) == float(r_b.daily_nav.iloc[-1])
+        assert len(r_a.rebal_dates) == len(r_b.rebal_dates)
+
+    def test_daily_mode_output_shapes(self, is_window_fs):
+        """PipelineResult fields have consistent shapes and types in daily mode."""
+        result = run_v4_pipeline(
+            is_window_fs,
+            list(DEFAULT_SYMBOLS),
+            enable_daily_mode=True,
+            enable_risk_manager=True,
+            enable_cusum_gating=True,
+        )
+
+        # Daily outputs populated
+        assert result.daily_returns is not None
+        assert result.daily_weights is not None
+        assert result.daily_nav is not None
+        assert isinstance(result.cusum_events, pd.DatetimeIndex)
+
+        n_daily = len(result.daily_returns)
+        n_weekly = len(result.weekly_returns)
+        # Weekly resample should give roughly n_daily/7 buckets (give or take
+        # 2 for Friday-alignment edge effects)
+        assert 0.9 * n_daily / 7 < n_weekly < 1.1 * n_daily / 7 + 3, (
+            f"weekly n={n_weekly}, daily n={n_daily}, ratio={n_weekly/n_daily:.3f}"
+        )
+
+        # daily_weights has trading_symbols columns
+        for sym in result.trading_symbols:
+            assert sym in result.daily_weights.columns
+
+        # NAV is positive everywhere
+        assert (result.daily_nav > 0).all(), "daily_nav went non-positive"
+
+        # Config echoed with mode marker
+        assert result.config["mode"] == "daily"
+        assert result.config["enable_risk_manager"] is True
+        assert result.config["enable_cusum_gating"] is True

@@ -757,6 +757,14 @@ def _run_daily_mode(
         ),
     }
 
+    # Normalize cusum_events to DatetimeIndex for external consumers
+    # (internal cusum_event_set lookups used the original string index, which
+    # was correct for the loop but cleaner to expose as datetime to callers).
+    if enable_cusum_gating:
+        cusum_events_out = pd.DatetimeIndex(pd.to_datetime(cusum_events))
+    else:
+        cusum_events_out = None
+
     return PipelineResult(
         weekly_returns=weekly_returns,
         rule_states=rule_states,
@@ -766,7 +774,7 @@ def _run_daily_mode(
         rebal_dates=rebal_dates_out,
         blended_posterior=blended_posterior,
         book_scores=book_scores,
-        cusum_events=cusum_events if enable_cusum_gating else None,
+        cusum_events=cusum_events_out,
         trading_symbols=trading_symbols,
         net_forecast=net_forecast,
         conviction=conviction,
