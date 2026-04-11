@@ -160,11 +160,71 @@ with simple carry dynamics, explicitly disabled for assets with complex carry st
 
 ---
 
-## Post-run record (to be filled in after running)
+## Post-run record
 
-- S25-1 (asset-conditional MSM): [PENDING]
-- CPCV result: [PENDING]
-- FC composite IC: [PENDING]
-- MSM IC on active assets: [PENDING]
-- Regime grid: [PENDING]
-- Decision: [PENDING]
+### S25-1 (asset-conditional MSM) — REJECTED 2026-04-11
+
+IC checks:
+- FC composite IC (ETH/SOL MSM excluded): 0.0554  [≥ 0.0509 S24-2 baseline ✓]
+- MSM IC on active assets {BTC, AVAX, DOGE, XRP, LTC}: +0.034  [> 0 ✓]
+  Per-symbol: BTC=+0.017, AVAX=+0.070, DOGE=+0.025, XRP=+0.035, LTC=+0.025
+
+Acceptance criteria check:
+1. CPCV Sharpe > 0.800: **0.732 — FAIL** ← rejection triggered
+2. CPCV ≥ 60% positive paths: 87% (13/15) ✓ PASS
+3. FC composite IC ≥ 0.0509: 0.0554 ✓ PASS
+4. MSM IC on active assets > 0: +0.034 ✓ PASS
+5. avg_corr delta < +0.02: ✓ PASS (within normal range)
+
+CPCV result: 13/15 positive (87%), Mean Sharpe = 0.732 ± 0.515
+Baseline (S24-2, uniform MSM): 14/15 positive, Mean Sharpe = 0.800
+Delta: Sharpe −0.068, paths −1 (worse on both metrics)
+
+DECISION: REJECTED — primary criterion (CPCV Sharpe > 0.800) not met.
+Two fc.py lines reverted. MSM stays at weight=1.0 applied uniformly to all 7 assets.
+
+### Key finding — IC/Sharpe divergence
+
+The FC composite IC *improved* when ETH/SOL were excluded from MSM (0.0509→0.0554),
+yet CPCV Sharpe *degraded* (0.800→0.732). This is a real and important result:
+
+**IC measures signal directional accuracy. CPCV Sharpe measures portfolio P&L.**
+They can diverge when a "wrong direction" signal has beneficial portfolio effects
+through size suppression or correlation structure.
+
+Most likely mechanism: MSM was anti-predictive for ETH/SOL in IC terms (−0.182,
+−0.120), meaning it often said "not stable carry" when carry actually persisted.
+This negative signal *reduced* long FC positions on ETH/SOL at those moments.
+Even though the IC was negative (wrong direction), the size reduction may have
+coincidentally protected against drawdowns in high-risk ETH/SOL periods across
+CPCV paths — functioning as an accidental risk gate.
+
+Implication: the MSM signal's value in the FC book may not be purely predictive
+(IC-based) but partially structural (position-suppression effect on the two most
+volatile assets). Removing it broke that structure.
+
+### Implications for next steps
+
+1. Do NOT attempt further asset-conditional MSM variants without a new theoretical
+   mechanism — the IC/Sharpe divergence suggests the signal's value is structural,
+   not cleanly predictive, and further slicing will likely produce similar failures.
+
+2. If the 0.800 CPCV Sharpe (S24-2 baseline) is the floor the strategy needs to
+   beat for the next experiment, candidates must operate on a different dimension:
+   - A new signal family (CT or TF book improvements)
+   - A regime layer refinement
+   - A position sizing or risk layer change
+
+3. The current CPCV Sharpe progression (S23: 0.998 → S24-1: 0.957 → S24-2: 0.800)
+   warrants review before adding further model-based signals. Consider whether the
+   model-based signals (GARCH, MSM) are genuinely additive or are adding complexity
+   without proportional benefit. If both were removed, the system would revert to
+   S23's 0.998 — which was already 15/15 CPCV paths.
+
+4. A legitimate next question: should S24-1 (GARCH) and S24-2 (MSM) be reverted
+   to recover the 0.998 baseline, or accepted as part of the architecture? This
+   requires a deliberate decision, not automatic acceptance because individual
+   gates passed.
+
+### Regime grid: not run (rejected before this step)
+### DSR documented trial count: 26 (unchanged — S25 adds 1, same as pre-registered)
