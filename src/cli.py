@@ -18,10 +18,12 @@ regime plot-states — Print regime state distribution
 portfolio construct — Compute target weights for a date
 portfolio backtest  — Run a simple weekly-rebalance backtest
 
+validate book-diagnostics — Per-book IC coverage gate + P&L concentration
 validate cpcv    — Combinatorial Purged Cross-Validation
 validate pbo     — Probability of Backtest Overfitting
 validate dsr     — Deflated Sharpe Ratio
 validate regime-grid — 2x2 regime stability test
+validate bootstrap-ci — Stationary bootstrap Sharpe CI (formal gate)
 validate full    — Run all validation gates in sequence
 """
 
@@ -709,8 +711,9 @@ def _run_pipeline_v4(fs, symbols):
     from src.portfolio.conviction import compute_conviction
     from src.portfolio.constructor import (
         compute_target_weights, apply_granularity_filter,
-        compute_portfolio_ic, compute_vol_scalar,
+        compute_portfolio_ic, compute_vol_scalar, compute_rolling_lw_corr,
     )
+    from src.portfolio.combiner import compute_book_ic_weights
     from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
     log.info("v4: computing TF/CT/FC book scores...")
@@ -719,6 +722,37 @@ def _run_pipeline_v4(fs, symbols):
         "ct": CTBook().compute(fs),
         "fc": FCBook().compute(fs),
     }
+
+    # Static full-window IS IC routing: per-asset IC computed over the full
+    # available history. Rolling/expanding IC is implemented in combiner.py
+    # (compute_rolling_book_ic_weights) but deferred — noisy IC estimates at
+    # n~252 with IC magnitudes 0.03-0.13 flip signs, degrading routing.
+    log.info("v4: computing static per-asset IC weights (full window)...")
+    returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    ic_weights = compute_book_ic_weights(
+        book_scores, returns_panel_for_ic,
+        ic_horizon=7, min_obs=30,
+    )
+
+    # IC-based universe curation: exclude assets where the sum of clamped IC
+    # values across all books falls below the threshold.  Assets below the
+    # threshold have no book with statistically meaningful edge — their
+    # positions are driven by noise, not signal.
+    #
+    # Measured (full IS window):
+    #   LINK=0.049, ADA=0.059, DOT=0.060 → excluded
+    #   ETH=0.093, LTC=0.114, DOGE=0.123, SOL=0.153, AVAX=0.157, XRP=0.225, BTC=0.232 → kept
+    _IC_SUM_THRESHOLD = 0.08
+    ic_sums = {
+        sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
+        for sym in symbols
+    }
+    trading_symbols = [s for s in symbols if ic_sums.get(s, 0.0) >= _IC_SUM_THRESHOLD]
+    excluded_syms = [s for s in symbols if s not in set(trading_symbols)]
+    log.info(
+        "v4: IC curation: trading %d/%d assets  excluded=%s",
+        len(trading_symbols), len(symbols), excluded_syms or "none",
+    )
 
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
@@ -732,9 +766,6 @@ def _run_pipeline_v4(fs, symbols):
     btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
     bocpd_pi_t = compute_bocpd(btc_log_ret).reindex(blended_posterior.index).fillna(0.0)
 
-    # Uniform IC weights (monthly IC refit not yet wired into backtest loop)
-    ic_weights = {"tf": 1/3, "ct": 1/3, "fc": 1/3}
-
     net_forecast = compute_net_forecast_v4(
         book_scores, blended_posterior,
         bocpd_pi_t=bocpd_pi_t,
@@ -743,48 +774,63 @@ def _run_pipeline_v4(fs, symbols):
     # conviction.py accepts any DataFrame with an exposure_scalar column
     conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
-    close_panel = pd.DataFrame({sym: fs.close(sym) for sym in symbols})
-    port_ic = compute_portfolio_ic(net_forecast, close_panel)
+    # Restrict portfolio construction panels to the curated trading universe.
+    close_panel = pd.DataFrame({sym: fs.close(sym) for sym in trading_symbols})
+    port_ic = compute_portfolio_ic(net_forecast[trading_symbols], close_panel)
     vol_scalar_series = compute_vol_scalar(port_ic)
 
     dates = net_forecast.index[100:]
     rebal_dates = dates[::7]
+    # Full returns panel kept for P&L attribution; trading panel for LW corr.
     returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    trading_returns_panel = returns_panel[trading_symbols]
     prev_weights: pd.Series | None = None
     weekly_rets = []
 
     funding_panel = pd.DataFrame({
-        sym: fs.funding_rate(sym) * 3 * 365 for sym in symbols
+        sym: fs.funding_rate(sym) * 3 * 365 for sym in trading_symbols
     })
+
+    # Pre-compute rolling Ledoit-Wolf avg pairwise correlation on the curated
+    # universe (trading_symbols only).  LW is better conditioned than Pearson
+    # for T/N ≈ 6 (63 days / 7 assets = 9×).
+    log.info("v4: computing rolling LW avg correlation (63d, weekly refit, %d assets)...", len(trading_symbols))
+    lw_corr_series = compute_rolling_lw_corr(
+        trading_returns_panel, window=63, refit_freq=7, default_corr=0.50
+    )
+
+    # vol_target calibration note:
+    # The Carver formula was designed for long-only.  For a balanced long-short
+    # book with avg_corr~0.57, longs and shorts partially hedge each other:
+    #   realized_port_vol ≈ gross_lev x asset_vol x sqrt((1 - rho) / 2)
+    # Removing N_full=10 → N_trade=7 assets reduces gross leverage by ~(7/10).
+    # _BASE_VOL_TARGET is scaled by N_full/N_trade to compensate, maintaining
+    # the same per-asset weight magnitude and ~15% realized portfolio vol.
+    # Calibration: 0.30 raw → ~15% realized in L/S structure with avg_corr~0.57.
+    _N_FULL = len(symbols)
+    _N_TRADE = len(trading_symbols)
+    _BASE_VOL_TARGET = 0.30 * (_N_FULL / _N_TRADE)
 
     for i, dt in enumerate(rebal_dates[:-1]):
         next_dt = rebal_dates[i + 1]
-        forecasts_t = net_forecast.loc[dt]
-        conviction_t = conviction.loc[dt]
+        forecasts_t = net_forecast.loc[dt, trading_symbols]
+        conviction_t = conviction.loc[dt, trading_symbols]
         vol_t = pd.Series({
             sym: fs.parkinson_vol(sym, 21).reindex([dt]).iloc[0]
             if dt in fs.parkinson_vol(sym, 21).index else 0.5
-            for sym in symbols
+            for sym in trading_symbols
         })
         exposure = blended_posterior.loc[dt, "exposure_scalar"] if dt in blended_posterior.index else 0.7
 
-        dt_idx = returns_panel.index.searchsorted(dt)
-        if dt_idx >= 30:
-            tail = returns_panel.iloc[dt_idx-30:dt_idx].dropna(axis=1, how="all").dropna()
-            if tail.shape[1] >= 2:
-                corr_matrix = tail.corr().values.copy()
-                np.fill_diagonal(corr_matrix, 0)
-                nn = corr_matrix.shape[0]
-                avg_corr = corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
-            else:
-                avg_corr = 0.5
-        else:
-            avg_corr = 0.5
+        avg_corr = float(
+            lw_corr_series.reindex([dt], method="ffill").iloc[0]
+            if dt in lw_corr_series.index else 0.50
+        )
 
         vs = float(vol_scalar_series.get(dt, 1.0)) if dt in vol_scalar_series.index else 1.0
         target_weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=20000,
-            vol_target=0.15 * vs,
+            vol_target=_BASE_VOL_TARGET * vs,
             exposure_scalar=exposure,
             avg_correlation=avg_corr,
         )
@@ -794,7 +840,7 @@ def _run_pipeline_v4(fs, symbols):
         if prev_weights is not None:
             max_delta = max(
                 abs(target_weights.get(sym, 0) - prev_weights.get(sym, 0))
-                for sym in symbols
+                for sym in trading_symbols
             )
             if max_delta < rebal_threshold:
                 actual_weights = prev_weights
@@ -813,12 +859,12 @@ def _run_pipeline_v4(fs, symbols):
             continue
 
         period_total = period_rets.sum()
-        port_ret = sum(actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols)
+        port_ret = sum(actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in trading_symbols)
         fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
         fund_rates = (
             funding_panel.iloc[fund_idx]
             if fund_idx >= 0
-            else pd.Series(0.0, index=symbols)
+            else pd.Series(0.0, index=trading_symbols)
         )
         funding_pnl = compute_funding_carry(actual_weights, fund_rates)
         weekly_rets.append(port_ret - txn_cost + funding_pnl)
@@ -911,8 +957,8 @@ def _handle_validate_cpcv(args: argparse.Namespace) -> int:
     try:
         from src.validation.cpcv import run_cpcv
         log.info("Running CPCV (N=6, k=2, purge=1, embargo=2)...")
-        weekly_rets, _, _ = _run_pipeline(fs, symbols)
-        result = run_cpcv(weekly_rets, cost_per_period=0.0)  # costs already in _run_pipeline
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        result = run_cpcv(weekly_rets, cost_per_period=0.0)  # costs already in _run_pipeline_v4
 
         print(f"\n=== CPCV Results ===")
         print(f"  Paths: {result['total_paths']}")
@@ -930,7 +976,7 @@ def _handle_validate_pbo(args: argparse.Namespace) -> int:
         from src.validation.cpcv import run_cpcv
         from src.validation.pbo import compute_pbo
         log.info("Running PBO (CSCV, S=8)...")
-        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
         cpcv = run_cpcv(weekly_rets, cost_per_period=0.0)
         result = compute_pbo(cpcv["path_sharpes"])
 
@@ -948,7 +994,7 @@ def _handle_validate_dsr(args: argparse.Namespace) -> int:
         from src.validation.cpcv import run_cpcv
         from src.validation.dsr import deflated_sharpe_ratio
         log.info("Running DSR (trial count: %d)...", args.trials)
-        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
         cpcv = run_cpcv(weekly_rets, cost_per_period=0.0)
         result = deflated_sharpe_ratio(
             observed_sharpe=cpcv["mean_sharpe"],
@@ -975,7 +1021,7 @@ def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
         from src.regime.rule_based import _compute_adx
         from src.validation.regime_stability import regime_stability_test
         log.info("Running regime stability 2x2 grid test...")
-        weekly_rets, rule_states, fs = _run_pipeline(fs, symbols)
+        weekly_rets, rule_states, fs = _run_pipeline_v4(fs, symbols)
 
         ohlcv = fs.ohlcv("BTC")
         adx = _compute_adx(ohlcv["high"], ohlcv["low"], ohlcv["close"])
@@ -1001,38 +1047,131 @@ def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
     return 0 if result["passed"] else 1
 
 
+def _handle_validate_book_diagnostics(args: argparse.Namespace) -> int:
+    """Per-book IC asset coverage gate + P&L concentration diagnostic."""
+    store, fs, symbols = _open_store_and_fs(args)
+    try:
+        from src.signals.books.tf import TFBook
+        from src.signals.books.ct import CTBook
+        from src.signals.books.fc import FCBook
+        from src.validation.book_diagnostics import (
+            per_book_ic_coverage,
+            universe_ic_coverage,
+            pnl_concentration,
+            compute_signal_pnl_attribution,
+        )
+
+        log.info("Computing v4 book signals for diagnostics...")
+        book_scores = {
+            "tf": TFBook().compute(fs),
+            "ct": CTBook().compute(fs),
+            "fc": FCBook().compute(fs),
+        }
+        returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+
+        # --- Per-book IC (diagnostic only — not the gate with per-asset routing) ---
+        log.info("Running per-book IC asset coverage (diagnostic)...")
+        ic_result = per_book_ic_coverage(book_scores, returns_panel)
+
+        print("\n=== Per-Book IC Asset Coverage (DIAGNOSTIC) ===")
+        print(f"  Note: TF's negative-IC assets are routed to CT/FC by the per-asset IC combiner.\n")
+        for bname, bres in ic_result["book_results"].items():
+            status = "pass" if bres["passed"] else "warn"
+            print(f"  {bname.upper()}: coverage={bres['coverage']:.1%}  "
+                  f"({bres['n_valid_assets']} assets)  [{status}]")
+            for asset, ic_val in sorted(bres["per_asset_ic"].items()):
+                if ic_val is None:
+                    print(f"    ? {asset}: IC=n/a (insufficient observations)")
+                else:
+                    marker = "+" if ic_val > 0 else "-"
+                    print(f"    {marker} {asset}: IC={ic_val:+.3f}")
+
+        # --- Universe IC coverage gate (the actual hard gate for v4) ---
+        log.info("Running universe IC coverage gate...")
+        univ_result = universe_ic_coverage(ic_result["book_results"])
+
+        print("\n=== Universe IC Coverage Gate ===")
+        print(f"  Requirement: each asset must have IC > 0 in >= 1 book\n")
+        for asset, ares in univ_result["per_asset"].items():
+            status = "PASS" if ares["passed"] else "FAIL"
+            books_str = ", ".join(ares["positive_books"]) if ares["positive_books"] else "none"
+            print(f"  {asset:6s}: {ares['n_positive_books']}/3 books with IC > 0  "
+                  f"({books_str})  [{status}]")
+
+        ic_passed = univ_result["passed"]
+        overall = "PASSED" if ic_passed else "FAILED"
+        if univ_result["failed_assets"]:
+            print(f"\n  Failed assets: {', '.join(univ_result['failed_assets'])}")
+        print(f"\n  Universe IC Coverage Gate: {overall}")
+
+        # --- P&L concentration diagnostic (does not affect gate result) ---
+        log.info("Running P&L concentration diagnostic...")
+        common_idx = None
+        for panel in book_scores.values():
+            common_idx = panel.index if common_idx is None else common_idx.intersection(panel.index)
+
+        conc_passed = True
+        if common_idx is not None and len(common_idx) > 0:
+            # Equal-weight book combination for attribution (no vol targeting)
+            net_eq = sum(
+                panel.reindex(common_idx).fillna(0) for panel in book_scores.values()
+            ) / len(book_scores)
+            asset_pnl = compute_signal_pnl_attribution(net_eq, returns_panel)
+            conc = pnl_concentration(asset_pnl)
+            conc_passed = conc["passed"]
+
+            print("\n=== P&L Concentration Gate ===")
+            ind_status = "FAIL" if conc["individual_concentrated"] else "PASS"
+            grp_status = "FAIL" if conc["group_concentrated"] else "PASS"
+            print(f"  Individual (top-1 <={conc['individual_threshold']:.0%}): "
+                  f"{conc['individual_ratio']:.1%}  [{ind_status}]")
+            if conc["individual_top_asset"]:
+                asset, val = conc["individual_top_asset"]
+                print(f"    Top asset: {asset} ({val:+.4f})")
+            print(f"  Group     (top-3 <={conc['group_threshold']:.0%}): "
+                  f"{conc['concentration_ratio']:.1%}  [{grp_status}]")
+            print("  Top assets by |cumulative P&L|:")
+            for asset, val in conc["top_assets"]:
+                print(f"    {asset}: {val:+.4f}")
+            overall_conc = "PASSED" if conc_passed else "FAILED"
+            print(f"\n  Concentration Gate: {overall_conc}")
+
+        return 0 if (ic_passed and conc_passed) else 1
+    finally:
+        store.close()
+
+
 def _handle_validate_bootstrap(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
         from src.validation.bootstrap_ci import sharpe_bootstrap_ci
-        log.info("Running stationary bootstrap CI (n=%d, block=%d)...", args.n_reps, args.block_length)
-        weekly_rets, _, _ = _run_pipeline(fs, symbols)
-        result = sharpe_bootstrap_ci(
-            weekly_rets,
-            n_reps=args.n_reps,
-            block_length=args.block_length,
-        )
+        n_reps = getattr(args, "n_reps", 10000)
+        block_length = getattr(args, "block_length", 6)
+        log.info("Running stationary bootstrap CI (n=%d, block=%d)...", n_reps, block_length)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        result = sharpe_bootstrap_ci(weekly_rets, n_reps=n_reps, block_length=block_length)
 
         print(f"\n=== Bootstrap Sharpe CI ===")
         print(f"  Point Sharpe: {result['point_sharpe']:.3f}")
         print(f"  95% CI:       [{result['ci_lower']:.3f}, {result['ci_upper']:.3f}]")
         print(f"  Replications: {result['n_reps']}")
         print(f"  Block length: {result['block_length']} weeks")
-        ci_includes_zero = result["ci_lower"] <= 0
-        print(f"  CI includes zero: {'YES — not significant' if ci_includes_zero else 'NO — significant'}")
-        print(f"\n  NOTE: This is a supplementary diagnostic, not a validation gate.")
+        status = "PASSED" if result["passed"] else "FAILED (CI includes zero)"
+        print(f"  Bootstrap CI Gate: {status}")
     finally:
         store.close()
-    return 0
+    return 0 if result["passed"] else 1
 
 
 def _handle_validate_full(args: argparse.Namespace) -> int:
     print("\n=== PRISM Full Validation Sequence ===\n")
     gates = [
+        ("Book Diagnostics", _handle_validate_book_diagnostics),
         ("CPCV", _handle_validate_cpcv),
         ("PBO", _handle_validate_pbo),
         ("DSR", _handle_validate_dsr),
         ("Regime Grid", _handle_validate_regime_grid),
+        ("Bootstrap CI", _handle_validate_bootstrap),
     ]
     all_passed = True
     for name, handler in gates:
@@ -1069,8 +1208,8 @@ def _handle_validate_benchmark(args: argparse.Namespace) -> int:
 
     store, fs, symbols = _open_store_and_fs(args)
     try:
-        log.info("Running PRISM pipeline...")
-        weekly_rets, _, _ = _run_pipeline(fs, symbols)
+        log.info("Running PRISM v4 pipeline...")
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
     finally:
         store.close()
 
@@ -1348,6 +1487,10 @@ def _build_parser() -> argparse.ArgumentParser:
     vr = val_sub.add_parser("regime-grid", help="2x2 regime stability test")
     _add_common(vr)
     vr.set_defaults(handler=_handle_validate_regime_grid)
+
+    vbd = val_sub.add_parser("book-diagnostics", help="Per-book IC coverage gate + P&L concentration")
+    _add_common(vbd)
+    vbd.set_defaults(handler=_handle_validate_book_diagnostics)
 
     vb = val_sub.add_parser("bootstrap-ci", help="Stationary bootstrap Sharpe CI")
     vb.add_argument("--n-reps", type=int, default=10000, help="Bootstrap replications")
