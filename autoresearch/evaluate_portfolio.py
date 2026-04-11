@@ -47,7 +47,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
 
 # ---------------------------------------------------------------------------
 # Project root on path (mirrors evaluate.py)
@@ -58,20 +57,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.config import DB_PATH, DEFAULT_SYMBOLS  # noqa: E402
 from src.data.features import FeatureStore  # noqa: E402
 from src.data.store import DataStore  # noqa: E402
-from src.portfolio.combiner import compute_net_forecast_v4  # noqa: E402
-from src.portfolio.constructor import (  # noqa: E402
-    apply_granularity_filter,
-    compute_target_weights,
-)
-from src.portfolio.conviction import compute_conviction  # noqa: E402
-from src.regime.blender import RegimeBlender  # noqa: E402
-from src.regime.bocpd import compute_bocpd  # noqa: E402
-from src.regime.hmm import RegimeHMM, build_hmm_features  # noqa: E402
-from src.regime.rule_based import RuleBasedClassifier  # noqa: E402
-from src.signals.books.ct import CTBook  # noqa: E402
-from src.signals.books.fc import FCBook  # noqa: E402
-from src.signals.books.tf import TFBook  # noqa: E402
-from src.signals.ic_weighting import compute_book_weights  # noqa: E402
+from src.portfolio.pipeline_v4 import run_v4_pipeline  # noqa: E402
 from src.validation.cpcv import run_cpcv  # noqa: E402
 from src.validation.pbo import compute_pbo  # noqa: E402
 
@@ -79,8 +65,9 @@ from src.validation.pbo import compute_pbo  # noqa: E402
 # Constants — DO NOT MODIFY
 # ---------------------------------------------------------------------------
 IS_FRACTION = 0.80   # first 80% of available data is in-sample
-NAV = 20_000         # portfolio NAV used for granularity filter
-COST_PER_TURNOVER = 0.0012  # 12 bps round-trip (applied to half-turnover each rebal)
+# NAV, cost, and rebalance cadence are now owned by src/portfolio/pipeline_v4.py
+# as keyword arguments to run_v4_pipeline. Only PERIODS_PER_YEAR is kept here
+# because it's used by the post-loop metric helpers (_annualized_sharpe, etc.).
 PERIODS_PER_YEAR = 52.0     # weekly rebalance
 
 # Degradation thresholds
@@ -216,189 +203,25 @@ def _read_previous_tier3() -> dict | None:
     return last
 
 
-# v4 book IC horizons (spec Section 12)
-_BOOK_IC_HORIZONS: dict[str, int] = {"tf": 5, "ct": 21, "fc": 7}
-
-
-def _full_period_ic(
-    scores: pd.DataFrame,
-    close_panel: pd.DataFrame,
-    horizon: int,
-) -> float:
-    """Full-period mean Spearman IC (mirrors evaluate.py's _compute_book_ic)."""
-    fwd_ret = close_panel.pct_change(horizon).shift(-horizon)
-    ics: list[float] = []
-    for sym in scores.columns:
-        if sym not in fwd_ret.columns:
-            continue
-        sig = scores[sym].dropna()
-        fwd = fwd_ret[sym].reindex(sig.index).dropna()
-        common = sig.index.intersection(fwd.index)
-        if len(common) < 30:
-            continue
-        rho, _ = spearmanr(sig.loc[common], fwd.loc[common])
-        if not np.isnan(rho):
-            ics.append(rho)
-    return float(np.mean(ics)) if ics else 0.0
-
-
 # ---------------------------------------------------------------------------
-# Core pipeline runner (mirrors _run_pipeline in cli.py exactly)
+# Core pipeline runner
 # ---------------------------------------------------------------------------
 
 def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
-    """Run the full signal -> regime -> portfolio pipeline.
+    """Run the full v4 pipeline and return weekly returns.
 
-    Parameters
-    ----------
-    fs:
-        FeatureStore pre-configured for the IS date range.
-    symbols:
-        Universe of symbols.
+    Thin wrapper around src.portfolio.pipeline_v4.run_v4_pipeline. As of
+    Phase 2 of the v5 pipeline refactor, evaluate_portfolio.py uses the
+    same pipeline as cli.py, eliminating the previous three-way divergence.
 
-    Returns
-    -------
-    pd.Series
-        Weekly portfolio log-returns (net of 12 bps round-trip cost),
-        indexed by rebalance dates.
+    This is a behavior change from the pre-v5 eval harness: Tier 2 numbers
+    will shift because the new pipeline uses per-asset IC curation,
+    Ledoit-Wolf correlation, and tiered cost model. See
+    autoresearch/notes/pre_v5_baselines.md for the old numbers and
+    autoresearch/notes/v5_baselines.md (Phase 4) for the new ones.
     """
-    # --- 1. Book scores (v4: TF, CT, FC) ---
-    book_scores = {
-        "tf": TFBook().compute(fs),
-        "ct": CTBook().compute(fs),
-        "fc": FCBook().compute(fs),
-    }
-
-    # --- 2. Regime: rule-based + HMM + blend_v4 ---
-    rule_states = RuleBasedClassifier().compute(fs)
-    features = build_hmm_features(fs)
-    _, hmm_post, _ = RegimeHMM(n_restarts=5).fit_predict(features)
-    blended_posterior = RegimeBlender().blend_v4(
-        rule_states, hmm_post.reindex(rule_states.index)
-    )
-
-    # --- 3. IC book weights (full-period aggregate IC → JS shrinkage) ---
-    close_panel = fs.price_panel()
-    per_book_ic = {
-        b: _full_period_ic(book_scores[b], close_panel, horizon=_BOOK_IC_HORIZONS[b])
-        for b in ("tf", "ct", "fc")
-    }
-    ic_book_weights = compute_book_weights(per_book_ic)
-
-    # --- 4. BOCPD changepoint posterior ---
-    btc_returns = fs.log_returns("BTC", 1)
-    bocpd_pi_t = compute_bocpd(btc_returns, hazard_lambda=1.0 / 252)
-
-    # --- 5. Net forecast + conviction (v4) ---
-    net_forecast = compute_net_forecast_v4(
-        book_scores,
-        blended_posterior,
-        bocpd_pi_t=bocpd_pi_t,
-        ic_book_weights=ic_book_weights,
-    )
-    conviction = compute_conviction(net_forecast, blended_posterior, fs)
-
-    # --- 5. Weekly rebalance loop ---
-    dates = net_forecast.index[100:]   # skip 100-bar burn-in
-    rebal_dates = dates[::7]
-
-    returns_panel = pd.DataFrame(
-        {sym: fs.log_returns(sym, 1) for sym in symbols}
-    )
-
-    weekly_rets: list[float] = []
-    prev_weights: dict | None = None
-
-    for i, dt in enumerate(rebal_dates[:-1]):
-        next_dt = rebal_dates[i + 1]
-
-        forecasts_t = net_forecast.loc[dt]
-        conviction_t = conviction.loc[dt]
-
-        vol_t = pd.Series({
-            sym: (
-                fs.parkinson_vol(sym, 21).reindex([dt]).iloc[0]
-                if dt in fs.parkinson_vol(sym, 21).index
-                else 0.5
-            )
-            for sym in symbols
-        })
-
-        exposure = (
-            blended_posterior.loc[dt, "exposure_scalar"]
-            if dt in blended_posterior.index
-            else 0.7
-        )
-
-        # Rolling 30-bar average pairwise correlation for diversification adj.
-        dt_idx = returns_panel.index.searchsorted(dt)
-        if dt_idx >= 30:
-            tail = (
-                returns_panel.iloc[dt_idx - 30: dt_idx]
-                .dropna(axis=1, how="all")
-                .dropna()
-            )
-            if tail.shape[1] >= 2:
-                corr_matrix = tail.corr().values.copy()
-                np.fill_diagonal(corr_matrix, 0)
-                nn = corr_matrix.shape[0]
-                avg_corr = (
-                    corr_matrix.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
-                )
-            else:
-                avg_corr = 0.5
-        else:
-            avg_corr = 0.5
-
-        target_weights = compute_target_weights(
-            forecasts_t,
-            conviction_t,
-            vol_t,
-            nav=NAV,
-            exposure_scalar=exposure,
-            avg_correlation=avg_corr,
-        )
-        target_weights = apply_granularity_filter(target_weights, NAV)
-
-        # Adaptive rebalance: skip if no asset weight changes by >= 2%.
-        rebal_threshold = 0.02
-        if prev_weights is not None:
-            max_delta = max(
-                abs(target_weights.get(sym, 0) - prev_weights.get(sym, 0))
-                for sym in symbols
-            )
-            if max_delta < rebal_threshold:
-                actual_weights = prev_weights
-                cost = 0.0
-            else:
-                actual_weights = target_weights
-                turnover = sum(
-                    abs(actual_weights.get(sym, 0) - prev_weights.get(sym, 0))
-                    for sym in symbols
-                ) / 2
-                cost = turnover * COST_PER_TURNOVER
-        else:
-            actual_weights = target_weights
-            turnover = actual_weights.abs().sum() / 2
-            cost = turnover * COST_PER_TURNOVER
-
-        period_mask = (
-            (returns_panel.index > dt) & (returns_panel.index <= next_dt)
-        )
-        period_rets = returns_panel.loc[period_mask]
-        if period_rets.empty:
-            weekly_rets.append(0.0)
-            prev_weights = actual_weights
-            continue
-
-        period_total = period_rets.sum()
-        port_ret = sum(
-            actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in symbols
-        )
-        weekly_rets.append(port_ret - cost)
-        prev_weights = actual_weights
-
-    return pd.Series(weekly_rets, index=rebal_dates[:-1], name="portfolio_return")
+    result = run_v4_pipeline(fs, symbols)
+    return result.weekly_returns
 
 
 # ---------------------------------------------------------------------------
