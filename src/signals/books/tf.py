@@ -61,7 +61,7 @@ TF_PRIOR_WEIGHTS: dict[str, float] = {
     "vol_dispersion":          1.0,  # XS — short-side weight
     "gex":                     1.0,  # options (conservative prior)
     "options_call_put_volume": 1.0,  # options (conservative prior)
-    "garch_std_residual":      1.0,  # MODEL-BASED STUB: GARCH(1,1) vol-normalised 14d momentum.
+    "garch_std_residual":      0.0,  # MODEL-BASED STUB: GARCH(1,1) vol-normalised 14d momentum.
                                      # Monthly-refit 504d window. Activate by setting weight=1.0.
                                      # Fills gap: no existing TF signal conditions return on vol regime.
 }

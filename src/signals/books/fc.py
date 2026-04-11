@@ -69,7 +69,7 @@ FC_PRIOR_WEIGHTS: dict[str, float] = {
     "funding_stability":      1.0,
     "vrp":                    1.0,
     "options_term_structure": 1.0,
-    "msm_carry_regime":       1.0,  # MODEL-BASED STUB: 2-state HMM on funding rate.
+    "msm_carry_regime":       0.0,  # MODEL-BASED STUB: 2-state HMM on funding rate.
                                      # Monthly-refit 504d window, 5 restarts.
                                      # Signal = P(stable carry) × sign(stable state mean).
                                      # Activate by setting weight=1.0.

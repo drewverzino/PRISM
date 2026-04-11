@@ -1,6 +1,77 @@
 # PRISM v4 — Current Config
-**Type:** performance  **Updated:** 2026-04-07  
+**Type:** performance  **Updated:** 2026-04-11  
 **Tags:** #v4 #config #backtest #cpcv #pbo
+
+---
+
+## ★ CURRENT VALIDATED STATE (2026-04-11, S23 baseline restored)
+
+**Active config:** S23 baseline — universe curation + LW correlation + vol target calibration.
+GARCH (S24-1) and MSM (S24-2) **reverted** after confirming IS overfit pattern.
+All weights: `garch_std_residual=0.0` in tf.py, `msm_carry_regime=0.0` in fc.py.
+
+### Validation gates
+
+| Gate | Result | Threshold |
+|------|--------|-----------|
+| CPCV (15 paths) | **15/15 PASS**, mean OOS Sharpe 0.998 ± 0.552 | ≥ 60% positive |
+| Regime stability | 4/4 cells positive | ≥ 3/4 |
+| DSR trial count | 26 (sessions 1-25) | documented |
+
+### IS backtest (2022-04-11 → 2025-12-22, 194 weeks, costs included)
+
+| Metric | Value |
+|--------|-------|
+| CAGR | **+6.5%** |
+| Sharpe (ann.) | **0.45** |
+| Max drawdown | −20.8% |
+| Calmar | 0.31 |
+| Total return | +26.6% |
+
+### CAGR context and expectations
+
+The IS CAGR of 6.5% at 15% vol target corresponds to an IS Sharpe of ~0.45.
+The CPCV mean Sharpe (0.998) represents OOS sub-period performance and is the more
+defensible forward estimate. With a 30–40% OOS haircut applied to the CPCV Sharpe:
+
+- Conservative OOS Sharpe estimate: 0.60–0.70
+- At 15% vol target: expected OOS CAGR ≈ **9–10.5%**
+- At 20% vol target: expected OOS CAGR ≈ **12–14%**
+
+The low IS CAGR (6.5%) vs CPCV Sharpe (0.998) is explained by high path-to-path
+variance across CPCV sub-periods (±0.552). Some sub-periods are strong (>1.5 Sharpe),
+some are weak (<0.2), and the full-period IS path happens to be toward the lower end.
+The CPCV mean is the correct estimator of expected forward performance.
+
+**Levers to increase CAGR:**
+1. Raise vol target from 15% → 20% (no signal change required, same Sharpe)
+2. Further autoresearch on v4 signal quality (increases Sharpe floor)
+
+### S24 revert rationale (IS overfit confirmation)
+
+| State | CPCV Sharpe | IS Sharpe | IS CAGR |
+|-------|-------------|-----------|---------|
+| S23 baseline (clean) | **0.998** | 0.45 | +6.5% |
+| S24-1 (+ GARCH) | 0.957 | — | — |
+| S24-2 (+ MSM) | 0.800 | 0.68 | +11.1% |
+
+GARCH and MSM improved IS CAGR (+11.1%) while degrading OOS CPCV (0.998→0.800).
+This is the canonical overfit signature. S23 state has lower IS appearance but
+higher OOS robustness — the correct choice before live deployment.
+
+### S23 architecture config
+
+- **Books:** TF (14d), CT (21d), FC (7d)
+- **Universe:** 7/10 assets (LINK, DOT, ADA excluded — sum IC < 0.08)
+- **Correlation estimator:** 63d Ledoit-Wolf avg pairwise, 7d refit
+- **Vol target:** 0.30 × (N_full/N_trade) = 0.30 × (10/7) ≈ 0.4286
+  (calibrated to deliver 15% realized vol in long-short structure)
+- **IC weighting:** James-Stein shrinkage λ=0.30, floor δ=0.05, per-book
+- **Regime:** 5-feature cross-sectional HMM (S22) + rule-based blender
+- **CUSUM:** symmetric threshold=0.05
+- **Costs:** tiered (BTC/ETH 10bps, SOL 25bps, others 30bps round-trip)
+
+---
 
 ## Summary
 *(Populated from memory migration)*
