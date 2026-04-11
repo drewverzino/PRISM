@@ -71,17 +71,59 @@ The golden regression test in Phase 2 pins against the cli.py numbers, not
 these Tier 2 numbers. This table documents the pre-extraction state for
 historical reference only.
 
-## Known pipeline divergence (the reason for this refactor)
+## `cli.py._run_pipeline_v4` on IS window — captured Task 4
+
+Reproduction: `uv run python scripts/capture_cli_v4_baseline.py` (temporary
+script, deleted in Phase 5).
+
+| Metric | Value |
+|--------|-------|
+| IS period | 2020-01-01 to 2025-01-04 |
+| n_weeks | 247 |
+| IS Sharpe | **1.246381** |
+| IS CAGR | **0.216656** (+21.7%) |
+| IS Max DD | -0.175639 (-17.6%) |
+| Realized vol (ann) | 0.157341 (15.7%) |
+| Mean weekly return | 0.003771 |
+| Std weekly return | 0.021819 |
+| First rebal date | 2020-04-10 |
+| Last rebal date | 2024-12-27 |
+
+**These are the numbers the Phase 2 golden regression test pins against.**
+
+## Session 27 prompt baseline — stale
+
+The session 27 prompt (`autoresearch/prompts/session27_sharpe_cagr.md`) cited
+"S23 baseline: IS Sharpe 0.45, CAGR +6.5%, Max DD -20.8%". None of the three
+pre-v5 pipelines produce these numbers. They originate from a session 26
+wiki table (`wiki/experiments/sessions/session_26.md` line 43) that appears
+to have been recorded before one of the reverts (S24 GARCH/MSM revert →
+vol target revert) in the recent commit history.
+
+The session 27 prompt was effectively measuring against a baseline that no
+longer exists in the code. This is exactly the ambiguity the v5 refactor
+eliminates: one pipeline, one canonical baseline, reproducible on any commit.
+
+## Known pipeline divergence — summary
 
 The pre-v5 codebase has three parallel v4 pipelines that produce different
 numbers for the same signal state. This was the core motivation for the
 refactor — see `docs/superpowers/specs/2026-04-11-v5-pipeline-refactor-design.md`
 for the full analysis.
 
-| Pipeline | Location | Sharpe | CAGR | PBO | CPCV |
-|----------|----------|--------|------|-----|------|
-| Autoresearch Tier 2 (simpler) | `evaluate_portfolio.py._run_pipeline` | 0.894 | +10.8% | 0.500 | 0.914 |
-| Production v4 | `cli.py._run_pipeline_v4` | *captured in Task 4* | *Task 4* | *Task 4* | *Task 4* |
-| Diagnostics | `autoresearch/_pipeline.py` | ~0.875 (from diagnose.py) | — | — | — |
+| Pipeline | Location | IS Sharpe | IS CAGR | Max DD | Realized Vol |
+|----------|----------|-----------|---------|--------|--------------|
+| **Production v4** (most complete) | `cli.py._run_pipeline_v4` | **1.246** | +21.7% | -17.6% | 15.7% |
+| Autoresearch Tier 2 (simpler) | `evaluate_portfolio.py._run_pipeline` | 0.894 | +10.8% | -11.9% | 11.5% |
+| Diagnostics | `autoresearch/_pipeline.py` | ~0.875 | — | — | — |
 
-Task 4 captures the cli.py IS-window numbers and appends them to this document.
+The ~0.35 Sharpe gap between the production pipeline and the Tier 2 harness
+reflects: (1) per-asset IC curation excludes noise-driven assets from trading,
+(2) Ledoit-Wolf correlation shrinkage gives better portfolio diversification,
+(3) tiered cost model more accurately reflects per-asset transaction costs,
+(4) funding carry income from short perps is captured, (5) vol scalar adjusts
+exposure based on recent portfolio-level IC.
+
+**Post-Phase-2, all three pipelines will produce the cli.py numbers above.**
+The Tier 2 harness will move from Sharpe 0.894 to Sharpe 1.246 as a side effect
+of the unification — this is the desired outcome, not a regression.
