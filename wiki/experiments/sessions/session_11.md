@@ -1,4 +1,4 @@
-# Implementation Session 11 — v4 Architecture Steps 5, 6, 6A & 7
+# Implementation Session 11 --- v4 Architecture Steps 5, 6, 6A & 7
 **Type:** experiments  **Updated:** 2026-04-08  
 **Tags:** #session #v4 #implementation #step5 #step6 #step6a #step7 #bocpd #ic-weighting
 
@@ -11,7 +11,7 @@ Branch: `feat/v4-architecture`.
 
 ---
 
-## Step 5 — BOCPD Changepoint Detection
+## Step 5 --- BOCPD Changepoint Detection
 
 ### `src/regime/bocpd.py` (new)
 
@@ -40,17 +40,17 @@ so the reset hypothesis has negligible mass and pi_t collapses to exactly h rega
 of spike magnitude. The spike effect is observable only with short run-lengths (N<20).
 Tests redesigned to use a 15-step warm-up to verify spike detection.
 
-**Tests:** `tests/test_regime/test_bocpd.py` — 18 tests, all passing.
+**Tests:** `tests/test_regime/test_bocpd.py` --- 18 tests, all passing.
 
 ---
 
-## Step 6 — Scalar Matrix M and templates.py update
+## Step 6 --- Scalar Matrix M and templates.py update
 
 ### `src/regime/templates.py` (modified)
 
 Added v4 scalar matrix M (3 books x 3 regimes) and `compute_regime_scalar()`.
 
-**Scalar matrix M (LOCKED — from theory, never optimize on backtest):**
+**Scalar matrix M (LOCKED --- from theory, never optimize on backtest):**
 
 ```
          Trending  Choppy  Stress
@@ -75,7 +75,7 @@ phi is the blended per-book scalar given the HMM state distribution.
 
 ---
 
-## Step 6A — Adaptive IC Window
+## Step 6A --- Adaptive IC Window
 
 ### `src/signals/adaptive_window.py` (new)
 
@@ -94,11 +94,11 @@ In stable regime: r* grows -> W_t approaches W_max.
 | CT   | 63d   | 126d  |
 | FC   | 21d   | 105d  |
 
-**Tests:** `tests/test_signals/test_adaptive_window.py` — 9 tests, all passing.
+**Tests:** `tests/test_signals/test_adaptive_window.py` --- 9 tests, all passing.
 
 ---
 
-## Step 7 — IC Weighting Module
+## Step 7 --- IC Weighting Module
 
 ### `src/signals/ic_weighting.py` (new)
 
@@ -125,7 +125,7 @@ Less shrinkage (0.20) because N=3 features, less noise.
 | `compute_book_weights(book_ic)` | Cross-book weights from aggregate IC |
 | `should_refit(current_date, last_refit, min_days=21)` | Monthly refit scheduler |
 
-**Tests:** `tests/test_signals/test_ic_weighting.py` — 21 tests, all passing.
+**Tests:** `tests/test_signals/test_ic_weighting.py` --- 21 tests, all passing.
 
 ---
 
@@ -150,6 +150,6 @@ Full suite (non-integration):              837 passed, 3 skipped
 ```
 
 ## Next Steps
-Step 8: Update `src/portfolio/combiner.py` to wire the 3-book (TF/CT/FC) architecture —
+Step 8: Update `src/portfolio/combiner.py` to wire the 3-book (TF/CT/FC) architecture ---
 regime scalar blending, BOCPD override, IC-proportional book weights with monthly refit.
 Update CLI (`src/cli.py`) to expose the new book commands.

@@ -4,7 +4,7 @@
 
 ## Summary
 Steps 9 and 10 complete. CLI wired for v4 commands. IS backtest comparison run:
-v3 Sharpe=1.421, v4 Sharpe=0.329 (day-0 baseline, expected gap — v3 has 7 sessions
+v3 Sharpe=1.421, v4 Sharpe=0.329 (day-0 baseline, expected gap --- v3 has 7 sessions
 of autoresearch, v4 uses uniform IC weights). 855 tests passing.
 
 Branch: `feat/v4-architecture`.

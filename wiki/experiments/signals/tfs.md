@@ -1,5 +1,5 @@
 # TFS Signal History
-**Type:** experiments  **Updated:** 2026-04-08  
+**Type:** experiments  **Updated:** 2026-04-12  
 **Tags:** #tfs #ic #signal #experiments
 
 ## Summary
@@ -81,6 +81,11 @@ TFS book IC history across all autoresearch sessions. IC range over kept experim
 | 0 | [v4-s18-72] CT recession_momentum VIX EWM span 3->5: CT IC + | 0.000000 |
 | 0 | [v4-s18-73] CT recession_momentum VIX EWM span 5->7: CT IC + | 0.000000 |
 | 0 | [v4-s18-74] CT recession_momentum VIX EWM span 7->10: avg_co | 0.000000 |
+| 0 | [v4-s18-77] CT recession_momentum DXY EWM (span=5) before 21 | 0.000000 |
+| 0 | [v4-s18-79] CT DXY EWM span 5->7: CT IC +0.097->+0.099; comp | 0.000000 |
+| 0 | [v4-s18-85] TF oi_momentum pre-smooth raw OI (span=3) before | 0.000000 |
+| 0 | [10-asset-baseline] Universe expanded 5->10 assets (PHASE1_S | 0.000000 |
+| 0 | [10-asset-baseline-corrected] No-Hurst baseline; Hurst=0.3 w | 0.000000 |
 
 ## TFS-Targeted Experiments
 

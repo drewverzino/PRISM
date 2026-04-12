@@ -1,9 +1,9 @@
 # CTS Signal History
-**Type:** experiments  **Updated:** 2026-04-08  
+**Type:** experiments  **Updated:** 2026-04-12  
 **Tags:** #cts #ic #signal #experiments
 
 ## Summary
-CTS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0629 → 0.0464. 37 experiments specifically targeted this book.
+CTS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0629 → 0.0432. 38 experiments specifically targeted this book.
 
 ## IC Progression (kept experiments)
 
@@ -81,6 +81,11 @@ CTS book IC history across all autoresearch sessions. IC range over kept experim
 | 0 | [v4-s18-72] CT recession_momentum VIX EWM span 3->5: CT IC + | 0.046369 |
 | 0 | [v4-s18-73] CT recession_momentum VIX EWM span 5->7: CT IC + | 0.046369 |
 | 0 | [v4-s18-74] CT recession_momentum VIX EWM span 7->10: avg_co | 0.046369 |
+| 0 | [v4-s18-77] CT recession_momentum DXY EWM (span=5) before 21 | 0.043200 |
+| 0 | [v4-s18-79] CT DXY EWM span 5->7: CT IC +0.097->+0.099; comp | 0.043200 |
+| 0 | [v4-s18-85] TF oi_momentum pre-smooth raw OI (span=3) before | 0.043200 |
+| 0 | [10-asset-baseline] Universe expanded 5->10 assets (PHASE1_S | 0.043200 |
+| 0 | [10-asset-baseline-corrected] No-Hurst baseline; Hurst=0.3 w | 0.043200 |
 
 ## CTS-Targeted Experiments
 
@@ -123,6 +128,7 @@ CTS book IC history across all autoresearch sessions. IC range over kept experim
 | [v4-s15-baseline] 3-book TF/CT/FC; CT IC=-0.118 REMOVE_CANDI | keep | v4 migration; veto gate FAILED (CT IC < 0 at 21d); composite -0.092 |
 | [v4-s18-65] FC funding_stability EWM span 3->5 before std: F | keep | Progressive smoothing: span=3 (S18-64) -> span=5 (S18-65); diminishing returns;  |
 | [v4-s18-71] CT recession_momentum VIX EWM smooth (span=3) be | keep | EWM smoothing VIX removes single-day spikes; for 21d contrarian IC, sustained ma |
+| [v4-s18-85] TF oi_momentum pre-smooth raw OI (span=3) before | keep | Pre-smoothing OI before pct_change removes spike-driven pct_change extremes; dif |
 
 ## Cross-references
 - [[architecture/signal_books]]

@@ -179,7 +179,7 @@ def build_signal_page(book: str, all_rows: list[dict]) -> str:
     book_ic_col = f"{book}_ic"
 
     kept_rows = [r for r in all_rows if r.get("status") == "keep"]
-    book_experiments = [r for r in all_rows if book.lower() in r.get("description", "").lower()]
+    book_experiments = [r for r in all_rows if book.lower() in (r.get("description") or "").lower()]
 
     # IC progression from kept rows
     ic_values = []

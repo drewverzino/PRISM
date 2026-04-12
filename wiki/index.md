@@ -10,40 +10,40 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_03]] — 13 experiments run, 5 kept, 8 discarded. - **Branch:** autoresearch/20260404-1342
 - [[experiments/sessions/session_04]] — 13 experiments run, 5 kept, 8 discarded. - **Branch:** autoresearch/20260404-1342
 - [[experiments/sessions/session_05]] — 16 experiments run, 5 kept, 11 discarded. - **Branch:** autoresearch/20260404-1342
-- [[experiments/sessions/session_06]] — 24 experiments run, 7 kept, 17 discarded. - **Branch:** autoresearch/20260404-2100
-- [[experiments/sessions/session_07]] — 8 experiments run, 0 kept, 8 discarded. - 8 experiments run, 0 kept, 2 data-blocked (A.3 adaptive CUSUM, A.2 FGI no-op), 8 discarded
+- [[experiments/sessions/session_06]] — 108 experiments run, 52 kept, 56 discarded. - **Branch:** autoresearch/20260404-2100
+- [[experiments/sessions/session_07]] — 9 experiments run, 0 kept, 8 discarded. - 8 experiments run, 0 kept, 2 data-blocked (A.3 adaptive CUSUM, A.2 FGI no-op), 8 discarded
 - [[experiments/sessions/session_08]] — v4 architecture implementation (Step 0 per `PRISM_v4_implementation_spec.md`). No experiments run —
 - [[experiments/sessions/session_09]] — v4 architecture implementation continuation. Steps 1 and 2 of `PRISM_v4_implementation_spec.md`
 - [[experiments/sessions/session_10]] — v4 architecture Steps 3 and 4 complete. TF (Trend Following) book replaces TFL+TFS.
-- [[experiments/sessions/session_11]] — v4 Steps 5-7: BOCPD (bocpd.py), scalar matrix M (templates.py), adaptive IC window (adaptive_window.py), JS IC weighting (ic_weighting.py). 48 new tests, 837 passing.
-- [[experiments/sessions/session_12]] — v4 Step 8: compute_net_forecast_v4() in combiner.py, blend_v4() in blender.py. phi*ic_weights blending. 18 new tests, 855 passing.
-- [[experiments/sessions/session_13]] — v4 Steps 9+10: CLI wired (run-book/backtest-v4/compare), IS comparison run. v3 Sharpe=1.421 vs v4 Sharpe=0.329 (day-0 baseline, uniform IC weights, expected gap).
-- [[experiments/sessions/session_14]] — Infrastructure: migrated all autoresearch harnesses from v3 4-book (TFL/TFS/CTL/CTS) to v4 3-book (TF/CT/FC). No experiments run. PARAM_BUDGET 15→25. 855 passing tests.
-- [[experiments/sessions/session_15]] — First v4 research cycle. 4 kept experiments (S15-1 to S15-4). Composite -0.092 → -0.0003. All books positive IC for first time: TF=+0.003, CT=+0.057, FC=+0.042. avg_corr 0.194→0.114.
-- [[experiments/sessions/session_16]] — Overnight autonomous research. 4 keeps (S16-1 to S16-4), 11 discards. Composite -0.0003 → +0.0079. All books above 40% rolling IC pct_pos for first time. CT: oi_exhaustion ablated + both gate windows 14d→21d. TF: oi_momentum+xsmom_21d ablated. Key learning: gate momentum horizon must match IC evaluation horizon.
-- [[experiments/sessions/session_17]] — Overnight autonomous research. 7 keeps (S17-0 to S17-7), 16 discards. Composite +0.0079 → +0.0224. Largest single-session improvement in v4. Key wins: TF IC horizon 5d→14d correction (+0.011 composite), 2yr EWM baseline for cycle indicators (dvol_fear, funding_extreme, vrp). avg_corr 0.107→0.100. TF oi_momentum re-enabled + EWM smoothed. Phase 2: TF Track 1 exhausted — all 4 ablation-restores failed at 14d (xsmom_21d, tsmom_63d, btc_leadlag 14d, vol_dispersion sign).
-- [[experiments/sessions/session_18]] — Overnight autonomous research. 25 keeps, 60+ discards. Composite +0.0224 → +0.0360 (+61%). Key wins: DXY EWM pre-smoothing (span=7) before 21d momentum breakthrough (+0.011 CT IC, PBO 0.375→0.125), VIX EWM (span=10), progressive oi_momentum EWM chain (pre+post smooth), tsmom_21d EWM, mvrv 84d percentile rank, FC VRP frac_diff + clip, funding_momentum double EWM. PBO gate CLEARED for first time (0.125 < 0.300). Sharpe 0.435→0.987, CPCV 100%. PBO diagnostic: funding_extreme 7d avg and FC stability EWM both cause PBO regression — both reverted.
-- [[experiments/sessions/session_19]] — v2 addendum integration (manual). TF: 3 active multiplicative scalers (ADX, skewness, convexity) + 2 autoresearch stubs. CT: 3 new active signals (xs_reversal_7d, return_skewness_extreme, drawdown_convexity_extreme) + 1 stub (variance_ratio) + alt mvrv_zscore proxy. Portfolio: net exposure cap ±20%. Risk: per-position stop-loss (-3σ weekly vol). Validation: per-book CPCV gate. 870 tests passing.
-- [[experiments/sessions/session_20]] — v2 addendum autoresearch triage. Catastrophic S19 regression diagnosed (0.036047→0.004094). All 3 CT v2 signals ablated; alt mvrv proxy reverted (≈tsmom_63d); only TF convexity_scaler survived. Final composite 0.036841 (+0.000794 vs S18). Key learning: log-price z-score ≈ tsmom_63d; Hurst estimation broken at 63d window; SUSPICIOUS_IC gate fired correctly on 2 candidates.
-- [[experiments/sessions/session_21]] — 10-asset universe baseline + S21 ablations. Universe expanded 5→10 assets (PHASE1_SYMBOLS). 4/4 validation gates PASS (Sharpe=0.953, CPCV 15/15, PBO=0.250). All 3 planned S21 directions rejected: xs_reversal funding-gate (avg_corr +0.042), return_skewness BTC/ETH (SUSPICIOUS_IC), DFA Hurst coeff=0.3 (composite −0.001). Convexity scaler also ablated on 10-asset (composite −0.002). Net composite: 0.036047 (equivalent to S18 baseline on 10-asset).
-- [[experiments/sessions/session_22]] — HMM feature redesign (infrastructure) + Tier 3 validation. 3 BTC-only features → 5 cross-sectional features. Hierarchical labeling (APMEM→stress, autocorr→trending/choppy). Sanity checks (occupancy). 4/4 gates PASS. **PBO 0.125** (halved from 0.250, matches S18 best). Sharpe +0.953→+0.995.
-- [[experiments/sessions/session_23]] — Model-based signal stubs (infrastructure). TF: GARCH(1,1) standardized residual (weight=0.0). CT: Kalman local level deviation scaler (_KALMAN_COEFF=0.0). FC: Markov-switching carry regime probability (weight=0.0). Baseline preserved: composite 0.036047, 4/4 gates PASS. 897 tests passing (+23).
-- [[experiments/sessions/session_24]] — S24-1 (GARCH in TF, accepted): CPCV 14/15, Sharpe 0.957. S24-2 (MSM in FC, accepted): CPCV 14/15, Sharpe 0.800. Both degraded CPCV from S23 baseline 0.998. Key finding: model-based signals passed IC gates but caused IS-overfit pattern. DSR trial count: 25.
-- [[experiments/sessions/session_25]] — S25-1 (asset-conditional MSM, exclude ETH/SOL): REJECTED. CPCV 13/15, Sharpe 0.732 — worse than S24-2 despite FC IC improving. IC/Sharpe divergence: MSM's negative IC contribution functioned as accidental size suppressor for ETH/SOL. DSR trial count: 26.
-- [[experiments/sessions/session_26]] — S24 revert (GARCH + MSM → weight=0.0). CPCV restored: 15/15, Sharpe 0.998. Full CAGR diagnostic: v4 IS CAGR +6.5% at 15% vol target vs v3 IS CAGR −0.1% (same period). "20% CAGR" figure was stale/pre-revert. Expected OOS CAGR 9–14% depending on vol target. Next: vol target 15%→20% decision, paper trading start.
-- [[experiments/sessions/session_27_signal_saturation]] — 10 experiments run, **0 keeps**. Signal layer saturated for EWM-family changes (S18 left little headroom). Key discovery: session 27 prompt's baseline numbers ("Sharpe 0.45, CAGR +6.5%, PBO 0.125") don't match any current pipeline. Three divergent v4 pipelines (cli.py Sharpe 1.246, evaluate_portfolio.py 0.894, diagnose.py 0.8751) identified as the root cause. Track 2A finding: raising rebal_threshold 0.02→0.03 drops PBO 0.500→0.250 at cost of Sharpe 0.894→0.734 (real regularization lever). Tracks 2B/2C/2D infeasible under existing harness. Directly motivated v5 refactor.
-- [[experiments/sessions/session_28_v5_pipeline_refactor]] — v5 Pipeline Refactor Phase 2. Unifies three divergent v4 pipelines into a single canonical `src/portfolio/pipeline_v4.py`. All three harnesses (cli.py, evaluate_portfolio.py, diagnose.py) now produce identical numbers (Sharpe 1.246381, CAGR +21.7%). Golden regression test pins the extraction to 1e-5 tolerance. 922 tests passing. Phase 3 (daily iteration with full RiskManager + global CUSUM cadence) follows.
-- [[experiments/sessions/session_29_daily_mode_characterization]] — v5 daily-mode characterization. 33 experiments across 7 tracks sweeping cusum_threshold, max_rebal_interval_days, rebal_threshold, base_vol_target. Headline finding: v5 default PBO 0.750 is a single-point pessimum — every other cell in the 4x3 cusum x mi grid has PBO <= 0.500. Best candidate (cusum=0.06, mi=14): Sharpe 1.583, CPCV mean 1.638, PBO 0.375.
-- [[experiments/sessions/session_30_structural_changes]] — S30 structural changes across 5 tracks. Track 1: regime-conditional CUSUM (stress=0.08 damps FTX over-reaction, +0.057 Sharpe). Track 2: Bug 6 fix (RM stop-loss scale mismatch; RM-on crushes PBO to 0.25 but costs ~0.4 CPCV Sharpe). Track 3: base_vol_target=0.26 dominates 0.30 (+0.045 Sharpe, under-leverage beats target-hitting). Track 4: PBO rank-sensitivity is structural (3/8 partitions flip). Track 5: combined_e2_bv26 is new Pareto leader (Sharpe 1.6816, CPCV mean 1.7551, PBO 0.3750). Default flipped. PBO < 0.30 still not met.
+- [[experiments/sessions/session_11]] — v4 Steps 5 through 7 complete. BOCPD changepoint detector, scalar matrix M (3x3),
+- [[experiments/sessions/session_12]] — v4 Step 8 complete. combiner.py gains `compute_net_forecast_v4()` wiring the
+- [[experiments/sessions/session_13]] — Steps 9 and 10 complete. CLI wired for v4 commands. IS backtest comparison run:
+- [[experiments/sessions/session_14]] — Infrastructure session: migrated all autoresearch evaluation harnesses from the v3 4-book
+- [[experiments/sessions/session_15]] — First v4 autoresearch research cycle. Started with all three books having non-positive IC
+- [[experiments/sessions/session_16]] — Overnight autonomous research session following Session 15. Started with composite=+0.0003 (S15 end).
+- [[experiments/sessions/session_17]] — *(no summary)*
+- [[experiments/sessions/session_18]] — Session 18 was an autonomous overnight research run targeting composite metric improvement
+- [[experiments/sessions/session_19]] — Reviewed the PRISM v2 specification addendum against the current v4 architecture.
+- [[experiments/sessions/session_20]] — Discovered that the S19 v2 addendum additions caused a catastrophic composite regression
+- [[experiments/sessions/session_21]] — Primary purpose was establishing the true 10-asset IS baseline after the universe
+- [[experiments/sessions/session_22]] — Redesigned the HMM regime classifier from 3 BTC-only features to 5 cross-sectional
+- [[experiments/sessions/session_23]] — Added one model-based signal stub per book. All stubs are weight=0.0 — they do not
+- [[experiments/sessions/session_24]] — *(no summary)*
+- [[experiments/sessions/session_25]] — *(no summary)*
+- [[experiments/sessions/session_26]] — This session completed three things:
+- [[experiments/sessions/session_27_signal_saturation]] — The session 27 autoresearch run targeted IS Sharpe and CAGR improvement via EWM smoothing
+- [[experiments/sessions/session_28_v5_pipeline_refactor]] — Unifies three previously-divergent v4 portfolio pipelines into a single canonical
+- [[experiments/sessions/session_29_daily_mode_characterization]] — **Discovery session, not target-chasing.** 33 experiments run across 7
+- [[experiments/sessions/session_30_structural_changes]] — **Structural-change session, not pure parameter sweep.** Followed the S30 plan at
 
 ### Signals
-- [[experiments/signals/tf]] — TF (Trend Following) book — v4 architecture. 7 active additive features + 1 stub (garch_std_residual, weight=0.0). All scalers ablated (ADX, skewness, convexity, autocorr, Hurst — all net negative on 10-asset universe). IC horizon 14d. Current IC: **+0.052** (10-asset baseline, S21–S23).
-- [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. 8 active features of 14 (all S19/S20 additions ablated). Kalman scaler stub inactive (_KALMAN_COEFF=0.0). IC horizon 21d. Current IC: **+0.099** (10-asset baseline, S21–S23).
-- [[experiments/signals/fc]] — FC (Funding Carry) book — v4 architecture. 9 features (3 ABLATED; vrp span=504 + frac_diff d=0.4 + clip ±5; funding_momentum double EWM; funding_persistence EWM) + 1 stub (msm_carry_regime, weight=0.0). IC horizon 7d. Current IC: **+0.043** (S21–S23).
-- [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0249. 34 experiments specifically targeted this book. **Retired — merged into CT book in v4.**
-- [[experiments/signals/cts]] — CTS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0629 → 0.1160. 34 experiments specifically targeted this book. **Retired — merged into CT book in v4.**
-- [[experiments/signals/tfl]] — TFL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0672 → 0.0698. 21 experiments specifically targeted this book. **Retired — merged into TF book in v4.**
-- [[experiments/signals/tfs]] — TFS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0094 → 0.0486. 22 experiments specifically targeted this book. **Retired — merged into TF book in v4.**
+- [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. Replaces CTL + CTS from v3.
+- [[experiments/signals/ctl]] — CTL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0232 → 0.0990. 37 experiments specifically targeted this book.
+- [[experiments/signals/cts]] — CTS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0629 → 0.0432. 38 experiments specifically targeted this book.
+- [[experiments/signals/fc]] — FC (Funding Carry) book — v4 architecture. New book with no direct v3 predecessor.
+- [[experiments/signals/tf]] — TF (Trend Following) book — v4 architecture. Replaces TFL + TFS from v3.
+- [[experiments/signals/tfl]] — TFL book IC history across all autoresearch sessions. IC range over kept experiments: 0.0672 → 0.0520. 22 experiments specifically targeted this book.
+- [[experiments/signals/tfs]] — TFS book IC history across all autoresearch sessions. IC range over kept experiments: -0.0094 → 0.0000. 23 experiments specifically targeted this book.
 
 ## Analysis
 - [[analysis/factor_attribution]] — Jensen alpha, factor regressions, rolling betas vs BTC/ETH/SPY.
@@ -59,9 +59,9 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 ## Architecture
 - [[architecture/claude_md_research]] — Research findings extracted from CLAUDE.md during wiki migration. See individual wiki pages for canonical versions.
 - [[architecture/data_layer]] — v4 dual-venue universe: 10 Phase 1 assets (CFM) + 15 Phase 2 assets (Kraken Futures) = 25 total.
-- [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~12-13% due to CUSUM gating, DD scaling, and granularity compression.
-- [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~21%), Choppy (~75%), Stress (~3%). Regime-conditional book weights are fixed templates derived from first principles — never optimized.
-- [[architecture/signal_books]] — *(Populated from memory migration)*
+- [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~15-16% post-v5 unification (was ~12-13% pre-v5 under the simpler evaluate_portfolio.py pipeline).
+- [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~42%), Choppy (~36%), Stress (~21%) — measured on 10-asset IS period after S22 feature redesign. Regime-conditional book weights are fixed templates derived from first principles — never optimized.
+- [[architecture/signal_books]] — v4 architecture: **3 books** (TF, CT, FC) replace v3 4-book (TFL, TFS, CTL, CTS).
 - [[architecture/validation_framework]] — Five-gate validation framework: CPCV → PBO → DSR → Regime stability → Holdout. All gates currently PASS except performance decay (structural, period-concentration driven). Holdout has been touched exactly once.
 
 ## Performance
