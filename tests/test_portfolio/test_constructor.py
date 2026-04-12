@@ -116,6 +116,88 @@ class TestComputeTargetWeights:
         assert result.empty
 
 
+class TestHHIPenalty:
+    """S31 Track 4 — HHI concentration penalty tests."""
+
+    def _base_kwargs(self):
+        return dict(
+            forecasts=pd.Series({"BTC": 0.8, "ETH": 0.3, "SOL": 0.2, "AVAX": 0.1}),
+            conviction=pd.Series({"BTC": 1.0, "ETH": 1.0, "SOL": 1.0, "AVAX": 1.0}),
+            realized_vol=pd.Series({"BTC": 0.80, "ETH": 0.90, "SOL": 1.20, "AVAX": 1.10}),
+            nav=20_000,
+        )
+
+    def test_hhi_penalty_zero_bit_exact(self):
+        """hhi_penalty_weight=0.0 is bit-exact with the default (no kwarg)."""
+        kw = self._base_kwargs()
+        w_default = compute_target_weights(**kw)
+        w_explicit = compute_target_weights(**kw, hhi_penalty_weight=0.0)
+        np.testing.assert_array_equal(
+            w_default.values, w_explicit.values,
+            err_msg="hhi_penalty_weight=0.0 must be bit-exact with no kwarg",
+        )
+
+    def test_hhi_penalty_reduces_gross_leverage_when_concentrated(self):
+        """Penalty reduces gross leverage proportionally to concentration.
+
+        HHI is scale-invariant (uniform scaling doesn't change it), so the
+        penalty's effect is a reduction in gross leverage on concentrated days.
+        Concentrated portfolio (one large asset) should see lower gross leverage
+        than an equal-weight portfolio, relative to the unpenalized case.
+        """
+        # Concentrated: BTC dominates
+        kw_conc = dict(
+            forecasts=pd.Series({"BTC": 0.9, "ETH": 0.05, "SOL": 0.03, "AVAX": 0.02}),
+            conviction=pd.Series({"BTC": 1.0, "ETH": 1.0, "SOL": 1.0, "AVAX": 1.0}),
+            realized_vol=pd.Series({"BTC": 0.80, "ETH": 0.90, "SOL": 1.20, "AVAX": 1.10}),
+            nav=20_000,
+        )
+        # Dispersed: roughly equal across assets
+        kw_disp = dict(
+            forecasts=pd.Series({"BTC": 0.25, "ETH": 0.25, "SOL": 0.25, "AVAX": 0.25}),
+            conviction=pd.Series({"BTC": 1.0, "ETH": 1.0, "SOL": 1.0, "AVAX": 1.0}),
+            realized_vol=pd.Series({"BTC": 0.80, "ETH": 0.90, "SOL": 1.20, "AVAX": 1.10}),
+            nav=20_000,
+        )
+
+        w_conc_no = compute_target_weights(**kw_conc, hhi_penalty_weight=0.0)
+        w_conc_pen = compute_target_weights(**kw_conc, hhi_penalty_weight=0.3)
+        w_disp_no = compute_target_weights(**kw_disp, hhi_penalty_weight=0.0)
+        w_disp_pen = compute_target_weights(**kw_disp, hhi_penalty_weight=0.3)
+
+        gross_conc_no = float(w_conc_no.abs().sum())
+        gross_conc_pen = float(w_conc_pen.abs().sum())
+        gross_disp_no = float(w_disp_no.abs().sum())
+        gross_disp_pen = float(w_disp_pen.abs().sum())
+
+        # Concentrated portfolio should be penalized (leverage reduced)
+        assert gross_conc_pen < gross_conc_no, (
+            f"Concentrated portfolio should be penalized: "
+            f"no_pen={gross_conc_no:.4f}, pen={gross_conc_pen:.4f}"
+        )
+
+        # Reduction ratio should be larger for concentrated than dispersed
+        # (dispersed → excess_hhi ≈ 0, penalty ≈ 1.0, so ratio ≈ 1.0)
+        ratio_conc = gross_conc_pen / (gross_conc_no + 1e-12)
+        ratio_disp = gross_disp_pen / (gross_disp_no + 1e-12)
+        assert ratio_conc < ratio_disp, (
+            f"Concentrated portfolio should be more penalized than dispersed: "
+            f"conc_ratio={ratio_conc:.4f}, disp_ratio={ratio_disp:.4f}"
+        )
+
+    def test_hhi_penalty_clipped_to_half(self):
+        """Extreme penalty is clamped — output weights are at least 50% of unpenalized."""
+        kw = self._base_kwargs()
+        w_no = compute_target_weights(**kw, hhi_penalty_weight=0.0)
+        w_extreme = compute_target_weights(**kw, hhi_penalty_weight=999.0)  # extreme penalty
+
+        # Penalty is clipped to [0.5, 1.0], so w_extreme >= 0.5 * w_no in abs
+        ratio = (w_extreme.abs() / (w_no.abs() + 1e-12)).dropna()
+        assert (ratio >= 0.499).all(), (
+            f"Extreme penalty should be clamped to 0.5 minimum. Ratios: {ratio.to_dict()}"
+        )
+
+
 class TestLedoitWolfCorrelationAdjust:
     def test_no_change_when_low_correlation(self):
         """Uncorrelated returns should not trigger scaling."""

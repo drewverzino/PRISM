@@ -141,6 +141,7 @@ def compute_target_weights(
     max_per_asset: float = 0.30,
     max_gross_leverage: float = 2.0,
     absorption_ratio_z: float | None = None,
+    hhi_penalty_weight: float = 0.0,
 ) -> pd.Series:
     """Compute target portfolio weights for a single date.
 
@@ -175,6 +176,14 @@ def compute_target_weights(
         Absorption ratio z-score for systemic risk scaling. When provided,
         scales down portfolio weights proportionally to the z-score.
         Default None (no absorption scaling applied).
+    hhi_penalty_weight:
+        S31 Track 4. Herfindahl-Hirschman Index concentration penalty applied
+        after the per-asset cap and before the gross leverage cap.
+        Scales all weights by ``(1 - hhi_penalty_weight * excess_hhi / max_excess)``,
+        clamped to [0.5, 1.0]. ``excess_hhi = max(0, HHI - 1/N)`` measures
+        concentration above the equal-weight baseline.
+        Default 0.0 (no penalty, bit-exact with pre-S31 behavior).
+        Retiring tsmom_63d_window (ablated weight=0.0, S16-4) to free budget slot.
 
     Returns
     -------
@@ -202,6 +211,25 @@ def compute_target_weights(
 
     # Per-asset cap
     raw = raw.clip(-max_per_asset, max_per_asset)
+
+    # HHI concentration penalty (S31 Track 4 — default 0.0 = no-op)
+    # Applied after per-asset cap, before gross leverage cap.
+    # Scales all weights by (1 - hhi_penalty_weight * excess_hhi / max_excess),
+    # clamped to [0.5, 1.0]. Penalizes concentrated bets to improve IS/OOS
+    # rank monotonicity (reduce PBO).
+    if hhi_penalty_weight > 0.0:
+        abs_w = raw.abs()
+        gross_pre = abs_w.sum()
+        if gross_pre > 1e-12:
+            n_assets = len(raw)
+            hhi = float((abs_w ** 2).sum()) / float(gross_pre ** 2)
+            hhi_equal = 1.0 / n_assets  # minimum HHI (equal weights)
+            hhi_max = 1.0  # maximum HHI (single asset)
+            excess_hhi = max(0.0, hhi - hhi_equal)
+            max_excess = hhi_max - hhi_equal + 1e-12
+            penalty = 1.0 - hhi_penalty_weight * (excess_hhi / max_excess)
+            penalty = float(np.clip(penalty, 0.5, 1.0))
+            raw = raw * penalty
 
     # Gross leverage cap
     gross = raw.abs().sum()

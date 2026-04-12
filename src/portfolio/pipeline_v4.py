@@ -96,6 +96,7 @@ def run_v4_pipeline(
     enable_risk_manager: bool = False,   # RM fix applied but Sharpe cost too high
     enable_cusum_gating: bool = True,    # Phase 4 default (Sharpe 1.24 -> 1.42)
     enable_daily_mode: bool = True,      # Phase 4 default (behavior-preserving vs weekly when rm/cusum off)
+    hhi_penalty_weight: float = 0.0,    # S31 Track 4: HHI concentration penalty (0.0 = off)
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
@@ -135,6 +136,7 @@ def run_v4_pipeline(
             ic_curation_threshold=ic_curation_threshold,
             enable_risk_manager=enable_risk_manager,
             enable_cusum_gating=enable_cusum_gating,
+            hhi_penalty_weight=hhi_penalty_weight,
             book_scores_override=book_scores_override,
             regime_conditional_cusum=regime_conditional_cusum,
         )
@@ -557,6 +559,7 @@ def _run_daily_mode(
     ic_curation_threshold: float,
     enable_risk_manager: bool,
     enable_cusum_gating: bool,
+    hhi_penalty_weight: float = 0.0,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = None,
 ) -> PipelineResult:
@@ -838,6 +841,7 @@ def _run_daily_mode(
                 vol_target=_BASE_VOL_TARGET_FACTOR * vs,
                 exposure_scalar=exposure,
                 avg_correlation=avg_corr,
+                hhi_penalty_weight=hhi_penalty_weight,
             )
             pre_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
             # Granularity threshold: match weekly mode's frozen-NAV semantics.
@@ -1036,6 +1040,7 @@ def _run_daily_mode(
             "ic_curation_threshold": ic_curation_threshold,
             "enable_risk_manager": enable_risk_manager,
             "enable_cusum_gating": enable_cusum_gating,
+            "hhi_penalty_weight": hhi_penalty_weight,
             "regime_conditional_cusum": regime_conditional_cusum,
             "mode": "daily",
         },
