@@ -30,6 +30,20 @@ from src.data.features import FeatureStore
 
 log = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# S30 combined default — regime-conditional CUSUM with stress-high threshold
+# ---------------------------------------------------------------------------
+# Track 1 found that raising ONLY the stress threshold from 0.06 to 0.08
+# improves IS Sharpe (+0.057), CPCV mean (+0.058), and CPCV std (-0.021)
+# over the static (0.06, 0.06, 0.06) baseline while matching PBO and daily
+# MaxDD. See autoresearch/notes/morning_report_s30.md Track 1 for the full
+# analysis. Exported so external callers can reference the default.
+S30_REGIME_CUSUM: dict[str, float] = {
+    "trending": 0.06,
+    "choppy": 0.06,
+    "stress": 0.08,
+}
+
 
 @dataclass
 class PipelineResult:
@@ -64,27 +78,26 @@ def run_v4_pipeline(
     *,
     nav_start: float = 20_000,
     rebal_threshold: float = 0.02,
-    cusum_threshold: float = 0.05,
+    cusum_threshold: float = 0.06,
     max_rebal_interval_days: int = 14,
     dd_full_exit: float = -0.35,
     dd_exponent: float = 1.5,
     dd_floor: float = 0.10,
-    base_vol_target: float = 0.30,
+    base_vol_target: float = 0.26,
     ic_curation_threshold: float = 0.08,
-    # v5 defaults (Phase 4 revised): daily-iteration mode with global CUSUM
-    # cadence but WITHOUT the RiskManager. The unified daily loop + CUSUM
-    # combination is a strict Sharpe/CAGR improvement over pre-v5 weekly mode
-    # on the IS window (1.42 vs 1.246). The RiskManager has a latent
-    # scale-mismatch bug in its per-position stop-loss (compares unweighted
-    # asset cumret against a weight-scaled threshold), which was not active
-    # in pre-v5 because no v4 pipeline called rm.apply(). Fixing the bug is
-    # a separate piece of work; until then, enable_risk_manager=False keeps
-    # the refactor's Sharpe gain without activating the buggy stop-loss.
-    enable_risk_manager: bool = False,   # pending RM stop-loss semantics fix
+    # v5+S30 defaults: daily-iteration mode with regime-conditional CUSUM
+    # cadence (stress threshold raised to 0.08 for FTX-style damping) and
+    # base_vol_target=0.26 (Track 3: reduces over-leverage into noise, giving
+    # +0.045 Sharpe, +0.064 CPCV mean, +1.21pp MaxDD vs 0.30). RM off: the
+    # S30 Track 2 Bug 6 fix is applied in risk.py but RM-on drops CPCV mean
+    # Sharpe by ~0.4, so it stays disabled pending RM design rework (S31+).
+    # See autoresearch/notes/morning_report_s30.md for the full analysis.
+    enable_risk_manager: bool = False,   # RM fix applied but Sharpe cost too high
     enable_cusum_gating: bool = True,    # Phase 4 default (Sharpe 1.24 -> 1.42)
     enable_daily_mode: bool = True,      # Phase 4 default (behavior-preserving vs weekly when rm/cusum off)
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
+    regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
     log_prefix: str = "v4",
 ) -> PipelineResult:
     """Run the v4 portfolio pipeline and return a PipelineResult.
@@ -97,6 +110,14 @@ def run_v4_pipeline(
         If provided, skips book computation and uses these scores instead.
         Used by ablation studies in autoresearch/diagnose.py to zero out
         individual books and measure marginal contribution.
+    regime_conditional_cusum:
+        S30 Track 1. Map of regime name (``"trending"`` / ``"choppy"`` /
+        ``"stress"``) to CUSUM threshold. When provided (and
+        ``enable_cusum_gating=True``), the static ``cusum_threshold`` is
+        ignored and CUSUM events are computed with a per-day threshold driven
+        by the dominant regime state from the blended posterior. When ``None``,
+        the pipeline uses the static CUSUM path (bit-exact with pre-S30).
+        Defaults to ``S30_REGIME_CUSUM`` (stress=0.08, trending=choppy=0.06).
     """
     if enable_daily_mode:
         return _run_daily_mode(
@@ -113,6 +134,7 @@ def run_v4_pipeline(
             enable_risk_manager=enable_risk_manager,
             enable_cusum_gating=enable_cusum_gating,
             book_scores_override=book_scores_override,
+            regime_conditional_cusum=regime_conditional_cusum,
         )
 
     return _run_weekly_mode(
@@ -376,6 +398,113 @@ def _precompute_cusum_events(
     return symmetric_cusum_filter(btc_returns, threshold=cusum_threshold)
 
 
+def _precompute_regime_conditional_cusum(
+    fs: FeatureStore,
+    blended_posterior: pd.DataFrame,
+    thresholds: dict[str, float],
+) -> pd.Index:
+    """Pre-compute CUSUM events with a regime-conditional threshold (S30 Track 1).
+
+    For each day, looks up the dominant regime state from ``blended_posterior``
+    (argmax over ``p_trending``, ``p_choppy``, ``p_stress``), applies the
+    corresponding threshold from ``thresholds``, and fires an event if the
+    running BTC symmetric CUSUM state breaches it.
+
+    The CUSUM accumulator is stateful across regime changes: ``s_pos`` and
+    ``s_neg`` carry across days regardless of which regime is active. Only the
+    threshold that they are compared against is looked up fresh each day. This
+    matches ``symmetric_cusum_filter``'s semantics when the regime is constant,
+    so uniform thresholds reproduce the static path exactly.
+
+    Hypothesis (S29 Track 5): CUSUM events cluster ~1.57× in stress regimes
+    and ~0.77× in trending regimes at the static ``0.05`` threshold. Raising
+    the threshold in stress damps the FTX-style over-reaction; lowering it in
+    trending reacts faster to rally starts. See
+    ``autoresearch/prompts/session30_post_s29_research_plan.md`` Track 1.
+
+    Parameters
+    ----------
+    fs:
+        FeatureStore for loading BTC log returns.
+    blended_posterior:
+        Output of ``RegimeBlender.blend_v4()``, with columns
+        ``["p_trending", "p_choppy", "p_stress", "exposure_scalar"]``.
+        Indexed by date.
+    thresholds:
+        Regime-name to CUSUM threshold. Keys must be ``"trending"``,
+        ``"choppy"``, ``"stress"``. Missing keys fall back to the
+        ``choppy`` threshold (the most common regime on BTC's IS window).
+
+    Returns
+    -------
+    pd.DatetimeIndex
+        Dates on which the regime-conditional CUSUM filter fires.
+
+    Notes
+    -----
+    Bit-exactness: when ``thresholds`` is uniform
+    (e.g. ``{"trending": 0.06, "choppy": 0.06, "stress": 0.06}``), the
+    returned events match ``_precompute_cusum_events(fs, 0.06)`` exactly,
+    because the per-date threshold lookup always returns the same value.
+
+    Return type: ``pd.Index`` (NOT ``pd.DatetimeIndex``). This matches
+    :func:`src.portfolio.cusum.symmetric_cusum_filter`'s return type. Wrapping
+    in ``pd.DatetimeIndex(...)`` at this layer would coerce the Timestamps via
+    ``pd.to_datetime``, which produces subtly different hash-equivalence
+    semantics than the raw Timestamps from ``returns.index``. Downstream code
+    uses ``dt in cusum_event_set`` (where ``dt`` comes from ``net_forecast.index``),
+    and a coerced-vs-raw mismatch silently breaks membership lookup even when
+    the two Index objects print equal.
+    """
+    btc_returns = fs.log_returns("BTC", horizon=1).dropna()
+
+    # Build a Timestamp → regime_name dict for O(1) per-day threshold lookup.
+    # blended_posterior.index comes from RuleBasedClassifier().compute(fs) which
+    # returns a DATE-STRING index (per rule_based.py.compute's docstring), while
+    # btc_returns.index is a pd.DatetimeIndex of Timestamps. A naive membership
+    # check `t in dominant_regime.index` silently returns False for every day,
+    # causing the function to collapse to `default_thresh` for every iteration
+    # (bit-exact-with-static-choppy but regime-unconditional). We normalize by
+    # converting the blended_posterior index to Timestamps on the way into a dict.
+    regime_cols = ["p_trending", "p_choppy", "p_stress"]
+    _col_to_name = {"p_trending": "trending", "p_choppy": "choppy", "p_stress": "stress"}
+    dominant_col = blended_posterior[regime_cols].idxmax(axis=1)
+    dominant_regime = dominant_col.map(_col_to_name)
+
+    dominant_regime_map: dict[pd.Timestamp, str] = {}
+    for date_label, regime_name in dominant_regime.items():
+        dominant_regime_map[pd.Timestamp(date_label)] = regime_name
+
+    default_thresh = float(thresholds.get("choppy", 0.05))
+
+    t_events: list = []
+    s_pos = 0.0
+    s_neg = 0.0
+
+    for t, r in btc_returns.items():
+        if np.isnan(r):
+            continue
+        s_pos = max(0.0, s_pos + r)
+        s_neg = min(0.0, s_neg + r)
+
+        # pd.Timestamp(t) is idempotent when t is already a Timestamp but handles
+        # the rare case where the index contains numpy datetime64 values.
+        regime_name = dominant_regime_map.get(pd.Timestamp(t))
+        if regime_name is not None:
+            thresh = float(thresholds.get(regime_name, default_thresh))
+        else:
+            thresh = default_thresh
+
+        if s_pos > thresh:
+            s_pos = 0.0
+            t_events.append(t)
+        elif s_neg < -thresh:
+            s_neg = 0.0
+            t_events.append(t)
+
+    return pd.Index(t_events)
+
+
 def _precompute_portfolio_vol_proxy(
     returns_panel: pd.DataFrame,
     window_5d: int = 5,
@@ -426,6 +555,7 @@ def _run_daily_mode(
     enable_risk_manager: bool,
     enable_cusum_gating: bool,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
+    regime_conditional_cusum: Optional[dict[str, float]] = None,
 ) -> PipelineResult:
     """Daily-iteration pipeline with full RiskManager and global CUSUM cadence.
 
@@ -529,10 +659,20 @@ def _run_daily_mode(
     )
 
     # === NEW in daily mode: CUSUM + portfolio vol proxies + parkinson panel ===
-    cusum_events = (
-        _precompute_cusum_events(fs, cusum_threshold)
-        if enable_cusum_gating else pd.DatetimeIndex([])
-    )
+    # S30 Track 1: route to the regime-conditional CUSUM path when a regime
+    # threshold dict is provided. Falls back to the static filter otherwise
+    # (bit-exact with pre-S30). The regime-conditional path consumes the
+    # blended_posterior computed above (line ~497), so its dispatch must
+    # happen after blended_posterior is built.
+    if enable_cusum_gating:
+        if regime_conditional_cusum is not None:
+            cusum_events = _precompute_regime_conditional_cusum(
+                fs, blended_posterior, regime_conditional_cusum,
+            )
+        else:
+            cusum_events = _precompute_cusum_events(fs, cusum_threshold)
+    else:
+        cusum_events = pd.DatetimeIndex([])
     cusum_event_set = set(cusum_events)
 
     port_vol_5d_series, port_vol_60d_series = _precompute_portfolio_vol_proxy(returns_panel)
@@ -891,6 +1031,7 @@ def _run_daily_mode(
             "ic_curation_threshold": ic_curation_threshold,
             "enable_risk_manager": enable_risk_manager,
             "enable_cusum_gating": enable_cusum_gating,
+            "regime_conditional_cusum": regime_conditional_cusum,
             "mode": "daily",
         },
     )

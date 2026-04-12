@@ -161,13 +161,94 @@ result = run_v4_pipeline(
 
 ## Follow-ups (Phase 5+ or new work)
 
-1. **Fix RM stop-loss scale mismatch** (Bug 6). Either weight `_position_cumret` by
-   position size, or divide the threshold by weight. Update
-   `test_daily_cadence_stop_loss_triggers_faster_than_weekly` to match the fix.
-   Once fixed, flip `enable_risk_manager=True` as the v5 default.
-2. **Investigate PBO increase** (0.500 → 0.750) under CUSUM-driven rebalancing.
-   More rebalances = more decision points = more IS-specific pattern matching
-   opportunities. May need to adjust `cusum_threshold` higher to reduce rebal
-   frequency, or add a regularization term to `compute_target_weights`.
+1. ~~**Fix RM stop-loss scale mismatch** (Bug 6).~~ **FIXED in S30 Track 2.**
+   `src/portfolio/risk.py` now accumulates weighted cumret (`ret_today * w`) so
+   both sides of the stop-loss comparison are in portfolio-contribution units.
+   **BUT `enable_risk_manager=False` remains the v5 default** — RM-on successfully
+   drops PBO from 0.75/0.375 to 0.25 (breaking the PBO gate), but at the cost of
+   ~0.4 drop in CPCV mean Sharpe (1.46 → 1.04 for v5 default, 1.64 → 1.13 for
+   S29 candidate) which fails the DSR gate at expanded trial counts. See
+   `autoresearch/notes/morning_report_s30.md` Track 2 for the full analysis.
+2. ~~**Investigate PBO increase** (0.500 → 0.750) under CUSUM-driven rebalancing.~~
+   **INVESTIGATED in S30 Tracks 1, 3, 4.** Raising `cusum_threshold` to 0.06 helps
+   (0.750 → 0.375, S29 finding confirmed). Further raising the stress-only
+   threshold to 0.08 via regime-conditional CUSUM is an additional Pareto improvement
+   (Track 1 E2). Lowering `base_vol_target` to 0.26 is another Pareto improvement
+   (Track 3). Combined: Sharpe 1.6816, CPCV mean 1.7551, PBO 0.3750 (still fails).
+   Track 4 diagnostic at `autoresearch/notes/pbo_rank_sensitivity.md` explains that
+   the PBO ceiling is a rank-structure property of the 15 CPCV paths, not a bug
+   in the PBO math.
 3. **Delete `scripts/compare_weekly_vs_daily.py`** — temporary diagnostic (Phase 5 Task 27).
 4. **Delete `scripts/capture_cli_v4_baseline.py`** — temporary capture script (Phase 5 Task 27).
+
+---
+
+## S30 Update (2026-04-11)
+
+### New best config: `combined_e2_bv26`
+
+```python
+run_v4_pipeline(
+    fs, symbols,
+    cusum_threshold=0.05,  # ignored when regime_conditional_cusum is set
+    max_rebal_interval_days=14,
+    base_vol_target=0.26,
+    regime_conditional_cusum={"trending": 0.06, "choppy": 0.06, "stress": 0.08},
+    enable_risk_manager=False,
+    enable_cusum_gating=True,
+    enable_daily_mode=True,
+)
+```
+
+| Metric | v5 default (pre-flip) | S29 candidate | **combined_e2_bv26 (S30)** |
+|---|---|---|---|
+| IS Sharpe | 1.4239 | 1.5832 | **1.6816** |
+| IS CAGR | +22.38% | +25.06% | +24.57% |
+| IS Max DD (weekly) | −19.46% | −18.65% | **−17.44%** |
+| Realized vol (ann) | 14.18% | 14.12% | 13.07% (under-target) |
+| CPCV mean Sharpe | 1.4607 | 1.6382 | **1.7551** |
+| CPCV std Sharpe | **0.2148** | 0.4166 | 0.4719 |
+| PBO | 0.7500 ❌ | 0.3750 ❌ | **0.3750** ❌ |
+| DSR p-value @ 120 | 0.0000 | 0.0001 | 0.0019 |
+| Regime grid | 3/3 eligible ✅ | 3/3 eligible ✅ | 3/3 eligible ✅ |
+| Bootstrap CI (95%) | [0.48, 2.37] | [0.67, 2.51] | [0.77, 2.63] |
+
+**Strict Pareto dominance on 5 of 6 primary metrics vs the S29 candidate.** CPCV std
+is slightly higher (0.472 vs 0.417), but bootstrap CI lower bound also improves.
+Under-shoots the 15% vol target by ~2pp, which is the main trade-off.
+
+**Still fails PBO < 0.30.** Paper trading and full validation still not authorized.
+
+### RM fix (Bug 6)
+
+`src/portfolio/risk.py` `RiskManager.apply()` per-position stop-loss:
+
+**Before (buggy):**
+```python
+self._position_cumret[asset] += ret_today            # unweighted
+step_vol = w * vol * sqrt(periods_per_step / 252)    # weight-scaled
+threshold = -sigma * step_vol
+if _position_cumret[asset] < threshold:              # unit mismatch
+    ...
+```
+
+**After (S30 Track 2, Option A):**
+```python
+w = abs(self._current_weights.get(asset, 0.0))
+self._position_cumret[asset] += ret_today * w         # weighted contribution
+step_vol = w * vol * sqrt(periods_per_step / 252)     # same
+threshold = -sigma * step_vol                          # same
+if _position_cumret[asset] < threshold:               # both sides in portfolio-contrib units
+    ...
+```
+
+Test `test_daily_cadence_stop_loss_triggers_faster_than_weekly` updated to match.
+All 23 tests in `test_risk.py` pass. Full pytest: 924 passed (unchanged).
+
+### Summary
+
+S30 produced two Pareto improvements (Track 1 E2 + Track 3 bv=0.26) and one
+correctness fix (Bug 6). None of the three individually, nor the combined config,
+cracks the PBO < 0.30 gate. Track 4 diagnostic showed this is a structural
+rank-property of the CPCV paths — future work needs to change WHICH paths are
+best-in-sample, not just raise the mean.

@@ -182,17 +182,29 @@ class TestRiskManagerDailyStopLoss:
     The pre-v5 `apply()` hardcoded `weekly_vol = w * vol * sqrt(7/252)` which is
     wrong by a factor of sqrt(7) at daily cadence. The v5 fix adds a
     `periods_per_step: int = 7` parameter; the daily-mode pipeline passes 1.
+
+    S30 Track 2 (Bug 6 fix): `_position_cumret` now accumulates the WEIGHTED
+    asset return so both sides of the comparison are in portfolio-contribution
+    units. Pre-S30 the cumret was unweighted while the threshold was weight-
+    scaled, producing stop-outs that were ~1/w× too tight.
     """
 
     def test_daily_cadence_stop_loss_triggers_faster_than_weekly(self):
-        """At periods_per_step=1, the stop-loss threshold is ~sqrt(7) tighter than weekly."""
-        # Daily cadence: threshold = 3 * 0.5 * 0.80 * sqrt(1/252) ≈ 0.0756
+        """At periods_per_step=1 the stop-loss fires on a long sequence of small losses.
+
+        S30 Track 2 semantics:
+          step_vol  = w × asset_vol × sqrt(1/252)
+                    = 0.5 × 0.80 × sqrt(1/252) ≈ 0.0252
+          threshold = -3 × step_vol ≈ -0.0756
+          weighted daily contribution per -1% move = -0.01 × 0.5 = -0.005
+          days to cross = 0.0756 / 0.005 ≈ 16
+        """
         rm_daily = RiskManager(initial_nav=10_000, stop_loss_sigma=3.0)
         weights_daily = pd.Series({"BTC": 0.5})
         rm_daily.notify_rebalance(weights_daily)
 
         adjusted = weights_daily.copy()
-        for _day in range(12):  # -0.12 cumret, should cross -0.0756
+        for _day in range(20):  # enough to cross the -0.0756 weighted threshold
             asset_rets = pd.Series({"BTC": -0.01})
             realized_vol = pd.Series({"BTC": 0.80})
             adjusted = rm_daily.apply(
@@ -205,13 +217,20 @@ class TestRiskManagerDailyStopLoss:
                 break
 
         assert adjusted["BTC"] == 0.0, (
-            "Daily cadence stop-loss should fire before 12 days of -1% daily returns"
+            "Daily cadence stop-loss should fire within 20 days of -1% daily returns "
+            "(weighted threshold -0.0756 vs weighted daily step -0.005)"
         )
         assert "BTC" in rm_daily._stopped_out
 
     def test_weekly_cadence_default_behavior_unchanged(self):
-        """At periods_per_step=7 (default), a single -10% weekly move does not trigger stop-loss."""
-        # Weekly cadence: threshold = 3 * 0.5 * 0.80 * sqrt(7/252) ≈ 0.200
+        """At periods_per_step=7 (default), a single -10% weekly move does not trigger stop-loss.
+
+        Weekly cadence:
+          step_vol  = 0.5 × 0.80 × sqrt(7/252) ≈ 0.0667
+          threshold = -3 × 0.0667 ≈ -0.200
+          weighted single-bar move = -0.10 × 0.5 = -0.05
+          -0.05 > -0.200 → no stop-out
+        """
         rm_weekly = RiskManager(initial_nav=10_000, stop_loss_sigma=3.0)
         weights = pd.Series({"BTC": 0.5})
         rm_weekly.notify_rebalance(weights)
@@ -223,6 +242,6 @@ class TestRiskManagerDailyStopLoss:
             asset_returns=asset_rets,
             realized_vol=realized_vol,
         )
-        # Default periods_per_step=7: threshold ~-0.200, cumret -0.10 → no stop-out
+        # Default periods_per_step=7: threshold ~-0.200, weighted cumret -0.05 → no stop-out
         assert adjusted["BTC"] > 0.0
         assert "BTC" not in rm_weekly._stopped_out

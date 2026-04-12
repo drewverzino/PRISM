@@ -240,24 +240,38 @@ class RiskManager:
                     if asset_returns[asset] < self.single_asset_loss_threshold:
                         adjusted[asset] = 0.0
 
-        # --- 5. Per-position stop-loss (v2 addendum) ---
-        # Update cumulative log-returns since last rebalance, then check each
-        # position against its -3σ weekly vol threshold.
-        # Only runs if asset_returns and realized_vol are provided.
+        # --- 5. Per-position stop-loss (v2 addendum, S30 Track 2 fix) ---
+        # Track each position's WEIGHTED cumulative log-return contribution to
+        # portfolio P&L since the last rebalance, then compare against a 3σ
+        # threshold on that same portfolio-contribution scale.
+        #
+        # S30 Track 2 fix (Bug 6 from v5_baselines.md): the pre-S30 code
+        # accumulated the UNWEIGHTED asset return (`ret_today`) into
+        # `_position_cumret`, but compared it against a WEIGHT-SCALED threshold
+        # (`w * vol * sqrt(step/252)`). The two sides were in incompatible units:
+        # an asset cumret of -0.10 would stop out a 10% position against a
+        # threshold of roughly -0.0945% NAV — 10× too tight for routine 1-2%
+        # daily moves. The fix is to weight the cumret by the position size,
+        # so both `_position_cumret[asset]` and `threshold` are expressed in
+        # portfolio-contribution units.
         if asset_returns is not None and realized_vol is not None:
             for asset in adjusted.index:
                 if asset in self._stopped_out:
                     adjusted[asset] = 0.0
                     continue
                 ret_today = float(asset_returns.get(asset, 0.0))
-                self._position_cumret[asset] = (
-                    self._position_cumret.get(asset, 0.0) + ret_today
-                )
-                # Expected vol over `periods_per_step` days:
-                #   step_vol = |weight| × asset_vol × sqrt(periods_per_step / 252)
-                # At the default 7 this is the pre-v5 weekly threshold. v5 daily
-                # mode passes periods_per_step=1 to get the correct daily threshold.
                 w = abs(float(self._current_weights.get(asset, 0.0)))
+                # Weighted contribution to portfolio return over the step.
+                # Weight is fixed within a rebalance period (reset in
+                # notify_rebalance), so this accumulation is self-consistent.
+                self._position_cumret[asset] = (
+                    self._position_cumret.get(asset, 0.0) + ret_today * w
+                )
+                # Expected vol over `periods_per_step` days, in portfolio
+                # contribution units:
+                #   step_vol = w × asset_vol × sqrt(periods_per_step / 252)
+                # At the default 7 this is the pre-v5 weekly threshold scale.
+                # v5 daily mode passes periods_per_step=1 for the per-day threshold.
                 vol = float(realized_vol.get(asset, 0.5))
                 step_vol = w * vol * np.sqrt(float(periods_per_step) / 252.0)
                 threshold = -self.stop_loss_sigma * step_vol

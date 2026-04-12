@@ -1,0 +1,245 @@
+{
+  "timestamp": "2026-04-11T23:16:22",
+  "track": "S30 Track 1 \u2014 Regime-conditional CUSUM",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "experiments": {
+    "E1_static_control": {
+      "label": "E1_static_control",
+      "thresholds": {
+        "trending": 0.06,
+        "choppy": 0.06,
+        "stress": 0.06
+      },
+      "rationale": "Static control (matches S29 candidate)",
+      "is_sharpe": 1.583223,
+      "is_cagr": 0.250589,
+      "is_max_dd_weekly": -0.186471,
+      "is_max_dd_daily": -0.250397,
+      "is_realized_vol": 0.14124,
+      "n_rebals": 278,
+      "n_weeks": 247,
+      "n_cusum_events": 313,
+      "cpcv": {
+        "mean_sharpe": 1.638159,
+        "std_sharpe": 0.416568,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "event_density": {
+        "trending": 0.0,
+        "choppy": 0.0,
+        "stress": 0.0,
+        "n_events_by_regime": {
+          "trending": 0,
+          "choppy": 0,
+          "stress": 0
+        },
+        "n_days_by_regime": {
+          "trending": 289,
+          "choppy": 1427,
+          "stress": 115
+        }
+      },
+      "hard_stop_pbo_over_adapt": false,
+      "elapsed_sec": 21.04
+    },
+    "E2_stress_high": {
+      "label": "E2_stress_high",
+      "thresholds": {
+        "trending": 0.06,
+        "choppy": 0.06,
+        "stress": 0.08
+      },
+      "rationale": "Damp stress over-reactivity only",
+      "is_sharpe": 1.640636,
+      "is_cagr": 0.256313,
+      "is_max_dd_weekly": -0.186471,
+      "is_max_dd_daily": -0.250397,
+      "is_realized_vol": 0.139081,
+      "n_rebals": 275,
+      "n_weeks": 247,
+      "n_cusum_events": 303,
+      "cpcv": {
+        "mean_sharpe": 1.696577,
+        "std_sharpe": 0.395709,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "event_density": {
+        "trending": 0.0,
+        "choppy": 0.0,
+        "stress": 0.0,
+        "n_events_by_regime": {
+          "trending": 0,
+          "choppy": 0,
+          "stress": 0
+        },
+        "n_days_by_regime": {
+          "trending": 289,
+          "choppy": 1427,
+          "stress": 115
+        }
+      },
+      "hard_stop_pbo_over_adapt": false,
+      "elapsed_sec": 18.36
+    },
+    "E3_hypothesis": {
+      "label": "E3_hypothesis",
+      "thresholds": {
+        "trending": 0.05,
+        "choppy": 0.06,
+        "stress": 0.08
+      },
+      "rationale": "Hypothesis exactly (S29 Track 5 causal story)",
+      "is_sharpe": 1.563886,
+      "is_cagr": 0.245554,
+      "is_max_dd_weekly": -0.186471,
+      "is_max_dd_daily": -0.250397,
+      "is_realized_vol": 0.140407,
+      "n_rebals": 283,
+      "n_weeks": 247,
+      "n_cusum_events": 316,
+      "cpcv": {
+        "mean_sharpe": 1.624995,
+        "std_sharpe": 0.398315,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "event_density": {
+        "trending": 0.0,
+        "choppy": 0.0,
+        "stress": 0.0,
+        "n_events_by_regime": {
+          "trending": 0,
+          "choppy": 0,
+          "stress": 0
+        },
+        "n_days_by_regime": {
+          "trending": 289,
+          "choppy": 1427,
+          "stress": 115
+        }
+      },
+      "hard_stop_pbo_over_adapt": false,
+      "elapsed_sec": 20.28
+    },
+    "E4_strong_asymmetric": {
+      "label": "E4_strong_asymmetric",
+      "thresholds": {
+        "trending": 0.04,
+        "choppy": 0.06,
+        "stress": 0.1
+      },
+      "rationale": "Aggressive asymmetric variant",
+      "is_sharpe": 1.59108,
+      "is_cagr": 0.251215,
+      "is_max_dd_weekly": -0.186471,
+      "is_max_dd_daily": -0.250397,
+      "is_realized_vol": 0.140857,
+      "n_rebals": 298,
+      "n_weeks": 247,
+      "n_cusum_events": 332,
+      "cpcv": {
+        "mean_sharpe": 1.651256,
+        "std_sharpe": 0.395436,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "event_density": {
+        "trending": 0.0,
+        "choppy": 0.0,
+        "stress": 0.0,
+        "n_events_by_regime": {
+          "trending": 0,
+          "choppy": 0,
+          "stress": 0
+        },
+        "n_days_by_regime": {
+          "trending": 289,
+          "choppy": 1427,
+          "stress": 115
+        }
+      },
+      "hard_stop_pbo_over_adapt": false,
+      "elapsed_sec": 23.79
+    },
+    "E5_monotone_reverse_falsifier": {
+      "label": "E5_monotone_reverse_falsifier",
+      "thresholds": {
+        "trending": 0.08,
+        "choppy": 0.06,
+        "stress": 0.04
+      },
+      "rationale": "FALSIFIER: if this wins, hypothesis is wrong",
+      "is_sharpe": 1.49695,
+      "is_cagr": 0.227017,
+      "is_max_dd_weekly": -0.186471,
+      "is_max_dd_daily": -0.250397,
+      "is_realized_vol": 0.136669,
+      "n_rebals": 277,
+      "n_weeks": 247,
+      "n_cusum_events": 313,
+      "cpcv": {
+        "mean_sharpe": 1.551582,
+        "std_sharpe": 0.437856,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "event_density": {
+        "trending": 0.0,
+        "choppy": 0.0,
+        "stress": 0.0,
+        "n_events_by_regime": {
+          "trending": 0,
+          "choppy": 0,
+          "stress": 0
+        },
+        "n_days_by_regime": {
+          "trending": 289,
+          "choppy": 1427,
+          "stress": 115
+        }
+      },
+      "hard_stop_pbo_over_adapt": false,
+      "elapsed_sec": 24.54
+    }
+  },
+  "decision_notes": [
+    "TRACK 1 INCONCLUSIVE: neither E3 nor E4 dominates E1 on both Sharpe and daily MaxDD. Hypothesis not supported \u2014 E1 is still best."
+  ]
+}

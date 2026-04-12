@@ -1,0 +1,130 @@
+{
+  "timestamp": "2026-04-11T23:23:22",
+  "track": "S30 Track 2 \u2014 RM validation after Bug 6 fix",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "results": {
+    "v5_default_rm_off": {
+      "label": "v5_default_rm_off",
+      "kwargs": {
+        "cusum_threshold": 0.05,
+        "max_rebal_interval_days": 14,
+        "enable_risk_manager": false
+      },
+      "is_sharpe": 1.423892,
+      "is_cagr": 0.223796,
+      "is_max_dd_weekly": -0.194616,
+      "is_max_dd_daily": -0.281659,
+      "is_realized_vol": 0.141835,
+      "n_rebals": 328,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.460724,
+        "std_sharpe": 0.2148,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.75,
+        "passed": false
+      },
+      "hard_stop_cpcv_pct_positive": false,
+      "elapsed_sec": 36.87
+    },
+    "v5_default_rm_on": {
+      "label": "v5_default_rm_on",
+      "kwargs": {
+        "cusum_threshold": 0.05,
+        "max_rebal_interval_days": 14,
+        "enable_risk_manager": true
+      },
+      "is_sharpe": 1.037623,
+      "is_cagr": 0.139522,
+      "is_max_dd_weekly": -0.191456,
+      "is_max_dd_daily": -0.237938,
+      "is_realized_vol": 0.125873,
+      "n_rebals": 330,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.043151,
+        "std_sharpe": 0.4033,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.25,
+        "passed": true
+      },
+      "hard_stop_cpcv_pct_positive": false,
+      "elapsed_sec": 42.77
+    },
+    "s29_candidate_rm_off": {
+      "label": "s29_candidate_rm_off",
+      "kwargs": {
+        "cusum_threshold": 0.06,
+        "max_rebal_interval_days": 14,
+        "enable_risk_manager": false
+      },
+      "is_sharpe": 1.583223,
+      "is_cagr": 0.250589,
+      "is_max_dd_weekly": -0.186471,
+      "is_max_dd_daily": -0.250397,
+      "is_realized_vol": 0.14124,
+      "n_rebals": 278,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.638159,
+        "std_sharpe": 0.416568,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "hard_stop_cpcv_pct_positive": false,
+      "elapsed_sec": 36.65
+    },
+    "s29_candidate_rm_on": {
+      "label": "s29_candidate_rm_on",
+      "kwargs": {
+        "cusum_threshold": 0.06,
+        "max_rebal_interval_days": 14,
+        "enable_risk_manager": true
+      },
+      "is_sharpe": 1.101681,
+      "is_cagr": 0.149095,
+      "is_max_dd_weekly": -0.182423,
+      "is_max_dd_daily": -0.220487,
+      "is_realized_vol": 0.126148,
+      "n_rebals": 279,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.127514,
+        "std_sharpe": 0.402729,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.25,
+        "passed": true
+      },
+      "hard_stop_cpcv_pct_positive": false,
+      "elapsed_sec": 38.75
+    }
+  }
+}

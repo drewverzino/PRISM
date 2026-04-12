@@ -403,3 +403,157 @@ class TestDailyMode:
         assert result.config["mode"] == "daily"
         assert result.config["enable_risk_manager"] is True
         assert result.config["enable_cusum_gating"] is True
+
+
+# ---------------------------------------------------------------------------
+# S30 Track 1 — Regime-conditional CUSUM tests
+# ---------------------------------------------------------------------------
+
+@pytest.mark.integration
+class TestRegimeConditionalCusum:
+    """S30 Track 1 — regime-conditional CUSUM threshold.
+
+    Verifies three invariants for the new ``regime_conditional_cusum`` kwarg:
+    1. ``None`` reproduces the static CUSUM path bit-exactly.
+    2. A uniform threshold (all three regimes equal to X) reproduces
+       ``cusum_threshold=X`` bit-exactly.
+    3. Different thresholds per regime produce different event densities
+       on days when that regime is dominant (directional check).
+
+    Marked ``integration`` because each test runs the full v5 pipeline
+    over the IS window.
+    """
+
+    def test_regime_conditional_cusum_none_bit_exact_with_static(self, is_window_fs):
+        """regime_conditional_cusum=None must produce identical results to the static path.
+
+        This verifies that explicitly passing None disables regime-conditional
+        CUSUM and falls back to the static ``cusum_threshold`` path. Both calls
+        explicitly pass None (since the S30 default is now the S30_REGIME_CUSUM
+        dict, not None).
+        """
+        cfg = dict(
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=True,
+            cusum_threshold=0.05,
+            max_rebal_interval_days=14,
+            regime_conditional_cusum=None,  # explicit static path
+        )
+        r_implicit = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), **cfg)
+        r_explicit = run_v4_pipeline(
+            is_window_fs, list(DEFAULT_SYMBOLS),
+            **cfg,
+        )
+
+        assert len(r_implicit.cusum_events) == len(r_explicit.cusum_events)
+        assert (r_implicit.cusum_events == r_explicit.cusum_events).all()
+        np.testing.assert_allclose(
+            np.asarray(r_implicit.daily_returns.values, dtype=float),
+            np.asarray(r_explicit.daily_returns.values, dtype=float),
+            atol=1e-12,
+            err_msg="None kwarg not bit-exact with static CUSUM path",
+        )
+        # Weekly returns too (the aggregated gate metric)
+        np.testing.assert_allclose(
+            np.asarray(r_implicit.weekly_returns.values, dtype=float),
+            np.asarray(r_explicit.weekly_returns.values, dtype=float),
+            atol=1e-12,
+        )
+
+    def test_regime_conditional_cusum_uniform_bit_exact_with_static(self, is_window_fs):
+        """Uniform thresholds {trending: X, choppy: X, stress: X} must reproduce
+        cusum_threshold=X bit-exactly.
+
+        This is the "uniform collapses to static" gate. It guarantees that
+        the regime-conditional CUSUM loop is a strict generalization of the
+        symmetric CUSUM filter when the per-day threshold lookup is constant.
+        """
+        X = 0.06
+        uniform = {"trending": X, "choppy": X, "stress": X}
+        cfg = dict(
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=True,
+            max_rebal_interval_days=14,
+        )
+        r_static = run_v4_pipeline(
+            is_window_fs, list(DEFAULT_SYMBOLS),
+            cusum_threshold=X,
+            regime_conditional_cusum=None,  # explicit static path
+            **cfg,
+        )
+        r_uniform = run_v4_pipeline(
+            is_window_fs, list(DEFAULT_SYMBOLS),
+            cusum_threshold=0.05,  # intentionally different — should be ignored
+            regime_conditional_cusum=uniform,
+            **cfg,
+        )
+
+        # Same set of CUSUM events
+        assert len(r_static.cusum_events) == len(r_uniform.cusum_events), (
+            f"event count drift: static={len(r_static.cusum_events)} "
+            f"uniform={len(r_uniform.cusum_events)}"
+        )
+        assert set(r_static.cusum_events) == set(r_uniform.cusum_events)
+
+        # Identical daily return paths
+        np.testing.assert_allclose(
+            np.asarray(r_static.daily_returns.values, dtype=float),
+            np.asarray(r_uniform.daily_returns.values, dtype=float),
+            atol=1e-12,
+            err_msg="Uniform regime-conditional CUSUM not bit-exact with static X",
+        )
+
+    def test_regime_conditional_cusum_event_count_per_regime(self, is_window_fs):
+        """Higher threshold in a regime should fire fewer events on that regime's days.
+
+        Directional test: swap the stress-regime threshold between a low value
+        (0.03) and a high value (0.10), holding the other two regimes equal.
+        The low-stress config must fire more events on dates where the blended
+        posterior's dominant regime is stress.
+        """
+        rcc_stress_low = {"trending": 0.05, "choppy": 0.05, "stress": 0.03}
+        rcc_stress_high = {"trending": 0.05, "choppy": 0.05, "stress": 0.10}
+
+        cfg = dict(
+            enable_daily_mode=True,
+            enable_risk_manager=False,
+            enable_cusum_gating=True,
+            max_rebal_interval_days=14,
+        )
+        r_low = run_v4_pipeline(
+            is_window_fs, list(DEFAULT_SYMBOLS),
+            regime_conditional_cusum=rcc_stress_low, **cfg,
+        )
+        r_high = run_v4_pipeline(
+            is_window_fs, list(DEFAULT_SYMBOLS),
+            regime_conditional_cusum=rcc_stress_high, **cfg,
+        )
+
+        # Identify stress-regime days from blended posterior. The index of
+        # blended_posterior is date STRINGS (via RuleBasedClassifier), while
+        # r.cusum_events is a pd.DatetimeIndex of Timestamps. Normalize both
+        # to Timestamps so the set membership check actually works.
+        bp = r_low.blended_posterior
+        regime_cols = ["p_trending", "p_choppy", "p_stress"]
+        dominant = bp[regime_cols].idxmax(axis=1)
+        stress_mask = dominant == "p_stress"
+        stress_days = set(pd.to_datetime(dominant[stress_mask].index))
+
+        events_low_stress = sum(
+            1 for e in r_low.cusum_events if pd.Timestamp(e) in stress_days
+        )
+        events_high_stress = sum(
+            1 for e in r_high.cusum_events if pd.Timestamp(e) in stress_days
+        )
+
+        # Directional: lower threshold in stress → more events on stress days.
+        # Strict inequality (not >=) because if the CUSUM state never accumulates
+        # enough during stress to cross 0.10 but crosses 0.03 multiple times,
+        # the counts diverge meaningfully.
+        assert events_low_stress > events_high_stress, (
+            f"Lower stress threshold should fire more often on stress days. "
+            f"Got: low={events_low_stress}, high={events_high_stress}, "
+            f"stress_days={len(stress_days)}"
+        )
