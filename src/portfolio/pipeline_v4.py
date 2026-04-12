@@ -83,6 +83,7 @@ def run_v4_pipeline(
     dd_full_exit: float = -0.35,
     dd_exponent: float = 1.5,
     dd_floor: float = 0.10,
+    stop_loss_sigma: float = 3.0,
     base_vol_target: float = 0.26,
     ic_curation_threshold: float = 0.08,
     # v5+S30 defaults: daily-iteration mode with regime-conditional CUSUM
@@ -129,6 +130,7 @@ def run_v4_pipeline(
             dd_full_exit=dd_full_exit,
             dd_exponent=dd_exponent,
             dd_floor=dd_floor,
+            stop_loss_sigma=stop_loss_sigma,
             base_vol_target=base_vol_target,
             ic_curation_threshold=ic_curation_threshold,
             enable_risk_manager=enable_risk_manager,
@@ -550,6 +552,7 @@ def _run_daily_mode(
     dd_full_exit: float,
     dd_exponent: float,
     dd_floor: float,
+    stop_loss_sigma: float,
     base_vol_target: float,
     ic_curation_threshold: float,
     enable_risk_manager: bool,
@@ -719,6 +722,7 @@ def _run_daily_mode(
         dd_full_exit=dd_full_exit,
         dd_exponent=dd_exponent,
         dd_floor=dd_floor,
+        stop_loss_sigma=stop_loss_sigma,
     )
 
     dates = net_forecast.index[100:]  # same burn-in as weekly mode
@@ -1027,6 +1031,7 @@ def _run_daily_mode(
             "dd_full_exit": dd_full_exit,
             "dd_exponent": dd_exponent,
             "dd_floor": dd_floor,
+            "stop_loss_sigma": stop_loss_sigma,
             "base_vol_target": base_vol_target,
             "ic_curation_threshold": ic_curation_threshold,
             "enable_risk_manager": enable_risk_manager,

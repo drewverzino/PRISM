@@ -406,6 +406,95 @@ class TestDailyMode:
 
 
 # ---------------------------------------------------------------------------
+# S31 Track 1 — stop_loss_sigma plumbing tests
+# ---------------------------------------------------------------------------
+
+@pytest.mark.integration
+class TestStopLossSigmaPlumbing:
+    """S31 Track 1 — stop_loss_sigma kwarg plumbing.
+
+    Two invariants:
+    1. Adding ``stop_loss_sigma=3.0`` (the default) produces bit-exact results
+       vs. calling with no ``stop_loss_sigma`` kwarg at all.
+    2. ``stop_loss_sigma=999.0`` effectively disables the per-position stop-loss
+       (no position can accumulate a loss of 999× step-vol in any realistic period).
+    """
+
+    def test_stop_loss_sigma_plumbing_default_bit_exact(self, is_window_fs):
+        """Explicit stop_loss_sigma=3.0 is bit-exact with the default (no kwarg)."""
+        cfg = dict(
+            enable_daily_mode=True,
+            enable_risk_manager=True,
+            enable_cusum_gating=True,
+        )
+        r_implicit = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), **cfg)
+        r_explicit = run_v4_pipeline(
+            is_window_fs, list(DEFAULT_SYMBOLS),
+            stop_loss_sigma=3.0,
+            **cfg,
+        )
+        np.testing.assert_allclose(
+            np.asarray(r_implicit.daily_returns.values, dtype=float),
+            np.asarray(r_explicit.daily_returns.values, dtype=float),
+            atol=1e-12,
+            err_msg="stop_loss_sigma=3.0 (explicit) not bit-exact with default",
+        )
+        assert float(r_implicit.daily_nav.iloc[-1]) == float(r_explicit.daily_nav.iloc[-1])
+        assert r_implicit.config["stop_loss_sigma"] == 3.0
+        assert r_explicit.config["stop_loss_sigma"] == 3.0
+
+    def test_stop_loss_sigma_999_disables_stop_loss(self):
+        """sigma=999.0 never triggers stop-loss while sigma=3.0 does.
+
+        Uses -8% daily returns: large enough for sigma=3.0 to fire (cumulative
+        weighted contribution exceeds -3σ after ~2 days for BTC) but small enough
+        that the separate single_asset_loss_threshold (-15%) is never breached.
+        With sigma=999.0 the threshold is ~-20× NAV, which no real return can reach.
+        """
+        from src.portfolio.risk import RiskManager
+
+        weights = pd.Series({"BTC": 0.4, "ETH": 0.3, "SOL": 0.2})
+        # Annualized Parkinson vol (typical crypto magnitudes)
+        realized_vol = pd.Series({"BTC": 0.80, "ETH": 0.90, "SOL": 1.20})
+        # -8% per day: below the single_asset_loss_threshold (-15%) so that
+        # check never fires; above what sigma=3.0 can sustain over 5 days.
+        asset_returns = pd.Series({"BTC": -0.08, "ETH": -0.08, "SOL": -0.08})
+
+        rm_soft = RiskManager(initial_nav=10_000, stop_loss_sigma=999.0)
+        rm_default = RiskManager(initial_nav=10_000, stop_loss_sigma=3.0)
+
+        rm_soft.notify_rebalance(weights)
+        rm_default.notify_rebalance(weights)
+
+        # Apply 5 consecutive days of -8% losses (enough for sigma=3.0 to stop BTC)
+        for _ in range(5):
+            w_soft = rm_soft.apply(
+                weights=weights, nav=10_000,
+                asset_returns=asset_returns,
+                realized_vol=realized_vol,
+                periods_per_step=1,
+            )
+            w_default = rm_default.apply(
+                weights=weights, nav=10_000,
+                asset_returns=asset_returns,
+                realized_vol=realized_vol,
+                periods_per_step=1,
+            )
+
+        # sigma=999: threshold = -999 × step_vol ≈ -20 NAV — no position stops out
+        for asset in weights.index:
+            assert w_soft[asset] != 0.0, (
+                f"stop_loss_sigma=999.0 incorrectly zeroed {asset}"
+            )
+
+        # sigma=3.0: BTC weighted cumret after 5 days = 5 × (-0.08 × 0.4) = -0.16;
+        # threshold = -3 × (0.4 × 0.80 × sqrt(1/252)) ≈ -0.0605 — fired on day 2.
+        assert w_default["BTC"] == 0.0, (
+            "stop_loss_sigma=3.0 failed to stop BTC after 5 days of -8% returns"
+        )
+
+
+# ---------------------------------------------------------------------------
 # S30 Track 1 — Regime-conditional CUSUM tests
 # ---------------------------------------------------------------------------
 
