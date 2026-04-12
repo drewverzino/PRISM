@@ -29,11 +29,24 @@ CREATE TABLE IF NOT EXISTS paper_trade_log (
     rebalance_date      TEXT PRIMARY KEY,
     regime_state        TEXT,
     exposure_scalar     REAL,
-    -- Book weights (from regime blender)
+    -- v3 legacy book weights (NULL for v4 entries)
     tfl_w               REAL,
     tfs_w               REAL,
     ctl_w               REAL,
     cts_w               REAL,
+    -- v4 regime posterior (blended HMM + rule-based)
+    p_trending          REAL,
+    p_choppy            REAL,
+    p_stress            REAL,
+    dominant_regime     TEXT,
+    -- v4 book amplitude scalars (phi = SCALAR_MATRIX @ posterior)
+    tf_phi              REAL,
+    ct_phi              REAL,
+    fc_phi              REAL,
+    -- v4 BOCPD changepoint posterior
+    bocpd_pi_t          REAL,
+    -- v4 per-asset IC routing weights (JSON: {book: {symbol: IC}})
+    per_asset_ic_json   TEXT,
     -- Asset target weights (positive=long, negative=short)
     btc_w               REAL,
     eth_w               REAL,

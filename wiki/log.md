@@ -4,6 +4,8 @@ Append-only record of all ingest operations.
 
 ---
 
+**2026-04-12 (session dashboard)** — Built monitoring + dashboard layers. Monitoring: hourly health-check service with Discord alerts (7 alert types, 6hr cooldown dedup). Dashboard: FastAPI WebSocket + React frontend with live Coinbase prices, mark-to-market NAV, regime posteriors, risk status. Multi-timeframe charts (1M/1H/1D/1W) via NavSnapshotStore (background task persists MTM NAV every 60s). BTC + SPY buy-and-hold benchmark overlay on equity curve. Paper trading runner migrated from v3 4-book to v4 3-book (TF/CT/FC) with SCALAR_MATRIX + IC routing + BOCPD. Store schema extended with v4 columns. 29 new tests (16 monitoring + 13 dashboard). Created wiki/architecture/dashboard_monitoring.md.
+
 **2026-04-07 (session 8)** — v4 Step 0 implementation complete. Created session_08.md, updated data_layer.md and index.md. 25-asset universe backfilled. 67 tests passing.
 
 **2026-04-07 (session 10)** — v4 Steps 3+4 complete. TF book (tf.py, replaces tfl.py+tfs.py, 10 features, 2× long-side prior). CT book (ct.py, replaces ctl.py+cts.py, 10 features, 2× long-side prior). weighted_composite promoted to signal_processing.py. 45 new tests, 803 total passing. Created session_10.md.
@@ -205,3 +207,27 @@ Append-only record of all ingest operations.
 **2026-04-08 01:36 UTC** — Ingested source='analysis' module=paper_trading_forward.
 
 **2026-04-12 16:33 UTC** — Ingested source='experiments'.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 17:11 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-12 21:08 UTC** — Ingested source='analysis' module=paper_trading_forward.

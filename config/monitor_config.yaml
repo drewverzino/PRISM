@@ -1,0 +1,15 @@
+# PRISM Monitor Service Configuration
+# Discord webhook URL is always read from DISCORD_WEBHOOK_URL env var.
+
+monitor:
+  # db_path: data/monitor.db           # default
+  # paper_trade_db_path: data/paper_trade.db  # default
+  # prism_db_path: data/prism.db       # default
+
+  schedule:
+    start_hour_et: 8
+    end_hour_et: 23
+    overnight_hour_et: 3
+    interval_minutes: 60
+
+  alert_cooldown_hours: 6

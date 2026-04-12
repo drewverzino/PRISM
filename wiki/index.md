@@ -63,6 +63,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~42%), Choppy (~36%), Stress (~21%) — measured on 10-asset IS period after S22 feature redesign. Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 - [[architecture/signal_books]] — v4 architecture: **3 books** (TF, CT, FC) replace v3 4-book (TFL, TFS, CTL, CTS).
 - [[architecture/validation_framework]] — Five-gate validation framework: CPCV → PBO → DSR → Regime stability → Holdout. All gates currently PASS except performance decay (structural, period-concentration driven). Holdout has been touched exactly once.
+- [[architecture/dashboard_monitoring]] — Real-time dashboard (React + FastAPI WebSocket) and hourly monitoring service with Discord alerts. Live Coinbase price feed, mark-to-market NAV, regime posteriors, risk status. Paper trading runner migrated to v4 3-book architecture.
 
 ## Performance
 - [[performance/v1_original]] — Pre-IC-gating baseline. Monolithic TSMOM signal (no horizon split). Static component weights. 321-week extended period. PBO 0.250, Sharpe 1.568. Used as benchmark for all subsequent configs.

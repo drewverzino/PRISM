@@ -290,6 +290,9 @@ PRISM routes signal authority to the book with theoretical edge in the current r
 **Perps:** CFM nano perps for BTC, ETH, SOL, AVAX, LINK. TFS/CTS expanded to SOL and LINK.
 **Rebalance:** Weekly, Friday 16:00–18:00 ET.
 **Vol target:** 15% annualized.
+**Monitoring:** Hourly health checks via Windows Task Scheduler with Discord alerts.
+**Dashboard:** Real-time React dashboard with live Coinbase prices, regime posteriors,
+and risk status via WebSocket at `http://127.0.0.1:8000`.
 
 ---
 
@@ -376,6 +379,23 @@ uv run python analysis/full_simulation/run_simulation.py   # $1K→$2,288 equity
 uv run python autoresearch/evaluate.py              # Tier 1: IC + correlation (every experiment)
 uv run python autoresearch/evaluate_robustness.py    # Tier 2: IC decay, rolling IC, turnover (every keep)
 uv run python autoresearch/evaluate_portfolio.py     # Tier 3: full backtest + CPCV + PBO (every 5th keep)
+
+# --- Dashboard ---
+# Start API server (serves dashboard + WebSocket + Coinbase price feed)
+uv run uvicorn src.dashboard.api.main:app --host 127.0.0.1 --port 8000
+
+# Start frontend dev server (for development only)
+cd src/dashboard/web && npm run dev
+
+# Build frontend for production
+cd src/dashboard/web && npm run build
+
+# --- Monitoring ---
+# Run one monitor cycle (for cron/Task Scheduler)
+uv run python -m src.monitoring.scheduler
+
+# Seed demo data for dashboard testing
+uv run python scripts/seed_dashboard.py [--force]
 ```
 
 ---
@@ -564,6 +584,71 @@ max 30% gross notional per asset, max 2.0× gross leverage.
 - `cli.py` — argparse CLI (data, signals, regime, portfolio, validate, report, live)
 - `research_runner.py` — Batch runs across books
 - `__main__.py` — `python -m src` entry point
+
+### Monitoring layer (`src/monitoring/`)
+
+Hourly health-check service designed for Windows Task Scheduler. Computes a snapshot
+of portfolio, regime, and risk state, persists to `data/monitor.db`, diffs against
+the previous snapshot, and fires Discord alerts when thresholds are crossed.
+
+- `store.py` — MonitorStore with `monitor_snapshots` + `alert_log` tables in SQLite.
+- `config.py` — YAML config loader (`config/monitor_config.yaml`) with env var overrides
+  for secrets (e.g. `DISCORD_WEBHOOK_URL`).
+- `discord.py` — Rich-embed Discord webhook client. 7 alert types: regime change,
+  kill switch, drawdown warning, rebalance summary, data stale, Sharpe warning, recovery.
+- `scheduler.py` — Single-cycle entry point: compute report, persist, diff against
+  previous, fire alerts with 6-hour cooldown dedup to prevent spam.
+- `__main__.py` — Allows `python -m src.monitoring`.
+
+### Dashboard layer (`src/dashboard/`)
+
+Real-time dashboard for monitoring paper trading. Two components: a FastAPI backend
+serving a WebSocket + REST API, and a React frontend.
+
+**API (`src/dashboard/api/`):**
+- `main.py` — FastAPI app with CORS, WebSocket at `/ws`, Coinbase price feed startup,
+  NAV snapshot background task (persists MTM NAV every 60s).
+- `ws.py` — Builds full dashboard state from SQLite. 10-second cache to avoid DB contention.
+  Pushes full state every 2 seconds via WebSocket.
+- `price_feed.py` — Coinbase Advanced Trade WebSocket (`wss://advanced-trade-ws.coinbase.com`)
+  for live BTC/ETH/SOL/AVAX/LINK spot prices. Public endpoint, no auth required.
+- `nav_store.py` — `NavSnapshotStore`: multi-resolution NAV persistence (1m/1h/1d) in
+  `paper_trade.db` table `nav_snapshots`. Retention: 1m=7d, 1h=90d, 1d=3yr. Auto-prune hourly.
+- `deps.py` — DB connection dependency injection.
+- `models.py` — Pydantic response models (v4: phi, posterior, IC routing, timeframe history).
+- `routers/portfolio.py` — 4 endpoints (summary, history, positions, benchmark).
+- `routers/regime.py` — 2 endpoints (current v4 posterior + phi, history).
+- `routers/signals.py` — 2 endpoints (latest with per-book IC, history).
+- `routers/risk.py` — 4 endpoints (status, history, data-freshness, alerts).
+- `routers/history.py` — Multi-timeframe endpoints: `/api/history/nav?timeframe=1m|1h|1d|1w`,
+  `/api/history/regime?timeframe=1d|1w`. Weekly from `paper_trade_log`; sub-weekly from `nav_snapshots`.
+- REST endpoints kept for debugging; primary data flow is WebSocket.
+
+**Frontend (`src/dashboard/web/`):**
+- Vite + React 18 + TypeScript + Tailwind CSS v4 + Recharts.
+- Single WebSocket connection pushes all data every 2 seconds.
+- **Portfolio tab:** Live NAV (mark-to-market from Coinbase prices), unrealized P&L,
+  equity curve with timeframe selector (1M/1H/1D/1W), drawdown chart, rolling Sharpe,
+  positions table with live prices + per-asset return + P&L contribution.
+- **Regime tab:** Posterior stacked area chart with timeframe selector (1D/1W), phi bar
+  chart (TF/CT/FC from SCALAR_MATRIX), BOCPD pi_t sparkline with alarm indicator,
+  IC routing table.
+- **Risk tab:** Traffic light status, flag cards, data freshness matrix, alert log.
+- Live price ticker bar with green pulsing connection indicator.
+- Auto-reconnect on WebSocket disconnect.
+
+**Mark-to-market formula:**
+```
+live_nav = base_nav * (1 + sum(weight_i * (live_price_i / ref_price_i - 1)))
+```
+
+**Paper trading runner (`src/paper_trading/runner.py`):**
+Migrated from v3 4-book (TFL/TFS/CTL/CTS) to v4 3-book (TF/CT/FC). Uses
+`compute_net_forecast_v4` with SCALAR_MATRIX + IC-proportional routing + BOCPD.
+Uses `RegimeBlender.blend_v4()` for soft posteriors. Post-rebalance Discord webhook
+hook fires after each rebalance. Store schema updated with v4 columns: `p_trending`,
+`p_choppy`, `p_stress`, `dominant_regime`, `tf_phi`, `ct_phi`, `fc_phi`, `bocpd_pi_t`,
+`per_asset_ic_json`.
 
 ---
 

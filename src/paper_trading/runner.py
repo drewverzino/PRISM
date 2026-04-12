@@ -89,58 +89,87 @@ def _compute_realized_return(
 # ---------------------------------------------------------------------------
 
 def _real_pipeline(symbols: list[str], nav: float):
-    """Run the full PRISM pipeline and return structured results.
+    """Run the full v4 PRISM pipeline and return structured results.
+
+    Uses the v4 3-book architecture (TF/CT/FC) with SCALAR_MATRIX,
+    IC-proportional routing, BOCPD, and 5-feature HMM.
 
     Imports are lazy so that unit-testing runner.py does not require the
     entire signal/regime/portfolio stack.
 
     Returns
     -------
-    tuple of (weights, forecasts, regime_weights_row, regime_state_str,
-              exposure_scalar, close_prices)
+    dict with keys:
+        weights: pd.Series — target weights per asset
+        forecasts: pd.Series — net forecast per asset
+        regime_state_str: str — dominant regime ("Trending"/"Choppy"/"Stress")
+        exposure_scalar: float
+        close_prices: pd.Series
+        # v4-specific:
+        posterior: dict — {p_trending, p_choppy, p_stress}
+        phi: dict — {tf, ct, fc} amplitude scalars
+        bocpd_pi_t: float — changepoint posterior at last date
+        per_asset_ic: dict — {book: {symbol: IC}} routing weights
     """
+    import json
     from src.config import DB_PATH
     from src.data.store import DataStore
     from src.data.features import FeatureStore
-    from src.signals.books.tfl import TFLBook
-    from src.signals.books.tfs import TFSBook
-    from src.signals.books.ctl import CTLBook
-    from src.signals.books.cts import CTSBook
+    from src.signals.books.tf import TFBook
+    from src.signals.books.ct import CTBook
+    from src.signals.books.fc import FCBook
     from src.regime.rule_based import RuleBasedClassifier
     from src.regime.hmm import RegimeHMM, build_hmm_features
     from src.regime.blender import RegimeBlender
-    from src.regime.templates import TRENDING, CHOPPY, STRESS
-    from src.portfolio.combiner import compute_net_forecast
+    from src.regime.bocpd import compute_bocpd
+    from src.regime.templates import TRENDING, CHOPPY, STRESS, compute_regime_scalar
+    from src.portfolio.combiner import (
+        compute_net_forecast_v4, compute_book_ic_weights,
+    )
     from src.portfolio.conviction import compute_conviction
-    from src.portfolio.constructor import compute_target_weights, apply_granularity_filter
-    from src.portfolio.cusum import symmetric_cusum_filter
+    from src.portfolio.constructor import (
+        compute_target_weights, apply_granularity_filter,
+        compute_rolling_lw_corr,
+    )
     from src.portfolio.risk import RiskManager, drawdown_scale_factor
 
     store = DataStore(DB_PATH)
     try:
         fs = FeatureStore(store, symbols, "2022-01-01", date.today().isoformat())
 
+        # v4 books
         book_scores = {
-            "tfl": TFLBook().compute(fs),
-            "tfs": TFSBook().compute(fs),
-            "ctl": CTLBook().compute(fs),
-            "cts": CTSBook().compute(fs),
+            "tf": TFBook().compute(fs),
+            "ct": CTBook().compute(fs),
+            "fc": FCBook().compute(fs),
         }
 
-        btc_rets = fs.log_returns("BTC", horizon=1).dropna()
-        cusum_events = symmetric_cusum_filter(btc_rets, threshold=0.05)
+        # Per-asset IC weights (static, full-window)
+        returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+        ic_weights = compute_book_ic_weights(
+            book_scores, returns_panel, ic_horizon=7, min_obs=30,
+        )
 
+        # Regime: 5-feature HMM + rule-based blender (v4 soft posterior)
         rule_states = RuleBasedClassifier().compute(fs)
         features = build_hmm_features(fs)
-        _, hmm_post, _ = RegimeHMM(n_restarts=5).fit_predict(features)
-        regime_weights_df = RegimeBlender().blend(
-            rule_states, hmm_post.reindex(rule_states.index)
+        _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+        blended_posterior = RegimeBlender().blend_v4(
+            rule_states, hmm_post.reindex(rule_states.index),
+            transition_probs=hmm_trans.reindex(rule_states.index),
         )
 
-        net_forecast = compute_net_forecast(
-            book_scores, regime_weights_df, cusum_events=cusum_events
+        # BOCPD changepoint posterior
+        btc_rets = fs.log_returns("BTC", horizon=1).dropna()
+        bocpd_pi_t_series = compute_bocpd(btc_rets)
+
+        # Net forecast (v4: phi × IC-scaled book combination)
+        net_forecast = compute_net_forecast_v4(
+            book_scores, blended_posterior,
+            bocpd_pi_t=bocpd_pi_t_series.reindex(blended_posterior.index).fillna(0.0),
+            ic_book_weights=ic_weights,
         )
-        conviction = compute_conviction(net_forecast, regime_weights_df, fs)
+        conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
         last_date = net_forecast.index[-1]
         forecasts_t = net_forecast.loc[last_date]
@@ -148,37 +177,68 @@ def _real_pipeline(symbols: list[str], nav: float):
         vol_t = pd.Series({
             sym: float(fs.parkinson_vol(sym, 21).iloc[-1]) for sym in symbols
         })
-        exposure = float(regime_weights_df.loc[last_date, "exposure_scalar"])
 
-        # Rolling 30-day avg pairwise correlation for diversification divisor
-        returns_panel = pd.DataFrame({s: fs.log_returns(s, 1) for s in symbols})
-        dt_idx = returns_panel.index.searchsorted(last_date)
-        avg_corr = 0.5
-        if dt_idx >= 30:
-            tail = returns_panel.iloc[dt_idx - 30:dt_idx].dropna(axis=1, how="all").dropna()
-            if tail.shape[1] >= 2:
-                cm = tail.corr().values.copy()
-                np.fill_diagonal(cm, 0)
-                nn = cm.shape[0]
-                avg_corr = cm.sum() / (nn * (nn - 1)) if nn > 1 else 0.5
+        # Extract regime info at last date
+        post_t = blended_posterior.loc[last_date]
+        exposure = float(post_t["exposure_scalar"])
+        posterior = {
+            "p_trending": float(post_t["p_trending"]),
+            "p_choppy": float(post_t["p_choppy"]),
+            "p_stress": float(post_t["p_stress"]),
+        }
 
-        rm = RiskManager(nav)
+        # phi = SCALAR_MATRIX @ posterior
+        phi_arr = compute_regime_scalar(np.array([
+            posterior["p_trending"], posterior["p_choppy"], posterior["p_stress"],
+        ]))
+        phi = {"tf": float(phi_arr[0]), "ct": float(phi_arr[1]), "fc": float(phi_arr[2])}
+
+        # BOCPD pi_t at last date
+        bocpd_val = float(bocpd_pi_t_series.get(last_date, 0.0))
+
+        # Per-asset IC dict for storage
+        per_asset_ic = {}
+        for book_name, ic_series in ic_weights.items():
+            per_asset_ic[book_name] = {
+                sym: round(float(ic_series.get(sym, 0.0)), 4) for sym in symbols
+            }
+
+        # Dominant regime
+        _REGIME_MAP = {0: "Trending", 1: "Choppy", 2: "Stress"}
+        dominant_idx = np.argmax([posterior["p_trending"], posterior["p_choppy"], posterior["p_stress"]])
+        regime_state_str = _REGIME_MAP[dominant_idx]
+
+        # Ledoit-Wolf rolling correlation
+        lw_corr_series = compute_rolling_lw_corr(
+            returns_panel, window=63, refit_freq=7, default_corr=0.50,
+        )
+        avg_corr = float(
+            lw_corr_series.reindex([last_date], method="ffill").iloc[0]
+            if last_date in lw_corr_series.index else 0.50
+        )
+
+        # Position sizing
         weights = compute_target_weights(
             forecasts_t, conviction_t, vol_t, nav=nav,
             exposure_scalar=exposure, avg_correlation=avg_corr,
         )
         weights = apply_granularity_filter(weights, nav)
-        weights = rm.apply(weights, nav)
 
-        _REGIME_MAP = {TRENDING: "Trending", CHOPPY: "Choppy", STRESS: "Stress"}
-        regime_state_str = _REGIME_MAP.get(int(rule_states.iloc[-1]), "Choppy")
-
-        regime_weights_row = regime_weights_df.iloc[-1]
         close_prices = pd.Series(
             {sym: float(fs.ohlcv(sym)["close"].iloc[-1]) for sym in symbols}
         )
 
-        return weights, forecasts_t, regime_weights_row, regime_state_str, exposure, close_prices
+        return {
+            "weights": weights,
+            "forecasts": forecasts_t,
+            "regime_state_str": regime_state_str,
+            "exposure_scalar": exposure,
+            "close_prices": close_prices,
+            "posterior": posterior,
+            "phi": phi,
+            "bocpd_pi_t": bocpd_val,
+            "per_asset_ic": per_asset_ic,
+        }
     finally:
         store.close()
 
@@ -317,9 +377,26 @@ def run_weekly_rebalance(
 
     # 4. Run pipeline
     log.info("Running pipeline for %s (NAV=%.0f)...", rebalance_date, nav)
-    weights, forecasts, regime_weights_row, regime_state_str, exposure, close_prices = (
-        _pipeline_fn(symbols, nav)
-    )
+    pipeline_result = _pipeline_fn(symbols, nav)
+
+    # Support both v4 dict return and legacy tuple return (for test fakes)
+    if isinstance(pipeline_result, dict):
+        weights = pipeline_result["weights"]
+        forecasts = pipeline_result["forecasts"]
+        regime_state_str = pipeline_result["regime_state_str"]
+        exposure = pipeline_result["exposure_scalar"]
+        close_prices = pipeline_result["close_prices"]
+        posterior = pipeline_result.get("posterior", {})
+        phi = pipeline_result.get("phi", {})
+        bocpd_pi_t = pipeline_result.get("bocpd_pi_t", 0.0)
+        per_asset_ic = pipeline_result.get("per_asset_ic", {})
+    else:
+        # Legacy tuple for backward compat with test fakes
+        weights, forecasts, regime_weights_row, regime_state_str, exposure, close_prices = pipeline_result
+        posterior = {}
+        phi = {}
+        bocpd_pi_t = 0.0
+        per_asset_ic = {}
 
     # 5. Implied trades vs. previous weights
     prev_weights: dict[str, float] = {}
@@ -343,14 +420,22 @@ def run_weekly_rebalance(
     dd_scale = drawdown_scale_factor(nav, hwm_for_entry)
 
     # 7. Build and log entry
+    import json as _json
     entry = {
         "rebalance_date": rebalance_date,
         "regime_state": regime_state_str,
         "exposure_scalar": float(exposure),
-        "tfl_w": float(regime_weights_row.get("tfl", 0.0)),
-        "tfs_w": float(regime_weights_row.get("tfs", 0.0)),
-        "ctl_w": float(regime_weights_row.get("ctl", 0.0)),
-        "cts_w": float(regime_weights_row.get("cts", 0.0)),
+        # v4 posterior and phi
+        "p_trending": posterior.get("p_trending"),
+        "p_choppy": posterior.get("p_choppy"),
+        "p_stress": posterior.get("p_stress"),
+        "dominant_regime": regime_state_str,
+        "tf_phi": phi.get("tf"),
+        "ct_phi": phi.get("ct"),
+        "fc_phi": phi.get("fc"),
+        "bocpd_pi_t": bocpd_pi_t,
+        "per_asset_ic_json": _json.dumps(per_asset_ic) if per_asset_ic else None,
+        # Asset weights and forecasts
         "btc_w": float(weights.get("BTC", 0.0)),
         "eth_w": float(weights.get("ETH", 0.0)),
         "sol_w": float(weights.get("SOL", 0.0)),
@@ -406,5 +491,15 @@ def run_weekly_rebalance(
         ingest(source="analysis", module="paper_trading_forward")
     except Exception as _wiki_exc:
         pass  # never block rebalance on wiki failure
+
+    # Discord rebalance summary (non-blocking)
+    try:
+        import os
+        webhook_url = os.getenv("DISCORD_WEBHOOK_URL")
+        if webhook_url:
+            from src.monitoring.discord import DiscordClient
+            DiscordClient(webhook_url).send_rebalance_summary(summary)
+    except Exception as _discord_exc:
+        log.debug("Discord rebalance alert failed: %s", _discord_exc)
 
     return summary
