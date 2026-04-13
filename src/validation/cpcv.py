@@ -246,6 +246,7 @@ def run_cpcv(
     purge: int = 1,
     embargo: int = 2,
     cost_per_period: float = 0.0,
+    periods_per_year: float = 52.0,
 ) -> dict:
     """Run CPCV and return path-level Sharpe ratios.
 
@@ -264,6 +265,9 @@ def run_cpcv(
         Embargo window (observations). Default 1.
     cost_per_period:
         Flat cost deducted from each period's return (e.g., 0.0012 for 12 bps).
+    periods_per_year:
+        Number of periods per year for annualization. Default 52.0 for weekly
+        returns; use 252.0 for daily returns.
 
     Returns
     -------
@@ -283,7 +287,7 @@ def run_cpcv(
     path_sharpes = []
     for train_idx, test_idx in splits:
         test_rets = values[test_idx] - cost_per_period
-        sharpe = _annualized_sharpe(test_rets)
+        sharpe = _annualized_sharpe(test_rets, periods_per_year=periods_per_year)
         path_sharpes.append(sharpe)
 
     positive = sum(1 for s in path_sharpes if s > 0)

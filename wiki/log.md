@@ -463,3 +463,113 @@ Append-only record of all ingest operations.
 **2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
 
 **2026-04-13 01:58 UTC** — Ingested source='experiments'.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:35 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:38 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:44 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:49 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 02:50 UTC** — Ingested source='analysis' module=paper_trading_forward.

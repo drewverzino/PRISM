@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(mkdir -p /c/Users/drewv/Desktop/PRISM/src/validation /c/Users/drewv/Desktop/PRISM/tests/test_validation)",
-      "Bash(touch /c/Users/drewv/Desktop/PRISM/tests/test_validation/__init__.py)"
+      "Bash(touch /c/Users/drewv/Desktop/PRISM/tests/test_validation/__init__.py)",
+      "Bash(uv run:*)"
     ]
   }
 }

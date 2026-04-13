@@ -36,7 +36,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_29_daily_mode_characterization]] — **Discovery session, not target-chasing.** 33 experiments run across 7
 - [[experiments/sessions/session_30_structural_changes]] — **Structural-change session, not pure parameter sweep.** Followed the S30 plan at
 - [[experiments/sessions/session_31_pbo_cracking]] — **Targeted PBO cracking session.** Followed the S31 plan at
-- [[experiments/sessions/session_32_walk_forward_cv]] — **WFCV + IC leakage fix.** Discovered static IC weights inflated Sharpe 38%. Switched to causal expanding-window IC. Honest IS Sharpe 1.04. WFCV PASS: 3/3 folds positive, mean 1.17.
+- [[experiments/sessions/session_32_walk_forward_cv]] — *(no summary)*
 
 ### Signals
 - [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. Replaces CTL + CTS from v3.
@@ -65,7 +65,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~15-16% post-v5 unification (was ~12-13% pre-v5 under the simpler evaluate_portfolio.py pipeline).
 - [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~42%), Choppy (~36%), Stress (~21%) — measured on 10-asset IS period after S22 feature redesign. Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 - [[architecture/signal_books]] — v4 architecture: **3 books** (TF, CT, FC) replace v3 4-book (TFL, TFS, CTL, CTS).
-- [[architecture/validation_framework]] — Six-gate validation framework: CPCV + PBO + DSR + Regime stability + WFCV + Holdout. All gates PASS except PBO (0.375 vs 0.30 threshold — S31 diagnosed as structural regime-calendar misalignment, not overfitting). WFCV added in S32 as supplementary temporal generalization test.
+- [[architecture/validation_framework]] — Six-gate validation framework: CPCV + PBO + DSR + Regime stability + WFCV + Holdout.
 
 ## Performance
 - [[performance/v1_original]] — Pre-IC-gating baseline. Monolithic TSMOM signal (no horizon split). Static component weights. 321-week extended period. PBO 0.250, Sharpe 1.568. Used as benchmark for all subsequent configs.

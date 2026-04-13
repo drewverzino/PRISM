@@ -76,3 +76,14 @@ class TestRunCPCV:
         no_cost = run_cpcv(weekly_returns, cost_per_period=0.0)
         with_cost = run_cpcv(weekly_returns, cost_per_period=0.005)
         assert with_cost["mean_sharpe"] < no_cost["mean_sharpe"]
+
+    def test_cpcv_daily_returns(self):
+        """CPCV should work with daily returns and correct annualization."""
+        rng = np.random.default_rng(42)
+        daily_rets = pd.Series(rng.normal(0.001, 0.015, 750))
+        result = run_cpcv(daily_rets, periods_per_year=252.0, purge=5, embargo=10)
+        assert len(result["path_sharpes"]) == 15
+        assert result["mean_sharpe"] > 0  # positive drift should give positive Sharpe
+        # Daily annualization should give different Sharpe than weekly
+        result_weekly = run_cpcv(daily_rets, periods_per_year=52.0, purge=5, embargo=10)
+        assert abs(result["mean_sharpe"] - result_weekly["mean_sharpe"]) > 0.01
