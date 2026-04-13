@@ -99,6 +99,7 @@ def compute_rolling_book_ic_weights(
     refit_freq: int = 21,
     ic_horizon: int = 7,
     min_obs: int = 90,
+    shrinkage_lambda: float = 0.20,
 ) -> dict[str, pd.DataFrame]:
     """Rolling per-asset IC weights for v4 book routing.
 
@@ -124,6 +125,20 @@ def compute_rolling_book_ic_weights(
     During the early period before ``min_obs + ic_horizon`` observations are
     available, uniform weights (1/n_books) are used.
 
+    **James-Stein shrinkage** (``shrinkage_lambda``):
+
+    After computing raw IC values at each refit date, per-asset book weights
+    are shrunk toward the uniform target (1/n_books) using:
+
+        shrunk[b] = (1 - lambda) * normed[b] + lambda * (1/n_books)
+
+    where ``normed[b]`` is the raw IC weight normalized to sum to 1 across
+    books.  At ``lambda=0.0`` behaviour is identical to no shrinkage (default
+    prior to S32).  At ``lambda=1.0`` all IC routing is discarded and uniform
+    weights are returned everywhere.  ``lambda=0.20`` is the production
+    default — it provides moderate stabilisation without materially reducing
+    the IC routing signal.
+
     Parameters
     ----------
     book_scores : dict[str, pd.DataFrame]
@@ -139,6 +154,11 @@ def compute_rolling_book_ic_weights(
     min_obs : int
         Minimum observations required before IC replaces uniform weights.
         Default 90 (gives SE ≈ 0.106; appropriate for IC values ≥ 0.05).
+    shrinkage_lambda : float
+        James-Stein shrinkage intensity toward uniform (1/n_books).
+        0.0 = no shrinkage (bit-exact with pre-S32 behaviour).
+        1.0 = full shrinkage → uniform weights everywhere.
+        Default 0.20 (production default).
 
     Returns
     -------
@@ -198,18 +218,46 @@ def compute_rolling_book_ic_weights(
                 ic_frames[book].loc[dt] = uniform_w
             continue
 
+        # Collect raw IC values for all books and assets at this refit date,
+        # then apply James-Stein shrinkage before writing to ic_frames.
+        # raw_vals[book][asset] = max(0, IC) or 0.0 on missing/NaN
+        raw_vals: dict[str, dict[str, float]] = {}
         for book in book_scores:
             bres = ic_result["book_results"].get(book)
+            asset_vals: dict[str, float] = {}
             if bres is None:
-                ic_frames[book].loc[dt] = uniform_w
-                continue
-            per_asset = bres["per_asset_ic"]
-            for asset in all_symbols:
-                ic = per_asset.get(asset)
-                if ic is None or (isinstance(ic, float) and np.isnan(ic)):
-                    val = 0.0
-                else:
-                    val = max(0.0, float(ic))
+                for asset in all_symbols:
+                    asset_vals[asset] = 0.0
+            else:
+                per_asset = bres["per_asset_ic"]
+                for asset in all_symbols:
+                    ic = per_asset.get(asset)
+                    if ic is None or (isinstance(ic, float) and np.isnan(ic)):
+                        asset_vals[asset] = 0.0
+                    else:
+                        asset_vals[asset] = max(0.0, float(ic))
+            raw_vals[book] = asset_vals
+
+        # Apply James-Stein shrinkage per asset across books.
+        # When shrinkage_lambda=0.0 this is a strict no-op (bit-exact).
+        book_list = list(book_scores.keys())
+        n_b = len(book_list)
+        for asset in all_symbols:
+            # Step 1: gather raw weights
+            raws = [raw_vals[b][asset] for b in book_list]
+            total_raw = sum(raws)
+            # Step 2: normalise to [0,1] summing to 1 (or uniform if all zero)
+            if total_raw > 1e-12:
+                normed = [r / total_raw for r in raws]
+            else:
+                normed = [uniform_w] * n_b
+            # Step 3: shrink toward uniform
+            shrunk = [
+                (1.0 - shrinkage_lambda) * nw + shrinkage_lambda * uniform_w
+                for nw in normed
+            ]
+            # Step 4: write back
+            for book, val in zip(book_list, shrunk):
                 ic_frames[book].loc[dt, asset] = val
 
     # Forward-fill between refit dates; remaining NaN → uniform

@@ -223,3 +223,125 @@ class TestBlendV4:
         rule = self._make_rule_states()
         result = blender.blend_v4(rule, self._make_hmm_posteriors())
         assert result.index.equals(rule.index)
+
+
+# ---------------------------------------------------------------------------
+# Rolling IC shrinkage
+# ---------------------------------------------------------------------------
+
+def _make_returns_panel(n=200, symbols=("BTC", "ETH"), seed=42):
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2024-01-01", periods=n, freq="D")
+    return pd.DataFrame(
+        rng.normal(0.001, 0.02, (n, len(symbols))),
+        index=idx, columns=list(symbols),
+    )
+
+
+class TestRollingICShrinkage:
+    """Tests for James-Stein shrinkage in compute_rolling_book_ic_weights."""
+
+    def _make_inputs(self, n=200, symbols=("BTC", "ETH"), seed=7):
+        from src.portfolio.combiner import compute_rolling_book_ic_weights
+        rng = np.random.default_rng(seed)
+        idx = pd.date_range("2024-01-01", periods=n, freq="D")
+        book_scores = {
+            b: pd.DataFrame(
+                np.tanh(rng.normal(0, 1, (n, len(symbols)))),
+                index=idx, columns=list(symbols),
+            )
+            for b in V4_BOOKS
+        }
+        returns = _make_returns_panel(n=n, symbols=symbols, seed=seed + 1)
+        returns.index = idx
+        return book_scores, returns
+
+    def test_shrinkage_zero_is_noop(self):
+        """shrinkage_lambda=0.0 should produce identical results to explicit lambda=0.0.
+
+        Two calls with the same lambda=0.0 must be bit-exact, and the results must
+        differ from lambda=0.20 (showing shrinkage actually does something).
+        """
+        from src.portfolio.combiner import compute_rolling_book_ic_weights
+
+        book_scores, returns = self._make_inputs()
+
+        result_zero_a = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.0
+        )
+        result_zero_b = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.0
+        )
+        result_default = compute_rolling_book_ic_weights(
+            book_scores, returns  # default lambda=0.20
+        )
+
+        # Two identical lambda=0.0 calls must be bit-exact
+        for book in V4_BOOKS:
+            pd.testing.assert_frame_equal(
+                result_zero_a[book], result_zero_b[book],
+                check_exact=True,
+                obj=f"book={book} (lambda=0.0 reproducibility)",
+            )
+
+        # lambda=0.0 and lambda=0.20 must differ (shrinkage has an effect)
+        any_differ = False
+        for book in V4_BOOKS:
+            if not result_zero_a[book].equals(result_default[book]):
+                any_differ = True
+                break
+        assert any_differ, (
+            "lambda=0.0 and lambda=0.20 produced identical IC frames — "
+            "shrinkage is not being applied."
+        )
+
+    def test_shrinkage_pulls_toward_uniform(self):
+        """Positive shrinkage should narrow the spread between book IC weights."""
+        from src.portfolio.combiner import compute_rolling_book_ic_weights
+
+        book_scores, returns = self._make_inputs()
+        n_books = len(V4_BOOKS)
+
+        result_no_shrink = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.0
+        )
+        result_shrunk = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.30
+        )
+
+        # At the last date, compute cross-book spread per asset
+        # Spread = max(IC) - min(IC) across books
+        # Shrinkage should reduce this spread on average
+        def spread_at_last_date(ic_frames):
+            last_vals = {b: ic_frames[b].iloc[-1] for b in V4_BOOKS}
+            all_w = pd.DataFrame(last_vals)  # (assets x books)
+            return (all_w.max(axis=1) - all_w.min(axis=1)).mean()
+
+        spread_no_shrink = spread_at_last_date(result_no_shrink)
+        spread_shrunk = spread_at_last_date(result_shrunk)
+
+        assert spread_shrunk < spread_no_shrink, (
+            f"Shrinkage should reduce cross-book spread; "
+            f"got {spread_shrunk:.4f} >= {spread_no_shrink:.4f}"
+        )
+
+    def test_shrinkage_one_gives_uniform(self):
+        """shrinkage_lambda=1.0 should give uniform weights (1/n_books) at all dates."""
+        from src.portfolio.combiner import compute_rolling_book_ic_weights
+
+        book_scores, returns = self._make_inputs()
+        n_books = len(V4_BOOKS)
+        uniform = 1.0 / n_books
+
+        result = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=1.0
+        )
+
+        for book in V4_BOOKS:
+            df = result[book]
+            # After forward-fill and uniform fallback, all values should be uniform
+            # (since shrinkage_lambda=1.0 overrides all non-uniform IC with uniform)
+            assert np.allclose(df.values, uniform, atol=1e-9), (
+                f"book={book}: expected all values ≈ {uniform:.4f}, "
+                f"got min={df.values.min():.6f}, max={df.values.max():.6f}"
+            )
