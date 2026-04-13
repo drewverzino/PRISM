@@ -418,16 +418,19 @@ class TestTFPriorWeights:
         )
 
     def test_other_features_have_weight_1(self):
-        """All non-long-side, non-ablated, non-stub features must have prior weight 1.0.
+        """All non-long-side, non-ablated, non-stub, non-macro features must have prior weight 1.0.
 
         S16-1 ablation: xsmom_21d set to 0.0 — 21d XS window adds cross-book
         correlation at 14d IC horizon without proportional IC contribution.
         S18-7: tsmom_63d moved to long_side (now active at 2.0 with 28d window).
         model_stubs: weight=0.0 inactive signals added as S22 autoresearch candidates.
+        S32: copper_gold and credit_spread macro signals at 0.05 (conservative prior;
+             market-wide signals orthogonal to TS/XS features; IC not yet backtested).
         """
         long_side = {"tsmom_7d", "tsmom_21d", "tsmom_63d", "oi_momentum"}
         ablated_xs = {"xsmom_21d"}
         model_stubs = {"garch_std_residual"}
+        macro_signals = {"copper_gold", "credit_spread"}  # S32: conservative 0.05 prior
         for fname, w in TF_PRIOR_WEIGHTS.items():
             if fname in long_side:
                 continue
@@ -435,23 +438,28 @@ class TestTFPriorWeights:
                 assert w == 0.0, (
                     f"{fname} should be 0.0 (ablated/stub), got {w}"
                 )
+            elif fname in macro_signals:
+                assert w == pytest.approx(0.05, abs=1e-10), (
+                    f"{fname} macro signal weight is {w}, expected 0.05"
+                )
             else:
                 assert w == 1.0, (
                     f"{fname} prior weight is {w}, expected 1.0"
                 )
 
     def test_exactly_ten_features(self):
-        """TF book must have exactly 11 features (10 original + garch_std_residual stub)."""
-        assert len(TF_PRIOR_WEIGHTS) == 11, (
-            f"Expected 11 TF features, found {len(TF_PRIOR_WEIGHTS)}: {list(TF_PRIOR_WEIGHTS)}"
+        """TF book must have exactly 13 features (10 original + garch_std_residual stub + 2 S32 macro signals)."""
+        assert len(TF_PRIOR_WEIGHTS) == 13, (
+            f"Expected 13 TF features, found {len(TF_PRIOR_WEIGHTS)}: {list(TF_PRIOR_WEIGHTS)}"
         )
 
     def test_total_prior_weight(self):
-        """Total prior weight: 3×2.0 + 5×1.0 + 3×0.0
-        (tsmom_63d, xsmom_21d ablated; garch_std_residual stub; oi_momentum re-enabled S17-1) = 11.0."""
+        """Total prior weight: 3×2.0 + 5×1.0 + 3×0.0 + 2×0.05
+        (tsmom_63d, xsmom_21d ablated; garch_std_residual stub; oi_momentum re-enabled S17-1;
+        copper_gold + credit_spread macro signals added S32) = 11.1."""
         total = sum(TF_PRIOR_WEIGHTS.values())
-        assert total == pytest.approx(11.0, abs=1e-10), (
-            f"Total prior weight is {total}, expected 11.0"
+        assert total == pytest.approx(11.1, abs=1e-10), (
+            f"Total prior weight is {total}, expected 11.1"
         )
 
 
@@ -551,16 +559,17 @@ class TestGARCHResidual:
         assert result.stack().dropna().std() > 1e-6
 
     def test_prior_weight_count_updated(self):
-        """TF_PRIOR_WEIGHTS must now have 11 entries (10 original + garch_std_residual)."""
+        """TF_PRIOR_WEIGHTS must now have 13 entries (10 original + garch_std_residual + 2 S32 macro)."""
         from src.signals.books.tf import TF_PRIOR_WEIGHTS
-        assert len(TF_PRIOR_WEIGHTS) == 11, (
-            f"Expected 11 TF features after adding garch_std_residual, got {len(TF_PRIOR_WEIGHTS)}"
+        assert len(TF_PRIOR_WEIGHTS) == 13, (
+            f"Expected 13 TF features after adding garch_std_residual + copper_gold + credit_spread, "
+            f"got {len(TF_PRIOR_WEIGHTS)}"
         )
 
     def test_total_prior_weight_unchanged(self):
-        """Total prior weight must remain 11.0 (garch_std_residual adds 0.0)."""
+        """Total prior weight must be 11.1 (garch adds 0.0; copper_gold + credit_spread add 2×0.05)."""
         from src.signals.books.tf import TF_PRIOR_WEIGHTS
         total = sum(TF_PRIOR_WEIGHTS.values())
-        assert total == pytest.approx(11.0, abs=1e-10), (
-            f"Total prior weight is {total}, expected 11.0 (garch stub adds 0.0)"
+        assert total == pytest.approx(11.1, abs=1e-10), (
+            f"Total prior weight is {total}, expected 11.1 (garch=0.0, macro=2×0.05)"
         )

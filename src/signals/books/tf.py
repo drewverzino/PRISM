@@ -64,6 +64,14 @@ TF_PRIOR_WEIGHTS: dict[str, float] = {
     "garch_std_residual":      0.0,  # MODEL-BASED STUB: GARCH(1,1) vol-normalised 14d momentum.
                                      # Monthly-refit 504d window. Activate by setting weight=1.0.
                                      # Fills gap: no existing TF signal conditions return on vol regime.
+    "copper_gold":             0.05, # Macro: copper/gold ratio 12-week momentum, z-scored.
+                                     # Market-wide signal (same value for all assets). Copper/gold
+                                     # ratio leads crypto by 3-6 months (risk appetite proxy).
+                                     # fs.copper_gold_ratio() returns tanh-squashed — do NOT re-standardize.
+    "credit_spread":           0.05, # Macro: HY OAS credit spread composite, z-scored and inverted.
+                                     # Market-wide signal (same value for all assets). Tightening
+                                     # spreads = risk-on = positive TF signal.
+                                     # fs.credit_spread() returns tanh-squashed — do NOT re-standardize.
 }
 
 _OPTIONS_SYMBOLS: frozenset[str] = frozenset({"BTC", "ETH"})
@@ -136,6 +144,10 @@ class TFBook(BaseBook):
             breadth_raw[sym] = mkt_breadth * own_sign
         breadth_panel = xs_standardize(breadth_raw)
 
+        # ── Market-wide macro features (computed once, assigned per symbol) ──
+        _cg_ratio = fs.copper_gold_ratio()
+        _credit = fs.credit_spread()
+
         # ── Per-symbol TS features ─────────────────────────────────────────
         feature_frames: dict[str, dict] = {fname: {} for fname in TF_PRIOR_WEIGHTS}
 
@@ -173,6 +185,25 @@ class TFBook(BaseBook):
             _ref_index_sym = fs.log_returns(sym).index
             feature_frames["garch_std_residual"][sym] = ts_standardize(
                 _garch_raw.reindex(_ref_index_sym)
+            )
+
+            # ── Feature 12: copper_gold (market-wide macro) ───────────────
+            # Copper/gold ratio 12-week momentum, tanh-squashed by FeatureStore.
+            # Do NOT re-standardize — fs.copper_gold_ratio() already normalizes.
+            ref_index = fs.log_returns(sym).index
+            feature_frames["copper_gold"][sym] = (
+                _cg_ratio.reindex(ref_index)
+                if not _cg_ratio.empty
+                else pd.Series(np.nan, index=ref_index)
+            )
+
+            # ── Feature 13: credit_spread (market-wide macro) ─────────────
+            # HY OAS credit spread composite, tanh-squashed by FeatureStore.
+            # Do NOT re-standardize — fs.credit_spread() already normalizes.
+            feature_frames["credit_spread"][sym] = (
+                _credit.reindex(ref_index)
+                if not _credit.empty
+                else pd.Series(np.nan, index=ref_index)
             )
 
             # ── Feature 9: gex (BTC/ETH only) ─────────────────────────────

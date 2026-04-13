@@ -29,10 +29,10 @@ from src.portfolio.pipeline_v4 import PipelineResult, run_v4_pipeline
 # ---------------------------------------------------------------------------
 
 GOLDEN_N_WEEKS = 247
-GOLDEN_SHARPE = 1.246381
-GOLDEN_CAGR = 0.216656
-GOLDEN_MAX_DD = -0.175639
-GOLDEN_REALIZED_VOL = 0.157341
+GOLDEN_SHARPE = 1.257511  # updated S32: +copper_gold + credit_spread macro signals (weight=0.05 each)
+GOLDEN_CAGR = 0.218581   # updated S32
+GOLDEN_MAX_DD = -0.175683  # updated S32
+GOLDEN_REALIZED_VOL = 0.157205  # updated S32
 
 # Metric comparisons use 1e-5 tolerance because the capture script rounds to
 # 6 decimal places; the underlying float precision is tighter.
