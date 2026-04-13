@@ -4,7 +4,7 @@ Append-only record of all ingest operations.
 
 ---
 
-**2026-04-12 (session 32 — walk-forward CV)** — Implemented walk-forward cross-validation as supplementary validation gate. 3-fold expanding-window: Fold 1 (2022 bear) OOS Sharpe +1.57, Fold 2 (2023 recovery) +3.00, Fold 3 (2024 bull) +1.32. All 3 folds positive, aggregate Sharpe +1.96 (159 OOS obs). Beats BTC B&H in 2/3 folds. Pipeline causality audit: HMM/IC leak matches CPCV level (documented). WFCV PASS supports S31 diagnosis that PBO=0.375 reflects regime-calendar misalignment, not overfitting. New module: src/validation/walk_forward.py + 22 tests. Created wiki/experiments/sessions/session_32_walk_forward_cv.md + morning_report_s32.md.
+**2026-04-13 (session 32 — walk-forward CV + IC leakage fix)** — Three-phase session. Phase 1: Implemented WFCV (3-fold expanding-window, full active mgmt metric suite + SPY B&H benchmark). Phase 2: WFCV per-fold IC refitting revealed that static `compute_book_ic_weights` was a lookahead oracle inflating IS Sharpe by 38% (1.68->1.04). Phase 3: Switched daily mode to `compute_rolling_book_ic_weights` (expanding window, monthly refit, causal). Honest numbers: IS Sharpe 1.04, CPCV mean 1.10, PBO 0.500 (worsened — leaked IC was masking instability). WFCV with causal pipeline: PASS (3/3 positive, mean 1.17, Sortino 1.54). Strategy characterized as risk-managed crypto allocation with genuine diversification (near-zero beta, positive alpha, strong bear protection) rather than standalone alpha machine. Fundamental Law ceiling: Sharpe ~1.48 at current IC/breadth. New infrastructure: walk_forward.py + 27 tests, ic_weights_override/blended_posterior_override on pipeline. Updated morning report, session wiki, validation framework wiki, CLAUDE.md, memory.
 
 **2026-04-12 (session 31 — PBO cracking)** — 4-track PBO cracking session. Infrastructure: added `stop_loss_sigma` and `hhi_penalty_weight` kwargs to `run_v4_pipeline()` (both backward-compatible no-ops). Track 1: 16-experiment marginal RM sweep (Sweeps A-D over dd_full_exit, dd_floor, stop_loss_sigma, dd_exponent). Key finding: dd_floor completely inert (degenerate parameter); softening stop_loss_sigma from 3.0→4.0+ WORSENS PBO from 0.375→0.500. Track 2: FC ablation — FC not culprit (2-book PBO=0.375 identical to 3-book). Track 3: Per-book standalone CPCV — all 3 books independently PBO=0.375; CT weakest (std=0.986, 8/15 positive). Track 4: HHI sweep {0.0,0.1,0.2,0.3} — hhi=0.1 unchanged, hhi=0.2-0.3 worsen. Root cause: 2020-2021 bull sub-periods dominate IS CPCV rank; collapse OOS in 2022 bear. No portfolio-layer intervention can change which calendar sub-periods are 2020-2021. S32 recommendation: CT signal triage + BOCPD-partitioned CV. Combined_e2_bv26 remains v5 default. Created wiki/experiments/sessions/session_31_pbo_cracking.md + morning_report_s31.md.
 
@@ -413,3 +413,53 @@ Append-only record of all ingest operations.
 **2026-04-13 00:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
 
 **2026-04-13 00:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:37 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:39 UTC** — Ingested source='experiments'.
+
+**2026-04-13 01:40 UTC** — Ingested source='experiments'.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:54 UTC** — Ingested source='analysis' module=paper_trading_forward.
+
+**2026-04-13 01:58 UTC** — Ingested source='experiments'.

@@ -514,14 +514,20 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   thin wrappers around it. See `docs/superpowers/specs/2026-04-11-v5-pipeline-refactor-design.md`
   for the design and `autoresearch/notes/v5_baselines.md` for the baseline numbers.
 
-  **v5 default configuration (`combined_e2_bv26`, committed S30):**
+  **v5 default configuration (`combined_e2_bv26`, committed S30, IC fix S32):**
   - `enable_daily_mode=True` — iterate day-by-day (NAV tracking, per-day mark-to-market)
   - `enable_cusum_gating=True` — rebalance on BTC CUSUM events OR every `max_rebal_interval_days`
   - `enable_risk_manager=False` — Bug 6 (stop-loss scale mismatch) was FIXED in S30 Track 2.
-    RM remains off by default because enabling it drops CPCV mean Sharpe by ~0.5 (1.76→1.26)
+    RM remains off by default because enabling it drops CPCV mean Sharpe by ~0.5
     with no PBO benefit at the combined_e2_bv26 base. S31 confirmed this tradeoff exhaustively.
   - `base_vol_target=0.26`, `regime_conditional_cusum={"trending":0.06,"choppy":0.06,"stress":0.08}`,
     `max_rebal_interval_days=14`
+  - **IC weights (S32):** Daily mode now uses `compute_rolling_book_ic_weights`
+    (expanding window, monthly refit, causal) instead of the static full-period
+    `compute_book_ic_weights`. This fixed a critical lookahead leak that inflated
+    IS Sharpe by 38% (1.68 -> 1.04). See S32 morning report for full analysis.
+    Pipeline also accepts `ic_weights_override` and `blended_posterior_override`
+    for external injection (used by WFCV per-fold mode).
 
   **Legacy weekly mode** is reachable via `enable_daily_mode=False, enable_risk_manager=False,
   enable_cusum_gating=False` — pinned by the Phase 2 golden regression test to bit-exact
@@ -537,9 +543,12 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   accumulates enough drawdown to reach the floor path). Do not re-sweep it on this config.
 
 - `combiner.py` — Computes net forecast per asset via `compute_net_forecast_v4`
-  (blended regime weights × book IC × conviction). Also exports `compute_book_ic_weights`
-  (per-asset IC routing) and `compute_rolling_book_ic_weights` (expanding-window IC
-  reweighting).
+  (blended regime weights × book IC × conviction). Exports `compute_book_ic_weights`
+  (static full-period IC — **DEPRECATED for daily mode, causes lookahead leak**) and
+  `compute_rolling_book_ic_weights` (expanding-window IC reweighting — **now the
+  daily mode default since S32**). `compute_net_forecast_v4` handles both
+  `dict[str, Series]` (static) and `dict[str, DataFrame]` (rolling) IC weight types
+  via its `isinstance` dispatch.
 - `absorption.py` — Wave 1 infrastructure (built, not active): `compute_absorption_ratio()`
   (rolling 30d corr, eigvalsh, first eigenvalue / trace), `apply_absorption_scaling()`
   (piecewise linear: ar_z > 1.5 → 0.3× portfolio scalar; ar_z < -0.5 → 1.3×). Not wired
