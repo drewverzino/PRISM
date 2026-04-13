@@ -35,6 +35,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_28_v5_pipeline_refactor]] — Unifies three previously-divergent v4 portfolio pipelines into a single canonical
 - [[experiments/sessions/session_29_daily_mode_characterization]] — **Discovery session, not target-chasing.** 33 experiments run across 7
 - [[experiments/sessions/session_30_structural_changes]] — **Structural-change session, not pure parameter sweep.** Followed the S30 plan at
+- [[experiments/sessions/session_31_pbo_cracking]] — **PBO cracking session.** 4 tracks (RM sweep, FC ablation, per-book CPCV, HHI penalty). 27 experiments. PBO=0.375 confirmed as structural floor — cannot be broken by portfolio-layer interventions. dd_floor degenerate (inert). Softening stop_loss_sigma WORSENS PBO. CT book has highest CPCV std (0.986) and lowest positive rate (8/15). S32 → CT triage + BOCPD-partitioned CV.
 
 ### Signals
 - [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. Replaces CTL + CTS from v3.
@@ -58,12 +59,12 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 
 ## Architecture
 - [[architecture/claude_md_research]] — Research findings extracted from CLAUDE.md during wiki migration. See individual wiki pages for canonical versions.
+- [[architecture/dashboard_monitoring]] — *(no summary)*
 - [[architecture/data_layer]] — v4 dual-venue universe: 10 Phase 1 assets (CFM) + 15 Phase 2 assets (Kraken Futures) = 25 total.
 - [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~15-16% post-v5 unification (was ~12-13% pre-v5 under the simpler evaluate_portfolio.py pipeline).
 - [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~42%), Choppy (~36%), Stress (~21%) — measured on 10-asset IS period after S22 feature redesign. Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 - [[architecture/signal_books]] — v4 architecture: **3 books** (TF, CT, FC) replace v3 4-book (TFL, TFS, CTL, CTS).
 - [[architecture/validation_framework]] — Five-gate validation framework: CPCV → PBO → DSR → Regime stability → Holdout. All gates currently PASS except performance decay (structural, period-concentration driven). Holdout has been touched exactly once.
-- [[architecture/dashboard_monitoring]] — Real-time dashboard (React + FastAPI WebSocket) and hourly monitoring service with Discord alerts. Live Coinbase price feed, mark-to-market NAV, regime posteriors, risk status. Paper trading runner migrated to v4 3-book architecture.
 
 ## Performance
 - [[performance/v1_original]] — Pre-IC-gating baseline. Monolithic TSMOM signal (no horizon split). Static component weights. 321-week extended period. PBO 0.250, Sharpe 1.568. Used as benchmark for all subsequent configs.

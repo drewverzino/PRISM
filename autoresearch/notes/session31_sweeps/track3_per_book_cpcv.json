@@ -1,0 +1,109 @@
+{
+  "timestamp": "2026-04-12T23:38:38",
+  "track": "S31 Track 3 \u2014 Per-Book CPCV Rank Decomposition",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "results": {
+    "tf": {
+      "book": "tf",
+      "is_sharpe": 1.327261,
+      "cpcv_mean": 1.321873,
+      "cpcv_std": 0.616606,
+      "pct_positive": 1.0,
+      "n_positive": 15,
+      "pbo": 0.375,
+      "is_oos_spearman_rho": null,
+      "path_oos_sharpes": [
+        1.9077,
+        1.7037,
+        1.2084,
+        2.4446,
+        1.8084,
+        1.2482,
+        0.7825,
+        1.7888,
+        1.232,
+        0.2898,
+        1.5958,
+        0.8803,
+        1.0107,
+        0.0997,
+        1.8277
+      ],
+      "n_rebals": 123,
+      "elapsed_sec": 23.77
+    },
+    "ct": {
+      "book": "ct",
+      "is_sharpe": 0.248411,
+      "cpcv_mean": 0.294453,
+      "cpcv_std": 0.985524,
+      "pct_positive": 0.5333,
+      "n_positive": 8,
+      "pbo": 0.375,
+      "is_oos_spearman_rho": null,
+      "path_oos_sharpes": [
+        0.8051,
+        0.5883,
+        -0.8542,
+        -0.9738,
+        1.1691,
+        1.5222,
+        -0.1357,
+        -0.0812,
+        1.9588,
+        -0.2941,
+        -0.276,
+        1.7714,
+        -1.4553,
+        0.2763,
+        0.396
+      ],
+      "n_rebals": 215,
+      "elapsed_sec": 24.52
+    },
+    "fc": {
+      "book": "fc",
+      "is_sharpe": 0.966216,
+      "cpcv_mean": 0.990809,
+      "cpcv_std": 0.471429,
+      "pct_positive": 1.0,
+      "n_positive": 15,
+      "pbo": 0.375,
+      "is_oos_spearman_rho": null,
+      "path_oos_sharpes": [
+        1.3779,
+        1.4496,
+        1.914,
+        1.5151,
+        0.8884,
+        0.6301,
+        1.1039,
+        0.7514,
+        0.1045,
+        1.2408,
+        0.937,
+        0.3772,
+        1.32,
+        0.7559,
+        0.4963
+      ],
+      "n_rebals": 234,
+      "elapsed_sec": 23.05
+    }
+  }
+}

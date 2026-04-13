@@ -1,0 +1,298 @@
+{
+  "timestamp": "2026-04-12T23:55:42",
+  "track": "S31 Track 4 \u2014 HHI Concentration Penalty Sweep",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "n_trials_primary": 140,
+  "n_trials_sensitivity_band": [
+    100,
+    120,
+    140,
+    200,
+    500
+  ],
+  "hhi_values_tested": [
+    0.0,
+    0.1,
+    0.2,
+    0.3
+  ],
+  "results": {
+    "hhi_0.0": {
+      "label": "hhi_0.0",
+      "hhi_penalty_weight": 0.0,
+      "is_sharpe": 1.681631,
+      "is_cagr": 0.245713,
+      "is_max_dd": -0.174431,
+      "is_realized_vol": 0.130652,
+      "n_rebals": 272,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.755054,
+        "std_sharpe": 0.471882,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.432092,
+          "deflated_sharpe": 3.178285,
+          "p_value": 0.000741,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.460166,
+          "deflated_sharpe": 2.902011,
+          "p_value": 0.001854,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.483487,
+          "deflated_sharpe": 2.672504,
+          "p_value": 0.003764,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.536092,
+          "deflated_sharpe": 2.154821,
+          "p_value": 0.015588,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.663623,
+          "deflated_sharpe": 0.899775,
+          "p_value": 0.18412,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.767646,
+        "ci_upper": 2.6306,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "hard_stop_sharpe": false,
+      "elapsed_sec": 21.06
+    },
+    "hhi_0.1": {
+      "label": "hhi_0.1",
+      "hhi_penalty_weight": 0.1,
+      "is_sharpe": 1.678187,
+      "is_cagr": 0.243311,
+      "is_max_dd": -0.172887,
+      "is_realized_vol": 0.12977,
+      "n_rebals": 272,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.751661,
+        "std_sharpe": 0.469113,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.423689,
+          "deflated_sharpe": 3.231375,
+          "p_value": 0.000616,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.451598,
+          "deflated_sharpe": 2.956401,
+          "p_value": 0.001556,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.474783,
+          "deflated_sharpe": 2.727972,
+          "p_value": 0.003186,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.527078,
+          "deflated_sharpe": 2.212723,
+          "p_value": 0.013458,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.653862,
+          "deflated_sharpe": 0.963577,
+          "p_value": 0.167629,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.764551,
+        "ci_upper": 2.626349,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "hard_stop_sharpe": false,
+      "elapsed_sec": 20.38
+    },
+    "hhi_0.2": {
+      "label": "hhi_0.2",
+      "hhi_penalty_weight": 0.2,
+      "is_sharpe": 1.656302,
+      "is_cagr": 0.238073,
+      "is_max_dd": -0.17148,
+      "is_realized_vol": 0.128935,
+      "n_rebals": 269,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.726657,
+        "std_sharpe": 0.457554,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.388608,
+          "deflated_sharpe": 3.359607,
+          "p_value": 0.00039,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.415829,
+          "deflated_sharpe": 3.089077,
+          "p_value": 0.001004,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.438443,
+          "deflated_sharpe": 2.86434,
+          "p_value": 0.002089,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.48945,
+          "deflated_sharpe": 2.357419,
+          "p_value": 0.009201,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.613109,
+          "deflated_sharpe": 1.128463,
+          "p_value": 0.129562,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.739279,
+        "ci_upper": 2.602318,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "hard_stop_sharpe": false,
+      "elapsed_sec": 21.38
+    },
+    "hhi_0.3": {
+      "label": "hhi_0.3",
+      "hhi_penalty_weight": 0.3,
+      "is_sharpe": 1.652389,
+      "is_cagr": 0.235639,
+      "is_max_dd": -0.170071,
+      "is_realized_vol": 0.12805,
+      "n_rebals": 268,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.722952,
+        "std_sharpe": 0.456273,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.384721,
+          "deflated_sharpe": 3.365746,
+          "p_value": 0.000382,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.411865,
+          "deflated_sharpe": 3.095627,
+          "p_value": 0.000982,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.434415,
+          "deflated_sharpe": 2.871231,
+          "p_value": 0.002044,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.48528,
+          "deflated_sharpe": 2.36508,
+          "p_value": 0.009013,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.608593,
+          "deflated_sharpe": 1.137989,
+          "p_value": 0.127562,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.7335,
+        "ci_upper": 2.597943,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "hard_stop_sharpe": false,
+      "elapsed_sec": 21.05
+    }
+  },
+  "winners": [],
+  "pbo_trend_monotone": false
+}

@@ -1,0 +1,1056 @@
+{
+  "timestamp": "2026-04-12T23:44:29",
+  "track": "S31 Track 1 Phase 1 \u2014 Marginal RM Sweep",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "n_trials_primary": 140,
+  "n_trials_sensitivity_band": [
+    100,
+    120,
+    140,
+    200,
+    500
+  ],
+  "n_experiments_total": 16,
+  "n_experiments_completed": 16,
+  "results": {
+    "A_dd_full_exit_0.35": {
+      "label": "A_dd_full_exit_0.35",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 35.94
+    },
+    "A_dd_full_exit_0.40": {
+      "label": "A_dd_full_exit_0.40",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.4, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.217411,
+      "is_cagr": 0.156293,
+      "is_max_dd": -0.177424,
+      "is_realized_vol": 0.119285,
+      "n_rebals": 274,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.269099,
+        "std_sharpe": 0.462424,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.403388,
+          "deflated_sharpe": -1.567594,
+          "p_value": 0.941512,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.430899,
+          "deflated_sharpe": -1.888735,
+          "p_value": 0.970536,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.453753,
+          "deflated_sharpe": -2.155516,
+          "p_value": 0.984439,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.505303,
+          "deflated_sharpe": -2.757273,
+          "p_value": 0.997086,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.630278,
+          "deflated_sharpe": -4.216145,
+          "p_value": 0.999988,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.305697,
+        "ci_upper": 2.132904,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 39.26
+    },
+    "A_dd_full_exit_0.45": {
+      "label": "A_dd_full_exit_0.45",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.45, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.225183,
+      "is_cagr": 0.158912,
+      "is_max_dd": -0.179421,
+      "is_realized_vol": 0.120375,
+      "n_rebals": 275,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.280233,
+        "std_sharpe": 0.458216,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.390619,
+          "deflated_sharpe": -1.283528,
+          "p_value": 0.900346,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.41788,
+          "deflated_sharpe": -1.600504,
+          "p_value": 0.945257,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.440526,
+          "deflated_sharpe": -1.863824,
+          "p_value": 0.968827,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.491607,
+          "deflated_sharpe": -2.457777,
+          "p_value": 0.99301,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.615445,
+          "deflated_sharpe": -3.897726,
+          "p_value": 0.999951,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.314233,
+        "ci_upper": 2.142619,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 35.43
+    },
+    "A_dd_full_exit_0.50": {
+      "label": "A_dd_full_exit_0.50",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.5, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.229376,
+      "is_cagr": 0.160682,
+      "is_max_dd": -0.180898,
+      "is_realized_vol": 0.121206,
+      "n_rebals": 275,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.286696,
+        "std_sharpe": 0.453964,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.377715,
+          "deflated_sharpe": -1.05594,
+          "p_value": 0.854502,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.404723,
+          "deflated_sharpe": -1.369261,
+          "p_value": 0.914541,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.427159,
+          "deflated_sharpe": -1.629545,
+          "p_value": 0.948401,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.477766,
+          "deflated_sharpe": -2.216649,
+          "p_value": 0.986676,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.600455,
+          "deflated_sharpe": -3.639996,
+          "p_value": 0.999864,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.320607,
+        "ci_upper": 2.148086,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 25.75
+    },
+    "B_dd_floor_0.10": {
+      "label": "B_dd_floor_0.10",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 25.21
+    },
+    "B_dd_floor_0.15": {
+      "label": "B_dd_floor_0.15",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.15, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 26.57
+    },
+    "B_dd_floor_0.20": {
+      "label": "B_dd_floor_0.20",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.2, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 24.18
+    },
+    "B_dd_floor_0.25": {
+      "label": "B_dd_floor_0.25",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.25, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 25.33
+    },
+    "C_stop_loss_sigma_3.0": {
+      "label": "C_stop_loss_sigma_3.0",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 25.32
+    },
+    "C_stop_loss_sigma_4.0": {
+      "label": "C_stop_loss_sigma_4.0",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 4.0}",
+      "is_sharpe": 1.505678,
+      "is_cagr": 0.198049,
+      "is_max_dd": -0.167122,
+      "is_realized_vol": 0.120008,
+      "n_rebals": 271,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.557653,
+        "std_sharpe": 0.495187,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.50282,
+          "deflated_sharpe": 0.578096,
+          "p_value": 0.2816,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.53228,
+          "deflated_sharpe": 0.2675,
+          "p_value": 0.394542,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.556753,
+          "deflated_sharpe": 0.009479,
+          "p_value": 0.496218,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.611956,
+          "deflated_sharpe": -0.572519,
+          "p_value": 0.716515,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.745786,
+          "deflated_sharpe": -1.983488,
+          "p_value": 0.976344,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.569586,
+        "ci_upper": 2.455638,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 24.95
+    },
+    "C_stop_loss_sigma_5.0": {
+      "label": "C_stop_loss_sigma_5.0",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 5.0}",
+      "is_sharpe": 1.56592,
+      "is_cagr": 0.210118,
+      "is_max_dd": -0.164354,
+      "is_realized_vol": 0.121793,
+      "n_rebals": 271,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.61459,
+        "std_sharpe": 0.459666,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.395018,
+          "deflated_sharpe": 2.269106,
+          "p_value": 0.011631,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.422365,
+          "deflated_sharpe": 1.986498,
+          "p_value": 0.023489,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.445082,
+          "deflated_sharpe": 1.751728,
+          "p_value": 0.03991,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.496325,
+          "deflated_sharpe": 1.222175,
+          "p_value": 0.110821,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.620555,
+          "deflated_sharpe": -0.061648,
+          "p_value": 0.524579,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.631217,
+        "ci_upper": 2.520198,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 24.48
+    },
+    "C_stop_loss_sigma_999.0": {
+      "label": "C_stop_loss_sigma_999.0",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 999.0}",
+      "is_sharpe": 1.63902,
+      "is_cagr": 0.224091,
+      "is_max_dd": -0.164264,
+      "is_realized_vol": 0.123365,
+      "n_rebals": 270,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.687698,
+        "std_sharpe": 0.422567,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.282428,
+          "deflated_sharpe": 4.082546,
+          "p_value": 2.2e-05,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.307568,
+          "deflated_sharpe": 3.829298,
+          "p_value": 6.4e-05,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.328452,
+          "deflated_sharpe": 3.618918,
+          "p_value": 0.000148,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.375559,
+          "deflated_sharpe": 3.14438,
+          "p_value": 0.000832,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.489762,
+          "deflated_sharpe": 1.993932,
+          "p_value": 0.02308,
+          "passed": 1
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.713296,
+        "ci_upper": 2.572786,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 24.7
+    },
+    "D_dd_exponent_1.00": {
+      "label": "D_dd_exponent_1.00",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.0, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.222431,
+      "is_cagr": 0.144425,
+      "is_max_dd": -0.152533,
+      "is_realized_vol": 0.110356,
+      "n_rebals": 274,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.264312,
+        "std_sharpe": 0.493252,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.496949,
+          "deflated_sharpe": -2.720199,
+          "p_value": 0.996738,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.526294,
+          "deflated_sharpe": -3.063327,
+          "p_value": 0.998906,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.550671,
+          "deflated_sharpe": -3.348372,
+          "p_value": 0.999594,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.605658,
+          "deflated_sharpe": -3.991328,
+          "p_value": 0.999967,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.738966,
+          "deflated_sharpe": -5.55008,
+          "p_value": 1.0,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.319191,
+        "ci_upper": 2.119325,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 25.2
+    },
+    "D_dd_exponent_1.25": {
+      "label": "D_dd_exponent_1.25",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.25, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.218312,
+      "is_cagr": 0.149732,
+      "is_max_dd": -0.167753,
+      "is_realized_vol": 0.114526,
+      "n_rebals": 272,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.261442,
+        "std_sharpe": 0.487928,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.480789,
+          "deflated_sharpe": -2.567393,
+          "p_value": 0.994877,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.509817,
+          "deflated_sharpe": -2.907159,
+          "p_value": 0.998176,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.533932,
+          "deflated_sharpe": -3.189412,
+          "p_value": 0.999287,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.588325,
+          "deflated_sharpe": -3.826069,
+          "p_value": 0.999935,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.720194,
+          "deflated_sharpe": -5.369549,
+          "p_value": 1.0,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.304015,
+        "ci_upper": 2.125022,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 24.8
+    },
+    "D_dd_exponent_1.50": {
+      "label": "D_dd_exponent_1.50",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 1.5, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 26.64
+    },
+    "D_dd_exponent_2.00": {
+      "label": "D_dd_exponent_2.00",
+      "kwargs": "{'base_vol_target': 0.26, 'regime_conditional_cusum': {'trending': 0.06, 'choppy': 0.06, 'stress': 0.08}, 'max_rebal_interval_days': 14, 'enable_cusum_gating': True, 'enable_daily_mode': True, 'enable_risk_manager': True, 'dd_full_exit': -0.35, 'dd_exponent': 2.0, 'dd_floor': 0.1, 'stop_loss_sigma': 3.0}",
+      "is_sharpe": 1.215245,
+      "is_cagr": 0.159241,
+      "is_max_dd": -0.183178,
+      "is_realized_vol": 0.121593,
+      "n_rebals": 275,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.272907,
+        "std_sharpe": 0.472689,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.434542,
+          "deflated_sharpe": -1.884291,
+          "p_value": 0.970237,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.462664,
+          "deflated_sharpe": -2.212123,
+          "p_value": 0.986521,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.486025,
+          "deflated_sharpe": -2.484461,
+          "p_value": 0.993513,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.53872,
+          "deflated_sharpe": -3.098754,
+          "p_value": 0.999028,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.66647,
+          "deflated_sharpe": -4.588017,
+          "p_value": 0.999998,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.299997,
+        "ci_upper": 2.141179,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 27.88
+    }
+  }
+}

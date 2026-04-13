@@ -1,0 +1,276 @@
+{
+  "timestamp": "2026-04-12T23:39:03",
+  "track": "S31 Track 2 \u2014 FC Ablation",
+  "is_period": {
+    "start": "2020-01-01",
+    "end": "2025-01-04"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "n_trials_primary": 140,
+  "results": {
+    "exp1_2book_rm_off": {
+      "label": "exp1_2book_rm_off",
+      "is_sharpe": 1.006797,
+      "is_cagr": 0.193912,
+      "is_max_dd": -0.24368,
+      "is_realized_vol": 0.176038,
+      "n_rebals": 279,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.082109,
+        "std_sharpe": 0.808898,
+        "pct_positive": 0.8667,
+        "n_positive": 13
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 2.454888,
+          "deflated_sharpe": -17.099676,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 2.503011,
+          "deflated_sharpe": -17.699115,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 2.542989,
+          "deflated_sharpe": -18.197085,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 2.633163,
+          "deflated_sharpe": -19.320319,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 2.851778,
+          "deflated_sharpe": -22.043436,
+          "p_value": 1.0,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": -0.032729,
+        "ci_upper": 2.021636,
+        "passed": false
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 25.84
+    },
+    "exp2_2book_rm_on": {
+      "label": "exp2_2book_rm_on",
+      "is_sharpe": 0.819087,
+      "is_cagr": 0.128949,
+      "is_max_dd": -0.215031,
+      "is_realized_vol": 0.148076,
+      "n_rebals": 282,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 0.84778,
+        "std_sharpe": 0.735129,
+        "pct_positive": 0.8,
+        "n_positive": 12
+      },
+      "pbo": {
+        "pbo": 0.5,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 2.231009,
+          "deflated_sharpe": -18.607734,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 2.274744,
+          "deflated_sharpe": -19.196073,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 2.311076,
+          "deflated_sharpe": -19.68482,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 2.393027,
+          "deflated_sharpe": -20.787254,
+          "p_value": 1.0,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 2.591704,
+          "deflated_sharpe": -23.459941,
+          "p_value": 1.0,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 2,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": -0.163503,
+        "ci_upper": 1.786764,
+        "passed": false
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 29.79
+    },
+    "exp3_3book_control_rm_off": {
+      "label": "exp3_3book_control_rm_off",
+      "is_sharpe": 1.681631,
+      "is_cagr": 0.245713,
+      "is_max_dd": -0.174431,
+      "is_realized_vol": 0.130652,
+      "n_rebals": 272,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.755054,
+        "std_sharpe": 0.471882,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.432092,
+          "deflated_sharpe": 3.178285,
+          "p_value": 0.000741,
+          "passed": 1
+        },
+        "120": {
+          "expected_max_sharpe": 1.460166,
+          "deflated_sharpe": 2.902011,
+          "p_value": 0.001854,
+          "passed": 1
+        },
+        "140": {
+          "expected_max_sharpe": 1.483487,
+          "deflated_sharpe": 2.672504,
+          "p_value": 0.003764,
+          "passed": 1
+        },
+        "200": {
+          "expected_max_sharpe": 1.536092,
+          "deflated_sharpe": 2.154821,
+          "p_value": 0.015588,
+          "passed": 1
+        },
+        "500": {
+          "expected_max_sharpe": 1.663623,
+          "deflated_sharpe": 0.899775,
+          "p_value": 0.18412,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.767646,
+        "ci_upper": 2.6306,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 24.47
+    },
+    "exp4_3book_control_rm_on": {
+      "label": "exp4_3book_control_rm_on",
+      "is_sharpe": 1.212132,
+      "is_cagr": 0.153544,
+      "is_max_dd": -0.174614,
+      "is_realized_vol": 0.117841,
+      "n_rebals": 273,
+      "n_weeks": 247,
+      "cpcv": {
+        "mean_sharpe": 1.259249,
+        "std_sharpe": 0.474958,
+        "pct_positive": 1.0,
+        "n_positive": 15
+      },
+      "pbo": {
+        "pbo": 0.375,
+        "passed": false
+      },
+      "dsr_sensitivity": {
+        "100": {
+          "expected_max_sharpe": 1.44143,
+          "deflated_sharpe": -2.134019,
+          "p_value": 0.983579,
+          "passed": 0
+        },
+        "120": {
+          "expected_max_sharpe": 1.469686,
+          "deflated_sharpe": -2.465009,
+          "p_value": 0.99315,
+          "passed": 0
+        },
+        "140": {
+          "expected_max_sharpe": 1.49316,
+          "deflated_sharpe": -2.739971,
+          "p_value": 0.996928,
+          "passed": 0
+        },
+        "200": {
+          "expected_max_sharpe": 1.546107,
+          "deflated_sharpe": -3.360183,
+          "p_value": 0.999611,
+          "passed": 0
+        },
+        "500": {
+          "expected_max_sharpe": 1.674471,
+          "deflated_sharpe": -4.863795,
+          "p_value": 0.999999,
+          "passed": 0
+        }
+      },
+      "regime_grid": {
+        "positive_cells": 3,
+        "eligible_cells": 3,
+        "passed": true
+      },
+      "bootstrap_ci": {
+        "ci_lower": 0.296418,
+        "ci_upper": 2.126474,
+        "passed": true
+      },
+      "all_primary_gates_passed": false,
+      "elapsed_sec": 22.51
+    }
+  },
+  "decision": "VERDICT: FC is NOT the problem. Both 2-book PBO=0.3750 and 3-book PBO=0.3750 fail. Rank instability is in TF/CT interaction."
+}
