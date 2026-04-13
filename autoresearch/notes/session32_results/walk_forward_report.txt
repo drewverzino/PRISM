@@ -2,129 +2,95 @@
 Walk-Forward Cross-Validation Report
 ==========================================================================================
 
-Fold 1: Train [2020-01-01, 2021-12-31] -> Test [2022-01-01, 2022-12-31]
-  n=53 weekly obs, 61 rebalances
-
-  Metric                        PRISM    BTC B&H    SPY B&H
-  ------------------------ ---------- ---------- ----------
-  Sharpe Ratio                +0.8992    -1.2413    -1.0248
-  CAGR                         +18.6%     -64.7%     -18.7%
-  Max Drawdown                 -18.9%     -64.3%     -22.5%
-  Ann Vol                     +0.1985
-  Sortino Ratio               +1.2116
-  Calmar Ratio                +1.8988
-  Omega Ratio                 +1.6273
-  Hit Rate (weekly)           +0.5283
-  Avg Weekly Return            +0.33%
-  Downside Vol                +0.1436
-  Skewness                    +1.1160
-  Excess Kurtosis            +12.6906
-  VaR 95% (weekly)             -1.79%
-  CVaR 95% (weekly)            -4.71%
-  Tail Ratio                  +2.0351
-  Gain-to-Pain                +1.6273
-  Ulcer Index                 +0.0417
-  Max DD Duration (wks)            18
-
-  Active Mgmt                  vs BTC     vs SPY
-  ------------------------ ---------- ----------
-  Info Ratio                  +1.8216    +1.1280
-  Jensen Alpha (ann)           +17.2%     +10.5%
-  Beta                        +0.0351    -0.1770
-  Tracking Error               +57.5%     +33.2%
-  Up Capture                  +0.1577    -0.0374
-  Down Capture                -0.0190    -0.2798
-  Verdict: BEAT BTC, BEAT SPY
-
-Fold 2: Train [2020-01-01, 2022-12-31] -> Test [2023-01-01, 2023-12-31]
+Fold 1: Train [2020-01-01, 2022-12-31] -> Test [2023-01-01, 2023-12-31]
   n=53 weekly obs, 45 rebalances
 
   Metric                        PRISM    BTC B&H    SPY B&H
   ------------------------ ---------- ---------- ----------
-  Sharpe Ratio                +1.5961    +2.4841    +1.5338
-  CAGR                         +25.7%    +150.4%     +25.5%
-  Max Drawdown                  -9.2%     -17.8%      -9.8%
-  Ann Vol                     +0.1577
-  Sortino Ratio               +2.4656
-  Calmar Ratio                +3.5079
-  Omega Ratio                 +1.8343
-  Hit Rate (weekly)           +0.5849
-  Avg Weekly Return            +0.44%
-  Downside Vol                +0.0843
-  Skewness                    +0.2147
-  Excess Kurtosis             +0.3080
-  VaR 95% (weekly)             -2.78%
-  CVaR 95% (weekly)            -3.37%
-  Tail Ratio                  +1.3220
-  Gain-to-Pain                +1.8343
-  Ulcer Index                 +0.0248
-  Max DD Duration (wks)            11
+  Sharpe Ratio                +1.0446    +2.4841    +1.5338
+  CAGR                         +32.2%    +150.4%     +25.5%
+  Max Drawdown                 -15.1%     -17.8%      -9.8%
+  Ann Vol                     +0.2478
+  Sortino Ratio               +1.9504
+  Calmar Ratio                +2.6760
+  Omega Ratio                 +1.7950
+  Hit Rate (weekly)           +0.6415
+  Avg Weekly Return            +0.54%
+  Downside Vol                +0.1836
+  Skewness                    +2.5170
+  Excess Kurtosis            +15.6835
+  VaR 95% (weekly)             -3.81%
+  CVaR 95% (weekly)            -6.18%
+  Tail Ratio                  +1.1143
+  Gain-to-Pain                +1.7950
+  Ulcer Index                 +0.0708
+  Max DD Duration (wks)            25
 
   Active Mgmt                  vs BTC     vs SPY
   ------------------------ ---------- ----------
-  Info Ratio                  -1.3568    +0.0150
-  Jensen Alpha (ann)           +21.8%     +20.3%
-  Beta                        -0.0271    -0.0678
-  Tracking Error               +61.8%     +20.3%
-  Up Capture                  +0.0528    +0.0951
-  Down Capture                -0.1647    -0.7020
-  Verdict: TRAIL BTC, BEAT SPY
+  Info Ratio                  -1.0758    +0.2370
+  Jensen Alpha (ann)           +38.8%     +36.1%
+  Beta                        -0.1175    -0.5000
+  Tracking Error               +70.8%     +33.7%
+  Up Capture                  +0.0156    +0.0914
+  Down Capture                -0.3417    -0.9921
+  Verdict: TRAIL BTC, TRAIL SPY
 
-Fold 3: Train [2020-01-01, 2023-12-31] -> Test [2024-01-01, 2024-12-31]
+Fold 2: Train [2020-01-01, 2023-12-31] -> Test [2024-01-01, 2024-12-31]
   n=53 weekly obs, 58 rebalances
 
   Metric                        PRISM    BTC B&H    SPY B&H
   ------------------------ ---------- ---------- ----------
-  Sharpe Ratio                +1.0074    +2.0358    +1.6095
-  CAGR                         +13.8%    +109.0%     +24.8%
-  Max Drawdown                  -7.0%     -22.8%      -5.3%
-  Ann Vol                     +0.1348
-  Sortino Ratio               +1.1210
-  Calmar Ratio                +2.2412
-  Omega Ratio                 +1.5217
-  Hit Rate (weekly)           +0.5472
-  Avg Weekly Return            +0.25%
-  Downside Vol                +0.0812
-  Skewness                    +0.2127
-  Excess Kurtosis             +1.5805
-  VaR 95% (weekly)             -1.71%
-  CVaR 95% (weekly)            -3.29%
-  Tail Ratio                  +1.9917
-  Gain-to-Pain                +1.5217
-  Ulcer Index                 +0.0251
-  Max DD Duration (wks)            19
+  Sharpe Ratio                +1.3229    +2.0358    +1.6095
+  CAGR                         +24.2%    +109.0%     +24.8%
+  Max Drawdown                 -12.7%     -22.8%      -5.3%
+  Ann Vol                     +0.1648
+  Sortino Ratio               +2.1250
+  Calmar Ratio                +2.2060
+  Omega Ratio                 +1.6875
+  Hit Rate (weekly)           +0.5094
+  Avg Weekly Return            +0.42%
+  Downside Vol                +0.0837
+  Skewness                    +0.7753
+  Excess Kurtosis             +1.5284
+  VaR 95% (weekly)             -3.06%
+  CVaR 95% (weekly)            -3.66%
+  Tail Ratio                  +1.3412
+  Gain-to-Pain                +1.6875
+  Ulcer Index                 +0.0374
+  Max DD Duration (wks)            20
 
   Active Mgmt                  vs BTC     vs SPY
   ------------------------ ---------- ----------
-  Info Ratio                  -1.4486    -0.5337
-  Jensen Alpha (ann)            +4.6%      +7.6%
-  Beta                        +0.0521    +0.0711
-  Tracking Error               +50.0%     +17.2%
-  Up Capture                  +0.0441    +0.3201
-  Down Capture                -0.0573    +0.0605
+  Info Ratio                  -1.1907    +0.0081
+  Jensen Alpha (ann)           +17.0%     +17.9%
+  Beta                        +0.0141    +0.0153
+  Tracking Error               +53.0%     +20.6%
+  Up Capture                  +0.0444    +0.3786
+  Down Capture                -0.1523    -0.2058
   Verdict: TRAIL BTC, TRAIL SPY
 
 ------------------------------------------------------------------------------------------
 Aggregate (concatenated OOS periods)
 ------------------------------------------------------------------------------------------
-  Aggregate Sharpe:    +1.1357
-  Aggregate Sortino:   +1.5376
-  Aggregate Calmar:    +1.9645
-  Aggregate CAGR:      +0.1925
-  Aggregate Max DD:    -0.1034
-  Aggregate Omega:     +1.6644
-  Mean Fold Sharpe:    +1.1676
-  Min Fold Sharpe:     +0.8992
+  Aggregate Sharpe:    +1.1239
+  Aggregate Sortino:   +1.9695
+  Aggregate Calmar:    +2.3393
+  Aggregate CAGR:      +0.2815
+  Aggregate Max DD:    -0.1286
+  Aggregate Omega:     +1.7458
+  Mean Fold Sharpe:    +1.1837
+  Min Fold Sharpe:     +1.0446
   % Folds Positive:    100%
-  Total OOS obs:       159
+  Total OOS obs:       106
 
 ------------------------------------------------------------------------------------------
 Pass/Fail Gates
 ------------------------------------------------------------------------------------------
   All folds positive Sharpe:    PASS (100%)
-  Mean OOS Sharpe > 0.50:       PASS (1.1676)
-  Beats BTC B&H >=2/3 folds:    FAIL (1/3)
-  Beats SPY B&H >=2/3 folds:    PASS (2/3)
+  Mean OOS Sharpe > 0.50:       PASS (1.1837)
+  Beats BTC B&H >=2/3 folds:    FAIL (0/3)
+  Beats SPY B&H >=2/3 folds:    FAIL (0/3)
 
   OVERALL: PASS
 ==========================================================================================

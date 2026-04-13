@@ -108,10 +108,23 @@ def main() -> None:
     log.info("Folds: %d expanding-window folds", len(DEFAULT_FOLDS))
     log.info("=" * 70)
 
+    # Use folds appropriate for current universe size.
+    # Phase 2 assets (BCH, UNI, NEAR, etc.) listed in 2022+ so folds must
+    # start late enough for funding/OI data to be available.
+    if len(DEFAULT_SYMBOLS) > 10:
+        # 18-asset universe: start from 2022 (Phase 2 data begins ~2022-01)
+        folds = [
+            ("2020-01-01", "2022-12-31", "2023-01-01", "2023-12-31"),
+            ("2020-01-01", "2023-12-31", "2024-01-01", "2024-12-31"),
+        ]
+        log.info("Using 2-fold WFCV (Phase 2 data starts 2022)")
+    else:
+        folds = DEFAULT_FOLDS
+
     result = run_walk_forward_cv(
         db_path=str(DB_PATH),
         symbols=DEFAULT_SYMBOLS,
-        folds=DEFAULT_FOLDS,
+        folds=folds,
         base_kwargs=COMBINED_E2_BV26_KWARGS,
     )
 
