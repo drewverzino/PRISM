@@ -10,6 +10,7 @@ from src.data.fetchers.commodities import CommoditiesFetcher
 from src.data.fetchers.deribit import DeribitFetcher
 from src.data.fetchers.fred import FredFetcher
 from src.data.fetchers.gate import GateFetcher
+from src.data.fetchers.kraken import KrakenFuturesFetcher
 from src.data.fetchers.pytrends_ import GoogleTrendsFetcher
 from src.data.fetchers.yfinance import YFinanceFetcher
 
@@ -24,4 +25,5 @@ FETCHER_REGISTRY: dict[str, type] = {
     "fred": FredFetcher,
     "coinglass": CoinGlassFetcher,
     "commodities": CommoditiesFetcher,
+    "kraken": KrakenFuturesFetcher,
 }
