@@ -514,10 +514,14 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   thin wrappers around it. See `docs/superpowers/specs/2026-04-11-v5-pipeline-refactor-design.md`
   for the design and `autoresearch/notes/v5_baselines.md` for the baseline numbers.
 
-  **v5 default configuration:**
+  **v5 default configuration (`combined_e2_bv26`, committed S30):**
   - `enable_daily_mode=True` — iterate day-by-day (NAV tracking, per-day mark-to-market)
   - `enable_cusum_gating=True` — rebalance on BTC CUSUM events OR every `max_rebal_interval_days`
-  - `enable_risk_manager=False` — pending a stop-loss scale-mismatch fix (Bug 6 in v5_baselines.md)
+  - `enable_risk_manager=False` — Bug 6 (stop-loss scale mismatch) was FIXED in S30 Track 2.
+    RM remains off by default because enabling it drops CPCV mean Sharpe by ~0.5 (1.76→1.26)
+    with no PBO benefit at the combined_e2_bv26 base. S31 confirmed this tradeoff exhaustively.
+  - `base_vol_target=0.26`, `regime_conditional_cusum={"trending":0.06,"choppy":0.06,"stress":0.08}`,
+    `max_rebal_interval_days=14`
 
   **Legacy weekly mode** is reachable via `enable_daily_mode=False, enable_risk_manager=False,
   enable_cusum_gating=False` — pinned by the Phase 2 golden regression test to bit-exact
@@ -525,8 +529,12 @@ with any existing signal. This is the orthogonality gate — not negotiable.
 
   **Parameter sweep surface** (kwargs to `run_v4_pipeline`):
   `rebal_threshold`, `cusum_threshold`, `max_rebal_interval_days`, `dd_full_exit`,
-  `dd_exponent`, `dd_floor`, `base_vol_target`, `ic_curation_threshold`, plus the three
-  `enable_*` flags. These are all reachable from autoresearch sessions via kwargs.
+  `dd_exponent`, `dd_floor`, `base_vol_target`, `ic_curation_threshold`,
+  `stop_loss_sigma` (added S31 — default 3.0, bit-exact with pre-S31),
+  `hhi_penalty_weight` (added S31 — default 0.0 = no-op, HHI concentration penalty),
+  plus the three `enable_*` flags. All are reachable from autoresearch sessions via kwargs.
+  **Note:** `dd_floor` is inert on combined_e2_bv26 (bv=0.26 + regime CUSUM never
+  accumulates enough drawdown to reach the floor path). Do not re-sweep it on this config.
 
 - `combiner.py` — Computes net forecast per asset via `compute_net_forecast_v4`
   (blended regime weights × book IC × conviction). Also exports `compute_book_ic_weights`
@@ -545,12 +553,17 @@ with any existing signal. This is the orthogonality gate — not negotiable.
 - `constructor.py` — Vol targeting, Kelly sizing, Ledoit-Wolf correlation adjustment,
   granularity filter ($50 minimum position, held at `nav_start` in v5 for bit-exactness
   with weekly mode). Portfolio vol target: 15% annualized.
+  `hhi_penalty_weight` kwarg (S31): when > 0.0, applies a pre-leverage-cap multiplicative
+  penalty `scale = 1 - w × (excess_HHI / max_excess)`, clipped to [0.5, 1.0]. Default 0.0
+  is a strict no-op. S31 Track 4 found that hhi=0.1 has no PBO effect; hhi≥0.2 worsens PBO.
 - `risk.py` — Convex drawdown scaling (`max(0.10, 1 - (DD/0.35)^1.5)`), vol-spike
   halving, per-position stop-loss, circuit breakers. `apply()` now accepts a
   `periods_per_step: int = 7` parameter so daily-mode callers can pass `periods_per_step=1`
-  to get the correct per-day stop-loss threshold. **Known bug (Bug 6 in v5_baselines.md):
-  the stop-loss compares unweighted asset cumret against a weighted threshold;
-  `enable_risk_manager` is False by default pending a semantics fix.**
+  to get the correct per-day stop-loss threshold. Bug 6 (stop-loss scale mismatch) was
+  FIXED in S30 Track 2 — stop-loss now accumulates weighted contribution `ret × w` instead
+  of raw `ret`. `enable_risk_manager` remains False by default due to the Sharpe cost (~0.5
+  CPCV mean Sharpe drop), not because of a bug. `stop_loss_sigma` kwarg (added S31) controls
+  the per-position cumulative stop threshold (default 3.0σ, bit-exact with pre-S31).
 
 **Position sizing formula:**
 ```
@@ -568,12 +581,21 @@ max 30% gross notional per asset, max 2.0× gross leverage.
 - `cpcv.py` — Combinatorial Purged Cross-Validation: N=6 groups, k=2 test,
   purge=1wk, embargo=2wk. Generates C(6,2)=15 train-test combinations.
 - `pbo.py` — Probability of backtest overfitting via CSCV with S=8 submatrices.
-  **Pass threshold: PBO < 0.30** (conservative vs. standard 0.50).
+  **Pass threshold: PBO < 0.30** (conservative vs. standard 0.50 from López de Prado 2018).
+  **S31 finding:** combined_e2_bv26 is stuck at PBO=0.375 — a structural floor caused by
+  regime-calendar misalignment in CSCV sampling (2020-2021 bull sub-periods dominate IS
+  ranks and collapse OOS in 2022 bear). 27 experiments across 4 tracks confirmed this
+  cannot be broken by portfolio-layer interventions. The standard threshold (0.50) is passed.
 - `dsr.py` — Deflated Sharpe Ratio. Documents trial count across all configurations.
-  Pass threshold: p-value < 0.05.
+  Pass threshold: p-value < 0.05. **Current trial count: ~147 (S31 end). At n=200,
+  combined_e2_bv26 still passes (p=0.016). Do not exceed n=300 without re-checking DSR.**
 - `regime_stability.py` — 2×2 grid: {low vol / high vol} × {positive / negative trend}.
   Pass: positive Sharpe in ≥3 of 4 cells. (NOT 4×3 — insufficient sample size.)
 - `holdout.py` — Final holdout evaluation. **Touch exactly once. See rules below.**
+- `walk_forward.py` — **Planned for S32.** Sequential expanding-window CV (3 folds:
+  test 2022, 2023, 2024). Always tests after training — avoids artificial cross-regime
+  CSCV pairs. Supplementary gate; does not replace PBO. Pass criterion: all 3 folds
+  positive OOS Sharpe AND mean OOS Sharpe > 0.50. See `autoresearch/prompts/session32_walk_forward_cv.md`.
 
 ### Persistence (`src/db/`)
 - `signal_db.py` — Book and signal validation results CRUD
@@ -880,7 +902,10 @@ With 200 weekly IS observations (4 years × 52 weeks × 80% IS pool):
 - Minimum detectable annualized Sharpe ≈ 1.0 at 80% power, α=0.05
 - Strategies with annualized Sharpe 0.5–0.7 are statistically indistinguishable from noise
 - A single backtest path means essentially nothing — always report the CPCV distribution
-- PBO < 0.30 is achievable only if the strategy is not heavily overfit
+- PBO < 0.30 can fail for two distinct reasons: (a) the strategy is overfit, OR (b) the
+  IS/OOS regime composition differs structurally (e.g. bull IS vs bear OOS). These require
+  different responses. Diagnose the cause before concluding the strategy is overfit.
+  PRISM's PBO=0.375 is structural reason (b) — confirmed by S31 per-book CPCV decomposition.
 
 This is not a reason to abandon rigor — it is a reason to fix parameters from literature,
 minimize the trial count, and be appropriately skeptical of strong results.
@@ -958,3 +983,18 @@ uv run python -m src wiki ingest --source experiments
 # Query the wiki:
 # Open wiki/index.md and navigate to the relevant page.
 ```
+
+**Current validation status (as of S31, 2026-04-12):**
+
+| Gate | Status | Notes |
+|------|--------|-------|
+| CPCV % positive | ✅ PASS | 15/15 |
+| Bootstrap CI lower | ✅ PASS | 0.7676 |
+| Regime stability | ✅ PASS | 3/3 cells |
+| DSR (n=147 trials) | ✅ PASS | p=0.003764 |
+| PBO < 0.30 | ❌ FAIL | 0.375 — structural floor (S31 confirmed) |
+| Walk-forward CV | ⏳ PLANNED | S32 target — see `autoresearch/prompts/session32_walk_forward_cv.md` |
+
+**Active session prompts:**
+- `autoresearch/prompts/session31_pbo_cracking.md` — completed
+- `autoresearch/prompts/session32_walk_forward_cv.md` — next session

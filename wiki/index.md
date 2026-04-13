@@ -35,7 +35,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_28_v5_pipeline_refactor]] — Unifies three previously-divergent v4 portfolio pipelines into a single canonical
 - [[experiments/sessions/session_29_daily_mode_characterization]] — **Discovery session, not target-chasing.** 33 experiments run across 7
 - [[experiments/sessions/session_30_structural_changes]] — **Structural-change session, not pure parameter sweep.** Followed the S30 plan at
-- [[experiments/sessions/session_31_pbo_cracking]] — **PBO cracking session.** 4 tracks (RM sweep, FC ablation, per-book CPCV, HHI penalty). 27 experiments. PBO=0.375 confirmed as structural floor — cannot be broken by portfolio-layer interventions. dd_floor degenerate (inert). Softening stop_loss_sigma WORSENS PBO. CT book has highest CPCV std (0.986) and lowest positive rate (8/15). S32 → CT triage + BOCPD-partitioned CV.
+- [[experiments/sessions/session_31_pbo_cracking]] — **Targeted PBO cracking session.** Followed the S31 plan at
 
 ### Signals
 - [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. Replaces CTL + CTS from v3.
