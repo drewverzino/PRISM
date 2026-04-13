@@ -19,6 +19,7 @@ from src.validation.walk_forward import (
     _annualized_cagr,
     _max_drawdown,
     _hit_rate,
+    _downside_vol,
     format_wfcv_report,
 )
 
@@ -132,6 +133,18 @@ class TestMetricHelpers:
     def test_hit_rate_empty(self):
         assert _hit_rate(pd.Series(dtype=float)) == 0.0
 
+    def test_downside_vol_positive(self):
+        """Returns with negative entries should have positive downside vol."""
+        rng = np.random.default_rng(42)
+        rets = pd.Series(rng.normal(0.0, 0.03, 52))
+        dv = _downside_vol(rets)
+        assert dv > 0
+
+    def test_downside_vol_all_positive(self):
+        """All positive returns should have zero downside vol."""
+        rets = pd.Series([0.01, 0.02, 0.03, 0.01])
+        assert _downside_vol(rets) == 0.0
+
 
 # ---------------------------------------------------------------------------
 # Test aggregate Sharpe consistency
@@ -169,8 +182,13 @@ class TestAggregateConsistency:
                 oos_hit_rate=_hit_rate(weekly),
                 n_rebalances=26,
                 oos_return_series=weekly,
+                oos_sortino=1.2,
+                oos_calmar=1.5,
+                oos_omega=1.3,
                 btc_bh_sharpe=0.5,
                 btc_bh_cagr=0.10,
+                spy_bh_sharpe=0.8,
+                spy_bh_cagr=0.12,
             ))
 
         concat_weekly = pd.concat(all_weekly).sort_index()
@@ -187,7 +205,9 @@ class TestAggregateConsistency:
                 {"fold_id": f.fold_id, "strategy_sharpe": f.oos_sharpe,
                  "btc_bh_sharpe": f.btc_bh_sharpe, "strategy_cagr": f.oos_cagr,
                  "btc_bh_cagr": f.btc_bh_cagr,
-                 "strategy_beats_btc": f.oos_sharpe > f.btc_bh_sharpe}
+                 "strategy_beats_btc": f.oos_sharpe > f.btc_bh_sharpe,
+                 "spy_bh_sharpe": f.spy_bh_sharpe,
+                 "strategy_beats_spy": f.oos_sharpe > f.spy_bh_sharpe}
                 for f in folds
             ],
         )
@@ -247,8 +267,12 @@ class TestReportFormatting:
                 oos_hit_rate=_hit_rate(weekly),
                 n_rebalances=26,
                 oos_return_series=weekly,
+                oos_sortino=1.5,
+                oos_calmar=2.0,
                 btc_bh_sharpe=0.3,
                 btc_bh_cagr=0.05,
+                spy_bh_sharpe=0.6,
+                spy_bh_cagr=0.08,
             ))
         concat = pd.concat(all_weekly).sort_index()
         return WalkForwardResult(
@@ -264,7 +288,9 @@ class TestReportFormatting:
                 {"fold_id": f.fold_id, "strategy_sharpe": f.oos_sharpe,
                  "btc_bh_sharpe": f.btc_bh_sharpe, "strategy_cagr": f.oos_cagr,
                  "btc_bh_cagr": f.btc_bh_cagr,
-                 "strategy_beats_btc": f.oos_sharpe > f.btc_bh_sharpe}
+                 "strategy_beats_btc": f.oos_sharpe > f.btc_bh_sharpe,
+                 "spy_bh_sharpe": f.spy_bh_sharpe,
+                 "strategy_beats_spy": f.oos_sharpe > f.spy_bh_sharpe}
                 for f in folds
             ],
         )
@@ -282,3 +308,15 @@ class TestReportFormatting:
         report = format_wfcv_report(mock_result)
         assert "Aggregate" in report
         assert "Mean Fold Sharpe" in report
+
+    def test_report_contains_spy_benchmark(self, mock_result):
+        report = format_wfcv_report(mock_result)
+        assert "SPY B&H" in report
+
+    def test_report_contains_active_management(self, mock_result):
+        report = format_wfcv_report(mock_result)
+        assert "Active Mgmt" in report or "Sortino" in report
+
+    def test_report_contains_sortino(self, mock_result):
+        report = format_wfcv_report(mock_result)
+        assert "Sortino" in report

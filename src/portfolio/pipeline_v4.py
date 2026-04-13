@@ -100,6 +100,8 @@ def run_v4_pipeline(
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
+    ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
+    blended_posterior_override: Optional[pd.DataFrame] = None,
     log_prefix: str = "v4",
 ) -> PipelineResult:
     """Run the v4 portfolio pipeline and return a PipelineResult.
@@ -120,6 +122,16 @@ def run_v4_pipeline(
         by the dominant regime state from the blended posterior. When ``None``,
         the pipeline uses the static CUSUM path (bit-exact with pre-S30).
         Defaults to ``S30_REGIME_CUSUM`` (stress=0.08, trending=choppy=0.06).
+    ic_weights_override:
+        S32 walk-forward CV. Pre-computed IC weights from a train-only period.
+        When provided, skips IC weight computation and uses these instead.
+        Format: ``{book_name: {symbol: weight}}``.
+    blended_posterior_override:
+        S32 walk-forward CV. Pre-computed blended posterior from a train-only
+        period. When provided, skips HMM fitting and regime blending. The
+        override is reindexed to the full FeatureStore date range; dates
+        beyond the train period receive the last available posterior values
+        via forward-fill (causal: last known regime persists).
     """
     if enable_daily_mode:
         return _run_daily_mode(
@@ -139,6 +151,8 @@ def run_v4_pipeline(
             hhi_penalty_weight=hhi_penalty_weight,
             book_scores_override=book_scores_override,
             regime_conditional_cusum=regime_conditional_cusum,
+            ic_weights_override=ic_weights_override,
+            blended_posterior_override=blended_posterior_override,
         )
 
     return _run_weekly_mode(
@@ -562,6 +576,8 @@ def _run_daily_mode(
     hhi_penalty_weight: float = 0.0,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = None,
+    ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
+    blended_posterior_override: Optional[pd.DataFrame] = None,
 ) -> PipelineResult:
     """Daily-iteration pipeline with full RiskManager and global CUSUM cadence.
 
@@ -609,12 +625,16 @@ def _run_daily_mode(
             "fc": FCBook().compute(fs),
         }
 
-    log.info("v4 daily: computing static per-asset IC weights (full window)...")
-    returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
-    ic_weights = compute_book_ic_weights(
-        book_scores, returns_panel_for_ic,
-        ic_horizon=7, min_obs=30,
-    )
+    if ic_weights_override is not None:
+        log.info("v4 daily: using injected IC weights override (walk-forward mode)")
+        ic_weights = ic_weights_override
+    else:
+        log.info("v4 daily: computing static per-asset IC weights (full window)...")
+        returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+        ic_weights = compute_book_ic_weights(
+            book_scores, returns_panel_for_ic,
+            ic_horizon=7, min_obs=30,
+        )
 
     ic_sums = {
         sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
@@ -627,13 +647,24 @@ def _run_daily_mode(
         len(trading_symbols), len(symbols), excluded_syms or "none",
     )
 
-    rule_states = RuleBasedClassifier().compute(fs)
-    features = build_hmm_features(fs)
-    _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
-    blended_posterior = RegimeBlender().blend_v4(
-        rule_states, hmm_post.reindex(rule_states.index),
-        transition_probs=hmm_trans.reindex(rule_states.index),
-    )
+    if blended_posterior_override is not None:
+        log.info("v4 daily: using injected blended posterior override (walk-forward mode)")
+        # Reindex the train-period posterior to the full date range.
+        # Forward-fill so the last known regime persists into the test period.
+        rule_states = RuleBasedClassifier().compute(fs)
+        blended_posterior = blended_posterior_override.reindex(
+            rule_states.index
+        ).ffill()
+        # Fill any leading NaN rows (if train posterior starts after rule_states)
+        blended_posterior = blended_posterior.bfill()
+    else:
+        rule_states = RuleBasedClassifier().compute(fs)
+        features = build_hmm_features(fs)
+        _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+        blended_posterior = RegimeBlender().blend_v4(
+            rule_states, hmm_post.reindex(rule_states.index),
+            transition_probs=hmm_trans.reindex(rule_states.index),
+        )
 
     btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
     bocpd_pi_t = compute_bocpd(btc_log_ret).reindex(blended_posterior.index).fillna(0.0)

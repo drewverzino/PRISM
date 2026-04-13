@@ -59,6 +59,7 @@ def _serialize_fold(fold) -> dict:
         "train_end": fold.train_end,
         "test_start": fold.test_start,
         "test_end": fold.test_end,
+        # Core metrics
         "oos_sharpe": round(fold.oos_sharpe, 6),
         "oos_cagr": round(fold.oos_cagr, 6),
         "oos_max_dd": round(fold.oos_max_dd, 6),
@@ -66,8 +67,36 @@ def _serialize_fold(fold) -> dict:
         "oos_hit_rate": round(fold.oos_hit_rate, 6),
         "n_rebalances": fold.n_rebalances,
         "n_weekly_obs": len(fold.oos_return_series),
+        # Active management stats
+        "oos_sortino": round(fold.oos_sortino, 6),
+        "oos_calmar": round(fold.oos_calmar, 6),
+        "oos_omega": round(fold.oos_omega, 6),
+        "oos_skewness": round(fold.oos_skewness, 6),
+        "oos_kurtosis": round(fold.oos_kurtosis, 6),
+        "oos_tail_ratio": round(fold.oos_tail_ratio, 6),
+        "oos_gain_to_pain": round(fold.oos_gain_to_pain, 6),
+        "oos_var_95": round(fold.oos_var_95, 6),
+        "oos_cvar_95": round(fold.oos_cvar_95, 6),
+        "oos_ulcer_index": round(fold.oos_ulcer_index, 6),
+        "oos_max_dd_duration_wks": fold.oos_max_dd_duration_wks,
+        "oos_avg_weekly_return": round(fold.oos_avg_weekly_return, 6),
+        "oos_downside_vol": round(fold.oos_downside_vol, 6),
+        # BTC benchmark
         "btc_bh_sharpe": round(fold.btc_bh_sharpe, 6),
         "btc_bh_cagr": round(fold.btc_bh_cagr, 6),
+        "btc_bh_max_dd": round(fold.btc_bh_max_dd, 6),
+        "btc_active_metrics": {
+            k: round(v, 6) if isinstance(v, float) else v
+            for k, v in fold.btc_active_metrics.items()
+        },
+        # SPY benchmark
+        "spy_bh_sharpe": round(fold.spy_bh_sharpe, 6),
+        "spy_bh_cagr": round(fold.spy_bh_cagr, 6),
+        "spy_bh_max_dd": round(fold.spy_bh_max_dd, 6),
+        "spy_active_metrics": {
+            k: round(v, 6) if isinstance(v, float) else v
+            for k, v in fold.spy_active_metrics.items()
+        },
     }
 
 
@@ -102,6 +131,9 @@ def main() -> None:
         "folds": [_serialize_fold(f) for f in result.fold_results],
         "aggregate": {
             "sharpe": round(result.aggregate_sharpe, 6),
+            "sortino": round(result.aggregate_sortino, 6),
+            "calmar": round(result.aggregate_calmar, 6),
+            "omega": round(result.aggregate_omega, 6),
             "cagr": round(result.aggregate_cagr, 6),
             "max_dd": round(result.aggregate_max_dd, 6),
             "mean_fold_sharpe": round(result.mean_fold_sharpe, 6),
@@ -109,14 +141,22 @@ def main() -> None:
             "pct_folds_positive": round(result.pct_folds_positive, 4),
             "total_oos_obs": len(result.aggregate_return_series),
         },
-        "benchmark_comparison": result.benchmark_comparison,
+        "benchmark_comparison": [
+            {k: (round(v, 6) if isinstance(v, float) else v) for k, v in b.items()}
+            for b in result.benchmark_comparison
+        ],
         "pass_fail": {
             "all_folds_positive": result.pct_folds_positive == 1.0,
             "mean_sharpe_above_050": result.mean_fold_sharpe > 0.50,
             "beats_btc_majority": sum(
-                1 for b in result.benchmark_comparison if b["strategy_beats_btc"]
+                1 for b in result.benchmark_comparison if b.get("strategy_beats_btc")
+            ) >= 2,
+            "beats_spy_majority": sum(
+                1 for b in result.benchmark_comparison if b.get("strategy_beats_spy")
             ) >= 2,
         },
+        "leakage_fix": "Per-fold refitting: IC weights and blended posterior "
+                       "computed on train data only (no test-period leakage).",
     }
 
     json_path = RESULTS_DIR / "walk_forward_results.json"
