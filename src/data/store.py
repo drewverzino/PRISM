@@ -129,6 +129,7 @@ class DataStore:
         symbol: Optional[str] = None,
         start: Optional[str] = None,
         end: Optional[str] = None,
+        columns: Optional[list[str]] = None,
     ) -> pd.DataFrame:
         """Query *table* with optional filters, returning a DataFrame.
 
@@ -142,6 +143,9 @@ class DataStore:
             ISO-8601 date string (inclusive lower bound on ``date``).
         end:
             ISO-8601 date string (inclusive upper bound on ``date``).
+        columns:
+            If provided, select only these columns (plus ``date`` for indexing).
+            Default ``None`` selects all columns (``SELECT *``).
 
         Returns
         -------
@@ -162,8 +166,14 @@ class DataStore:
             conditions.append("date <= ?")
             params.append(end)
 
+        if columns is not None:
+            # Always include date for indexing
+            col_set = {"date"} | set(columns)
+            col_clause = ", ".join(sorted(col_set))
+        else:
+            col_clause = "*"
         where_clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
-        sql = f"SELECT * FROM {table}{where_clause} ORDER BY date"
+        sql = f"SELECT {col_clause} FROM {table}{where_clause} ORDER BY date"
 
         df = pd.read_sql_query(sql, self._conn, params=params)
         if not df.empty:

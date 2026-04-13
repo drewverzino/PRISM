@@ -244,6 +244,25 @@ CREATE TABLE IF NOT EXISTS backfill_log (
     error_msg       TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
+
+-- ---------------------------------------------------------------------------
+-- Performance indexes — date-range queries (S32 merge optimization)
+-- ---------------------------------------------------------------------------
+-- The composite PKs (symbol, date) are ordered symbol-first, so
+-- WHERE date >= ? AND date <= ? queries cannot use the PK index
+-- efficiently. These secondary indexes on date alone give the query
+-- planner a date-ordered B-tree to seek into.
+
+CREATE INDEX IF NOT EXISTS idx_ohlcv_date ON ohlcv_spot(date);
+CREATE INDEX IF NOT EXISTS idx_funding_date ON funding_rate(date);
+CREATE INDEX IF NOT EXISTS idx_oi_date ON open_interest(date);
+CREATE INDEX IF NOT EXISTS idx_liq_date ON liquidations(date);
+CREATE INDEX IF NOT EXISTS idx_lsr_date ON long_short_ratio(date);
+CREATE INDEX IF NOT EXISTS idx_mvrv_date ON mvrv(date);
+CREATE INDEX IF NOT EXISTS idx_nupl_date ON nupl(date);
+CREATE INDEX IF NOT EXISTS idx_dvol_date ON dvol(date);
+CREATE INDEX IF NOT EXISTS idx_kraken_fund_date ON kraken_funding_rate(date);
+CREATE INDEX IF NOT EXISTS idx_kraken_ohlcv_date ON kraken_ohlcv(date);
 """
 
 
