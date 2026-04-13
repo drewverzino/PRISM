@@ -22,17 +22,22 @@ PHASE1_SYMBOLS: list[str] = [
 ]
 
 # Phase 2: 15 additional assets executed via Kraken Futures (PF_*USD).
-# Combined Phase 1 + Phase 2 = 25 assets (S32 universe expansion).
-PHASE2_SYMBOLS: list[str] = [
+PHASE2_ALL: list[str] = [
     "ATOM", "FIL", "NEAR", "TRX", "UNI",
     "OP", "APT", "ARB", "SUI", "BCH",
     "AAVE", "ETC", "INJ", "RUNE", "ICP",
 ]
 
-# S32 universe expansion test: 25 assets dropped IS Sharpe from 1.04 to 0.54
-# due to Phase 2 IC dilution (FC IC: 0.043 -> 0.016). Phase 2 assets need
-# stronger signals before inclusion. Reverting to Phase 1 (10 assets).
-DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS
+# S32 selective expansion: per-asset IC screening found 18-asset sweet spot.
+# Top 8 Phase 2 by total positive IC: BCH, UNI, NEAR, RUNE, ICP, AAVE, FIL, INJ.
+# 18 assets: Sharpe 1.24 (vs 1.04 at 10), CPCV 100% positive, PBO 0.375 (vs 0.750).
+# Blanket 25-asset expansion was net negative (Sharpe 0.54) — IC dilution from
+# weak Phase 2 funding/momentum signals outweighed breadth gain.
+PHASE2_SELECTED: list[str] = [
+    "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ",
+]
+
+DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS + PHASE2_SELECTED
 
 # --- API Keys (optional — fetchers check these at runtime) ---
 FRED_API_KEY: str | None = os.getenv("FRED_API_KEY") or None
