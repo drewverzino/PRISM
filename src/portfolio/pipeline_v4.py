@@ -604,7 +604,10 @@ def _run_daily_mode(
     from src.regime.hmm import RegimeHMM, build_hmm_features
     from src.regime.blender import RegimeBlender
     from src.regime.bocpd import compute_bocpd
-    from src.portfolio.combiner import compute_net_forecast_v4, compute_book_ic_weights
+    from src.portfolio.combiner import (
+        compute_net_forecast_v4, compute_book_ic_weights,
+        compute_rolling_book_ic_weights,
+    )
     from src.portfolio.conviction import compute_conviction
     from src.portfolio.constructor import (
         compute_target_weights, apply_granularity_filter,
@@ -629,17 +632,38 @@ def _run_daily_mode(
         log.info("v4 daily: using injected IC weights override (walk-forward mode)")
         ic_weights = ic_weights_override
     else:
-        log.info("v4 daily: computing static per-asset IC weights (full window)...")
+        # S32: expanding-window IC weights (causal, no lookahead).
+        # Replaces the static full-period IC weights that leaked future
+        # book-return correlations into the signal routing.
+        log.info("v4 daily: computing expanding-window IC weights (causal)...")
         returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
-        ic_weights = compute_book_ic_weights(
+        ic_weights = compute_rolling_book_ic_weights(
             book_scores, returns_panel_for_ic,
-            ic_horizon=7, min_obs=30,
+            lookback=None,    # expanding window (all history up to refit date)
+            refit_freq=21,    # monthly refit
+            ic_horizon=7,
+            min_obs=90,
         )
 
-    ic_sums = {
-        sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
-        for sym in symbols
-    }
+    # IC curation: determine which assets to trade based on IC sum.
+    # Rolling IC returns dict[str, DataFrame]; static/override returns
+    # dict[str, Series] or dict[str, dict]. Handle both.
+    _first_ic_val = next(iter(ic_weights.values())) if ic_weights else None
+    if isinstance(_first_ic_val, pd.DataFrame):
+        # Rolling: use the last available IC row (most recent refit estimate)
+        ic_sums = {}
+        for sym in symbols:
+            total = 0.0
+            for b in ic_weights:
+                if sym in ic_weights[b].columns:
+                    col = ic_weights[b][sym].dropna()
+                    total += float(col.iloc[-1]) if len(col) > 0 else 0.0
+            ic_sums[sym] = total
+    else:
+        ic_sums = {
+            sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
+            for sym in symbols
+        }
     trading_symbols = [s for s in symbols if ic_sums.get(s, 0.0) >= ic_curation_threshold]
     excluded_syms = [s for s in symbols if s not in set(trading_symbols)]
     log.info(

@@ -238,10 +238,6 @@ def run_walk_forward_cv(
         Per-fold and aggregate OOS metrics.
     """
     from src.portfolio.pipeline_v4 import run_v4_pipeline
-    from src.portfolio.combiner import compute_book_ic_weights
-    from src.signals.books.tf import TFBook
-    from src.signals.books.ct import CTBook
-    from src.signals.books.fc import FCBook
     from src.validation.benchmarks import (
         compute_strategy_metrics,
         compute_active_metrics,
@@ -261,58 +257,18 @@ def run_walk_forward_cv(
             fold_id + 1, train_start, train_end, test_start, test_end,
         )
 
-        # --- Per-fold refitting: compute IC weights and regime on train data only ---
-        # Book scores are causal (rolling windows) so they don't leak.
-        # IC weights and HMM regime are the leakage sources — these must use
-        # only train-period data.
-        log.info("WFCV fold %d: fitting IC weights + HMM on train period only", fold_id + 1)
-
-        # Full-period FS for book scores (causal, safe) and pipeline execution
-        fs_full = FeatureStore(
+        # The pipeline now uses expanding-window IC weights internally
+        # (compute_rolling_book_ic_weights with lookback=None). This is
+        # fully causal — at each monthly refit, IC is computed only from
+        # past returns. No IC leakage. HMM and book scores are also causal.
+        # WFCV simply runs the pipeline on [train_start, test_end] and
+        # slices the test period returns.
+        fs = FeatureStore(
             store=store, symbols=symbols,
             start=train_start, end=test_end,
         )
 
-        # Compute book scores on full period (causal — rolling signals)
-        full_book_scores = {
-            "tf": TFBook().compute(fs_full),
-            "ct": CTBook().compute(fs_full),
-            "fc": FCBook().compute(fs_full),
-        }
-
-        # Compute IC weights using full-period books but train-period returns only.
-        # This measures book-return correlation on train data, preventing the
-        # pipeline from knowing which books work in the test period.
-        train_returns = pd.DataFrame({
-            sym: fs_full.log_returns(sym, 1) for sym in symbols
-        })
-        # Index may be string or Timestamp — normalize to string for comparison
-        train_returns = train_returns[train_returns.index.astype(str) <= train_end]
-
-        # Slice book scores to train period for IC computation
-        train_book_scores = {}
-        for bk, df in full_book_scores.items():
-            train_book_scores[bk] = df[df.index.astype(str) <= train_end]
-
-        ic_weights_train = compute_book_ic_weights(
-            train_book_scores, train_returns, ic_horizon=7, min_obs=30,
-        )
-
-        # HMM regime classifier is NOT overridden: RegimeHMM.fit_predict()
-        # is already causal internally — it uses rolling windows, fitting on
-        # [t-504d:t] and predicting forward. The features are also causal
-        # (rolling windows). So the HMM does NOT leak test-period data.
-
-        # --- Run full pipeline with train-fitted IC weight overrides ---
-        # Books are computed on the full period (causal). HMM/regime computes
-        # naturally (causal). Only IC weights use train-only data, preventing
-        # the pipeline from knowing which books perform in the test period.
-        result = run_v4_pipeline(
-            fs_full, symbols,
-            book_scores_override=full_book_scores,
-            ic_weights_override=ic_weights_train,
-            **base_kwargs,
-        )
+        result = run_v4_pipeline(fs, symbols, **base_kwargs)
 
         if result.daily_returns is None or result.daily_returns.empty:
             log.warning("WFCV fold %d: no daily returns -- skipping", fold_id + 1)
