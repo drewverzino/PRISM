@@ -4,6 +4,8 @@ Append-only record of all ingest operations.
 
 ---
 
+**2026-04-13 (session 32 final — 18-asset universe + daily validation)** — Per-asset IC screening found 18-asset sweet spot (10 Phase 1 + 8 Phase 2: BCH, UNI, NEAR, RUNE, ICP, AAVE, FIL, INJ). IS Sharpe improved 1.04->1.24, PBO improved 0.750->0.375. Blanket 25-asset expansion was net negative (0.54). WFCV extended to 2025: 3/3 positive (mean 1.26), 2025 fold Sharpe +1.42 beats both BTC (-0.34) and SPY (+0.75). Daily CPCV + PBO added: 100% positive, PBO 0.375 (same as weekly). Bootstrap CI: weekly [0.50, 1.95], daily [0.41, 1.64] — both PASS. DEFAULT_SYMBOLS updated to 18 assets. Updated CLAUDE.md, memory, validation framework wiki.
+
 **2026-04-13 (session 32 continued — alpha machine plan)** — Executed 3 of 5 priorities from the alpha machine plan. P5 (IC shrinkage): built infrastructure but ablation showed ANY shrinkage lambda > 0 destroys edge (Sharpe 1.04->0.24 at lambda=0.05). IC routing IS the edge. Default reverted to 0.0. P2 (macro signals): copper/gold ratio + credit spread wired into TF book at 0.05 weight — ablation showed neutral impact. P4.1 (daily CPCV): added periods_per_year param. Ablation script: scripts/s32_ablation.py. Key finding: the strategy's alpha comes from differentiated IC routing, not from signal smoothing. Next: P1 universe expansion (25 assets) for breadth.
 
 **2026-04-13 (session 32 — walk-forward CV + IC leakage fix)** — Three-phase session. Phase 1: Implemented WFCV (3-fold expanding-window, full active mgmt metric suite + SPY B&H benchmark). Phase 2: WFCV per-fold IC refitting revealed that static `compute_book_ic_weights` was a lookahead oracle inflating IS Sharpe by 38% (1.68->1.04). Phase 3: Switched daily mode to `compute_rolling_book_ic_weights` (expanding window, monthly refit, causal). Honest numbers: IS Sharpe 1.04, CPCV mean 1.10, PBO 0.500 (worsened — leaked IC was masking instability). WFCV with causal pipeline: PASS (3/3 positive, mean 1.17, Sortino 1.54). Strategy characterized as risk-managed crypto allocation with genuine diversification (near-zero beta, positive alpha, strong bear protection) rather than standalone alpha machine. Fundamental Law ceiling: Sharpe ~1.48 at current IC/breadth. New infrastructure: walk_forward.py + 27 tests, ic_weights_override/blended_posterior_override on pipeline. Updated morning report, session wiki, validation framework wiki, CLAUDE.md, memory.
@@ -601,3 +603,5 @@ Append-only record of all ingest operations.
 **2026-04-13 11:17 UTC** — Ingested source='analysis' module=paper_trading_forward.
 
 **2026-04-13 11:18 UTC** — Ingested source='experiments'.
+
+**2026-04-13 12:03 UTC** — Ingested source='experiments'.

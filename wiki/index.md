@@ -36,7 +36,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[experiments/sessions/session_29_daily_mode_characterization]] — **Discovery session, not target-chasing.** 33 experiments run across 7
 - [[experiments/sessions/session_30_structural_changes]] — **Structural-change session, not pure parameter sweep.** Followed the S30 plan at
 - [[experiments/sessions/session_31_pbo_cracking]] — **Targeted PBO cracking session.** Followed the S31 plan at
-- [[experiments/sessions/session_32_walk_forward_cv]] — *(no summary)*
+- [[experiments/sessions/session_32_walk_forward_cv]] — **WFCV + IC leakage fix + 18-asset selective expansion.** IS Sharpe 1.24 (18 assets), WFCV 3/3 positive (mean 1.26), PBO 0.375. IC shrinkage harmful. 2025 fold beats BTC+SPY.
 
 ### Signals
 - [[experiments/signals/ct]] — CT (Contrarian) book — v4 architecture. Replaces CTL + CTS from v3.

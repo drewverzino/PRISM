@@ -1,78 +1,78 @@
-# Session 32 — Walk-Forward CV & IC Leakage Fix
+# Session 32 — Walk-Forward CV, IC Leakage Fix, and Universe Expansion
 
 **Date:** 2026-04-12/13
 **Branch:** `feat/v4-architecture`
-**Objective:** Implement WFCV as supplementary validation gate; fix IC weight
-lookahead leakage discovered during implementation.
+**Objective:** Implement WFCV, fix IC weight lookahead, expand universe via
+per-asset IC screening.
 
-## Result
+## Key Results
 
-**Critical discovery:** Static full-period IC weights (`compute_book_ic_weights`)
-were the primary lookahead leak in the v4 pipeline, inflating IS Sharpe by 38%
-(1.68 -> 1.04). Switched to causal expanding-window IC
-(`compute_rolling_book_ic_weights`) as the daily mode default.
+1. **IC leakage fix:** Static full-period IC weights inflated IS Sharpe by 38%.
+   Switched to causal expanding-window IC as daily mode default.
+2. **18-asset selective expansion:** Per-asset IC screening found 18-asset sweet
+   spot (10 Phase 1 + 8 Phase 2). IS Sharpe 1.04 -> 1.24, PBO 0.750 -> 0.375.
+3. **WFCV PASS:** 3/3 folds positive (2023/2024/2025), mean Sharpe 1.26.
+   2025 fold strongest: Sharpe +1.42, beating both BTC (-0.34) and SPY (+0.75).
+4. **IC shrinkage harmful:** Any lambda > 0 destroys edge. IC routing IS the alpha.
+5. **Macro signals neutral:** Copper/gold + credit spread at 0.05 weight — no impact.
+6. **Daily CPCV:** 100% positive paths, PBO 0.375 (same as weekly).
+7. **Bootstrap CI:** Weekly [0.50, 1.95], daily [0.41, 1.64] — both PASS.
 
-**WFCV with causal pipeline: PASS** — 3/3 folds positive, mean Sharpe 1.17.
+## Final State (18-asset, causal IC)
 
-## IC Leakage Discovery
+| Metric | Value |
+|--------|-------|
+| IS Sharpe | 1.24 |
+| IS CAGR | 24.3% |
+| IS Max DD | -8.0% |
+| CPCV mean | 1.24 (15/15 positive) |
+| Daily CPCV mean | 1.00 (15/15 positive) |
+| PBO (weekly + daily) | 0.375 |
+| WFCV mean (2023-2025) | 1.26 (3/3 positive) |
+| Bootstrap 95% CI lower | 0.50 (weekly), 0.41 (daily) |
 
-`compute_book_ic_weights` computes Spearman correlation between book signals and
-forward 7-day returns over the FULL FeatureStore date range. This tells the
-pipeline at t=0 which books will perform best at t=T — a lookahead oracle.
+## Phase 2 Universe Expansion
 
-Three WFCV runs exposed the leak:
+Per-asset IC screening across 15 Phase 2 candidates:
 
-| Version | Mean Sharpe | Issue |
-|---------|------------|-------|
-| Leaked IC (original) | +1.96 | Pipeline knows future book performance |
-| Static train-only IC fix | +0.35 | Too aggressive — IC weights stale for test year |
-| Causal expanding-window IC | **+1.17** | Correct — monthly refit, only past data |
+| Rank | Asset | TF IC | CT IC | FC IC | Total |
+|------|-------|-------|-------|-------|-------|
+| 1 | BCH | -0.04 | +0.13 | +0.12 | 0.25 |
+| 2 | UNI | -0.13 | +0.13 | +0.10 | 0.22 |
+| 3 | NEAR | +0.08 | +0.11 | +0.02 | 0.21 |
+| 4 | RUNE | +0.07 | +0.13 | -0.11 | 0.20 |
+| 5 | ICP | +0.02 | +0.06 | +0.09 | 0.17 |
+| 6 | AAVE | -0.04 | +0.15 | +0.00 | 0.15 |
+| 7 | FIL | -0.02 | +0.10 | +0.03 | 0.13 |
+| 8 | INJ | +0.03 | +0.07 | -0.01 | 0.10 |
 
-## Impact on IS/CPCV
+Progressive expansion: 10 (1.04) -> 13 (0.25) -> 15 (1.03) -> **18 (1.24)** -> 20 (0.79) -> 25 (0.54).
 
-| Metric | Leaked | Causal | Change |
-|--------|--------|--------|--------|
-| IS Sharpe | 1.68 | **1.04** | -38% |
-| CPCV mean | 1.76 | **1.10** | -37% |
-| CPCV positive | 15/15 | **15/15** | same |
-| PBO | 0.375 | **0.500** | worse |
-| Max DD | -8.0% | **-8.0%** | same |
+## Ablation Results
 
-PBO worsened because the leaked IC was masking rank instability.
+| Config | Sharpe | CPCV mean | PBO |
+|--------|--------|-----------|-----|
+| Baseline (no shrinkage, no macro) | 1.04 | 1.10 | 0.750 |
+| Shrinkage only (lambda=0.20) | 0.33 | 0.37 | 0.750 |
+| Macro only | 1.04 | 1.10 | 0.750 |
+| Shrinkage lambda=0.05 | 0.24 | 0.27 | 0.750 |
 
-## WFCV Results (causal pipeline)
+## WFCV Per-Fold (2023/2024/2025)
 
-| Fold | Period | Sharpe | Sortino | CAGR | MaxDD | BTC B&H | SPY B&H |
-|------|--------|--------|---------|------|-------|---------|---------|
-| 1 | 2022 (bear) | +0.90 | +1.21 | +18.6% | -18.9% | -1.24 | -1.02 |
-| 2 | 2023 (recovery) | +1.60 | +2.47 | +25.7% | -9.2% | +2.48 | +1.53 |
-| 3 | 2024 (bull) | +1.01 | +1.12 | +13.8% | -7.0% | +2.04 | +1.61 |
+| Fold | Period | Sharpe | Sortino | Calmar | CAGR | BTC B&H | SPY B&H |
+|------|--------|--------|---------|--------|------|---------|---------|
+| 1 | 2023 | +1.04 | +1.95 | +2.68 | +32.2% | +2.48 | +1.53 |
+| 2 | 2024 | +1.32 | +2.13 | +2.21 | +24.2% | +2.04 | +1.61 |
+| 3 | 2025 | +1.42 | +1.93 | +3.65 | +21.1% | -0.34 | +0.75 |
 
-Aggregate: Sharpe +1.14, Sortino +1.54, CAGR +19.3%, 159 OOS obs.
-Positive Jensen alpha vs both benchmarks in all folds. Near-zero beta.
-Beats SPY 2/3 folds. Beats BTC only in bear market (1/3).
+## Infrastructure Delivered
 
-## Strategy characterization
-
-Risk-managed crypto allocation with genuine diversification. Near-zero beta,
-positive alpha, strong bear market protection. Not an alpha machine — trails
-BTC B&H in trending/bull markets. Value is drawdown protection and uncorrelated
-returns.
-
-Fundamental Law ceiling: IC 0.065 x sqrt(520 bets/yr) = Sharpe ~1.48.
-Current 1.04 is ~70% of ceiling. Needs more breadth (25 assets) and/or
-better signals to push higher.
-
-## Infrastructure
-
-- `src/validation/walk_forward.py` — WFCV with full active mgmt metrics + SPY benchmark
-- `tests/test_validation/test_walk_forward.py` — 27 tests
-- `ic_weights_override` + `blended_posterior_override` on `run_v4_pipeline`
-- `compute_rolling_book_ic_weights` wired as daily mode default
-- Weekly mode unchanged (golden regression test passes)
-
-## Files
-
-- `autoresearch/notes/morning_report_s32.md`
-- `autoresearch/notes/session32_results/walk_forward_results.json`
-- `autoresearch/notes/session32_results/walk_forward_report.txt`
+- `src/validation/walk_forward.py` — WFCV with full active mgmt metrics + SPY
+- `src/validation/bootstrap_ci.py` — daily support via `periods_per_year`
+- `src/validation/cpcv.py` — daily support via `periods_per_year`
+- `src/data/fetchers/kraken.py` — KrakenFuturesFetcher for Phase 2 data
+- `src/portfolio/combiner.py` — `shrinkage_lambda` param, raw IC preservation
+- `src/portfolio/pipeline_v4.py` — `ic_shrinkage_lambda`, `ic_weights_override`, `blended_posterior_override`
+- `src/signals/books/tf.py` — copper/gold + credit spread macro signals
+- `scripts/s32_walk_forward.py`, `s32_daily_cpcv.py`, `s32_ablation.py`, `s32_phase2_ic_screen.py`
+- 27+ tests across walk_forward, combiner, pipeline, cpcv

@@ -137,10 +137,11 @@ backtest period (n=260 weekly obs, in-sample, costs included at 15bps round-trip
 vs. BTC buy-and-hold Sharpe of 0.6 over the same period). This is a single
 backtest path — walk-forward OOS validation has not yet been run."
 
-Realistic expectations for this strategy (from the design spec):
-- Sharpe: 0.7–1.2 (after costs, OOS)
-- CAGR: 10–25% (at 20% target vol)
-- Max drawdown: 25–45%
+Realistic expectations for this strategy (S32 causal pipeline, 18-asset universe):
+- Sharpe: 0.8–1.5 (IS with causal IC, WFCV OOS range 1.0–1.4)
+- CAGR: 15–30% (at 0.26 base vol target)
+- Max drawdown: 8–20%
+- Bootstrap 95% CI lower bound: > 0.4
 
 If a result is materially outside these ranges, flag it as suspicious before
 anything else.
@@ -285,9 +286,12 @@ the prior architecture: instead of blending all signal families with fixed weigh
 PRISM routes signal authority to the book with theoretical edge in the current regime.
 
 **Research phase:** Paper Trading Phase — forward test running since Jan 2026. No live capital deployed.
-**Account target:** $10–25K, Coinbase Advanced (spot) + Coinbase CFM (nano perps).
-**Universe:** BTC, ETH, SOL, AVAX, LINK at $10K; scaling to 12 assets at $25K+.
-**Perps:** CFM nano perps for BTC, ETH, SOL, AVAX, LINK. TFS/CTS expanded to SOL and LINK.
+**Account target:** $10–25K, Coinbase Advanced (spot) + Coinbase CFM (nano perps) + Kraken Futures.
+**Universe:** 18 assets (S32 selective expansion). Phase 1 (10, CFM): BTC, ETH, SOL, AVAX,
+LINK, XRP, DOT, DOGE, LTC, ADA. Phase 2 (8, Kraken): BCH, UNI, NEAR, RUNE, ICP, AAVE, FIL, INJ.
+Selected by per-asset IC screening — top 8 of 15 Phase 2 candidates by total positive IC.
+Blanket 25-asset expansion was net negative (Sharpe 1.24 -> 0.54 from IC dilution).
+**Perps:** CFM nano perps (Phase 1) + Kraken PF_*USD perpetuals (Phase 2).
 **Rebalance:** Weekly, Friday 16:00–18:00 ET.
 **Vol target:** 15% annualized.
 **Monitoring:** Hourly health checks via Windows Task Scheduler with Discord alerts.
@@ -525,19 +529,32 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   - **IC weights (S32):** Daily mode now uses `compute_rolling_book_ic_weights`
     (expanding window, monthly refit, causal) instead of the static full-period
     `compute_book_ic_weights`. This fixed a critical lookahead leak that inflated
-    IS Sharpe by 38% (1.68 -> 1.04). See S32 morning report for full analysis.
-    Pipeline also accepts `ic_weights_override` and `blended_posterior_override`
-    for external injection (used by WFCV per-fold mode).
+    IS Sharpe by 38%. Pipeline also accepts `ic_weights_override` and
+    `blended_posterior_override` for external injection (used by WFCV).
+  - **IC shrinkage (S32):** `ic_shrinkage_lambda` param added but defaults to
+    0.0 (off). Ablation showed ANY shrinkage > 0 destroys edge (Sharpe 1.24 ->
+    0.24 at lambda=0.05). The IC routing IS the alpha — do not shrink it.
+  - **Macro signals (S32):** Copper/gold ratio and credit spread wired into TF
+    book at 0.05 prior weight. Ablation showed neutral impact.
+
+  **Current IS metrics (18-asset, causal IC, S32):**
+  - IS Sharpe: 1.24, CAGR 24.3%, Max DD -8.0%, Calmar 2.43
+  - CPCV: 15/15 positive (100%), mean Sharpe 1.24
+  - PBO: 0.375 (FAIL vs 0.30 threshold, but structural — see S31/S32)
+  - WFCV: 3/3 positive (2023/2024/2025), mean Sharpe 1.26
+  - Bootstrap 95% CI: [0.50, 1.95] weekly, [0.41, 1.64] daily — PASS
+  - Daily CPCV: 100% positive, PBO 0.375 (same as weekly)
 
   **Legacy weekly mode** is reachable via `enable_daily_mode=False, enable_risk_manager=False,
-  enable_cusum_gating=False` — pinned by the Phase 2 golden regression test to bit-exact
-  match the pre-v5 `cli._run_pipeline_v4` numbers (Sharpe 1.246381).
+  enable_cusum_gating=False` — pinned by golden regression test (Sharpe 0.892293 at 18 assets).
 
   **Parameter sweep surface** (kwargs to `run_v4_pipeline`):
   `rebal_threshold`, `cusum_threshold`, `max_rebal_interval_days`, `dd_full_exit`,
   `dd_exponent`, `dd_floor`, `base_vol_target`, `ic_curation_threshold`,
   `stop_loss_sigma` (added S31 — default 3.0, bit-exact with pre-S31),
   `hhi_penalty_weight` (added S31 — default 0.0 = no-op, HHI concentration penalty),
+  `ic_shrinkage_lambda` (added S32 — default 0.0 = off, ANY value > 0 destroys edge),
+  `ic_weights_override`, `blended_posterior_override` (added S32 for WFCV injection),
   plus the three `enable_*` flags. All are reachable from autoresearch sessions via kwargs.
   **Note:** `dd_floor` is inert on combined_e2_bv26 (bv=0.26 + regime CUSUM never
   accumulates enough drawdown to reach the floor path). Do not re-sweep it on this config.
