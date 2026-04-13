@@ -256,12 +256,8 @@ class TestRollingICShrinkage:
         returns.index = idx
         return book_scores, returns
 
-    def test_shrinkage_zero_is_noop(self):
-        """shrinkage_lambda=0.0 should produce identical results to explicit lambda=0.0.
-
-        Two calls with the same lambda=0.0 must be bit-exact, and the results must
-        differ from lambda=0.20 (showing shrinkage actually does something).
-        """
+    def test_shrinkage_zero_is_reproducible(self):
+        """shrinkage_lambda=0.0 calls must be bit-exact and differ from lambda=0.30."""
         from src.portfolio.combiner import compute_rolling_book_ic_weights
 
         book_scores, returns = self._make_inputs()
@@ -272,8 +268,8 @@ class TestRollingICShrinkage:
         result_zero_b = compute_rolling_book_ic_weights(
             book_scores, returns, shrinkage_lambda=0.0
         )
-        result_default = compute_rolling_book_ic_weights(
-            book_scores, returns  # default lambda=0.20
+        result_shrunk = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.30
         )
 
         # Two identical lambda=0.0 calls must be bit-exact
@@ -284,45 +280,45 @@ class TestRollingICShrinkage:
                 obj=f"book={book} (lambda=0.0 reproducibility)",
             )
 
-        # lambda=0.0 and lambda=0.20 must differ (shrinkage has an effect)
+        # lambda=0.0 and lambda=0.30 must differ (shrinkage has an effect)
         any_differ = False
         for book in V4_BOOKS:
-            if not result_zero_a[book].equals(result_default[book]):
+            if not result_zero_a[book].equals(result_shrunk[book]):
                 any_differ = True
                 break
         assert any_differ, (
-            "lambda=0.0 and lambda=0.20 produced identical IC frames — "
+            "lambda=0.0 and lambda=0.30 produced identical IC frames — "
             "shrinkage is not being applied."
         )
 
     def test_shrinkage_pulls_toward_uniform(self):
-        """Positive shrinkage should narrow the spread between book IC weights."""
+        """Higher shrinkage should produce IC weights closer to uniform (1/n_books)."""
         from src.portfolio.combiner import compute_rolling_book_ic_weights
 
         book_scores, returns = self._make_inputs()
         n_books = len(V4_BOOKS)
+        uniform = 1.0 / n_books
 
-        result_no_shrink = compute_rolling_book_ic_weights(
-            book_scores, returns, shrinkage_lambda=0.0
+        # Compare lambda=0.10 vs lambda=0.50 (both in normalized space)
+        result_low = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.10
         )
-        result_shrunk = compute_rolling_book_ic_weights(
-            book_scores, returns, shrinkage_lambda=0.30
+        result_high = compute_rolling_book_ic_weights(
+            book_scores, returns, shrinkage_lambda=0.50
         )
 
-        # At the last date, compute cross-book spread per asset
-        # Spread = max(IC) - min(IC) across books
-        # Shrinkage should reduce this spread on average
-        def spread_at_last_date(ic_frames):
+        # Higher shrinkage should produce weights closer to uniform
+        def dist_from_uniform(ic_frames):
             last_vals = {b: ic_frames[b].iloc[-1] for b in V4_BOOKS}
-            all_w = pd.DataFrame(last_vals)  # (assets x books)
-            return (all_w.max(axis=1) - all_w.min(axis=1)).mean()
+            all_w = pd.DataFrame(last_vals)
+            return ((all_w - uniform) ** 2).mean().mean()
 
-        spread_no_shrink = spread_at_last_date(result_no_shrink)
-        spread_shrunk = spread_at_last_date(result_shrunk)
+        dist_low = dist_from_uniform(result_low)
+        dist_high = dist_from_uniform(result_high)
 
-        assert spread_shrunk < spread_no_shrink, (
-            f"Shrinkage should reduce cross-book spread; "
-            f"got {spread_shrunk:.4f} >= {spread_no_shrink:.4f}"
+        assert dist_high < dist_low, (
+            f"Higher shrinkage should be closer to uniform; "
+            f"dist_low={dist_low:.6f}, dist_high={dist_high:.6f}"
         )
 
     def test_shrinkage_one_gives_uniform(self):

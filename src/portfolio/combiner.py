@@ -99,7 +99,7 @@ def compute_rolling_book_ic_weights(
     refit_freq: int = 21,
     ic_horizon: int = 7,
     min_obs: int = 90,
-    shrinkage_lambda: float = 0.20,
+    shrinkage_lambda: float = 0.0,  # S32 ablation: any shrinkage destroys edge; default off
 ) -> dict[str, pd.DataFrame]:
     """Rolling per-asset IC weights for v4 book routing.
 
@@ -239,26 +239,32 @@ def compute_rolling_book_ic_weights(
             raw_vals[book] = asset_vals
 
         # Apply James-Stein shrinkage per asset across books.
-        # When shrinkage_lambda=0.0 this is a strict no-op (bit-exact).
+        # When shrinkage_lambda=0.0, write raw IC values directly (bit-exact
+        # with pre-shrinkage behavior — no normalization applied).
         book_list = list(book_scores.keys())
         n_b = len(book_list)
-        for asset in all_symbols:
-            # Step 1: gather raw weights
-            raws = [raw_vals[b][asset] for b in book_list]
-            total_raw = sum(raws)
-            # Step 2: normalise to [0,1] summing to 1 (or uniform if all zero)
-            if total_raw > 1e-12:
-                normed = [r / total_raw for r in raws]
-            else:
-                normed = [uniform_w] * n_b
-            # Step 3: shrink toward uniform
-            shrunk = [
-                (1.0 - shrinkage_lambda) * nw + shrinkage_lambda * uniform_w
-                for nw in normed
-            ]
-            # Step 4: write back
-            for book, val in zip(book_list, shrunk):
-                ic_frames[book].loc[dt, asset] = val
+
+        if shrinkage_lambda < 1e-12:
+            # No shrinkage — write raw max(0, IC) values directly.
+            # This preserves the original behavior where IC values retain
+            # their absolute magnitudes (important for IC curation threshold).
+            for book in book_list:
+                for asset in all_symbols:
+                    ic_frames[book].loc[dt, asset] = raw_vals[book][asset]
+        else:
+            for asset in all_symbols:
+                raws = [raw_vals[b][asset] for b in book_list]
+                total_raw = sum(raws)
+                if total_raw > 1e-12:
+                    normed = [r / total_raw for r in raws]
+                else:
+                    normed = [uniform_w] * n_b
+                shrunk = [
+                    (1.0 - shrinkage_lambda) * nw + shrinkage_lambda * uniform_w
+                    for nw in normed
+                ]
+                for book, val in zip(book_list, shrunk):
+                    ic_frames[book].loc[dt, asset] = val
 
     # Forward-fill between refit dates; remaining NaN → uniform
     for book in book_scores:

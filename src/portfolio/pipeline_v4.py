@@ -97,7 +97,7 @@ def run_v4_pipeline(
     enable_cusum_gating: bool = True,    # Phase 4 default (Sharpe 1.24 -> 1.42)
     enable_daily_mode: bool = True,      # Phase 4 default (behavior-preserving vs weekly when rm/cusum off)
     hhi_penalty_weight: float = 0.0,    # S31 Track 4: HHI concentration penalty (0.0 = off)
-    ic_shrinkage_lambda: float = 0.20,  # S32: James-Stein shrinkage toward uniform IC weights
+    ic_shrinkage_lambda: float = 0.0,  # S32 ablation: shrinkage destroys edge; default off
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
@@ -576,7 +576,7 @@ def _run_daily_mode(
     enable_risk_manager: bool,
     enable_cusum_gating: bool,
     hhi_penalty_weight: float = 0.0,
-    ic_shrinkage_lambda: float = 0.20,
+    ic_shrinkage_lambda: float = 0.0,  # S32 ablation: shrinkage destroys edge; default off
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = None,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
