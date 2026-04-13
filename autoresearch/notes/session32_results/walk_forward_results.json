@@ -1,0 +1,118 @@
+{
+  "experiment": "s32_walk_forward_cv",
+  "config": "combined_e2_bv26",
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA"
+  ],
+  "kwargs": {
+    "base_vol_target": 0.26,
+    "regime_conditional_cusum": {
+      "trending": 0.06,
+      "choppy": 0.06,
+      "stress": 0.08
+    },
+    "max_rebal_interval_days": 14,
+    "enable_cusum_gating": true,
+    "enable_daily_mode": true,
+    "enable_risk_manager": false
+  },
+  "folds": [
+    {
+      "fold_id": 1,
+      "train_start": "2020-01-01",
+      "train_end": "2021-12-31",
+      "test_start": "2022-01-01",
+      "test_end": "2022-12-31",
+      "oos_sharpe": 1.566961,
+      "oos_cagr": 0.325786,
+      "oos_max_dd": -0.143598,
+      "oos_realized_vol": 0.181418,
+      "oos_hit_rate": 0.622642,
+      "n_rebalances": 59,
+      "n_weekly_obs": 53,
+      "btc_bh_sharpe": -1.710104,
+      "btc_bh_cagr": -0.645997
+    },
+    {
+      "fold_id": 2,
+      "train_start": "2020-01-01",
+      "train_end": "2022-12-31",
+      "test_start": "2023-01-01",
+      "test_end": "2023-12-31",
+      "oos_sharpe": 3.001682,
+      "oos_cagr": 0.603075,
+      "oos_max_dd": -0.054838,
+      "oos_realized_vol": 0.159065,
+      "oos_hit_rate": 0.716981,
+      "n_rebalances": 43,
+      "n_weekly_obs": 53,
+      "btc_bh_sharpe": 1.673604,
+      "btc_bh_cagr": 1.497891
+    },
+    {
+      "fold_id": 3,
+      "train_start": "2020-01-01",
+      "train_end": "2023-12-31",
+      "test_start": "2024-01-01",
+      "test_end": "2024-12-31",
+      "oos_sharpe": 1.323011,
+      "oos_cagr": 0.195373,
+      "oos_max_dd": -0.069897,
+      "oos_realized_vol": 0.135812,
+      "oos_hit_rate": 0.566038,
+      "n_rebalances": 58,
+      "n_weekly_obs": 53,
+      "btc_bh_sharpe": 1.499132,
+      "btc_bh_cagr": 1.085654
+    }
+  ],
+  "aggregate": {
+    "sharpe": 1.96295,
+    "cagr": 0.36451,
+    "max_dd": -0.090668,
+    "mean_fold_sharpe": 1.963885,
+    "min_fold_sharpe": 1.323011,
+    "pct_folds_positive": 1.0,
+    "total_oos_obs": 159
+  },
+  "benchmark_comparison": [
+    {
+      "fold_id": 1,
+      "strategy_sharpe": 1.5669613094471895,
+      "btc_bh_sharpe": -1.7101038223535008,
+      "strategy_cagr": 0.32578569493162246,
+      "btc_bh_cagr": -0.6459970047553275,
+      "strategy_beats_btc": true
+    },
+    {
+      "fold_id": 2,
+      "strategy_sharpe": 3.0016817878554813,
+      "btc_bh_sharpe": 1.67360405159264,
+      "strategy_cagr": 0.6030747685650237,
+      "btc_bh_cagr": 1.4978905879621456,
+      "strategy_beats_btc": true
+    },
+    {
+      "fold_id": 3,
+      "strategy_sharpe": 1.3230113283639857,
+      "btc_bh_sharpe": 1.4991317224155798,
+      "strategy_cagr": 0.195373048009307,
+      "btc_bh_cagr": 1.0856537249281302,
+      "strategy_beats_btc": false
+    }
+  ],
+  "pass_fail": {
+    "all_folds_positive": true,
+    "mean_sharpe_above_050": true,
+    "beats_btc_majority": true
+  }
+}

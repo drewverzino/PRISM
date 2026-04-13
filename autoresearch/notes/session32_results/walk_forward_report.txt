@@ -1,0 +1,54 @@
+======================================================================
+Walk-Forward Cross-Validation Report
+======================================================================
+
+Fold 1: Train [2020-01-01, 2021-12-31] -> Test [2022-01-01, 2022-12-31]
+  OOS Sharpe:      +1.5670  (n=53 weekly obs)
+  OOS CAGR:        +0.3258
+  OOS Max DD:      -0.1436
+  OOS Realized Vol: 0.1814
+  OOS Hit Rate:    0.6226
+  N Rebalances:    59
+  BTC B&H Sharpe:  -1.7101  (BEAT)
+  BTC B&H CAGR:    -0.6460
+
+Fold 2: Train [2020-01-01, 2022-12-31] -> Test [2023-01-01, 2023-12-31]
+  OOS Sharpe:      +3.0017  (n=53 weekly obs)
+  OOS CAGR:        +0.6031
+  OOS Max DD:      -0.0548
+  OOS Realized Vol: 0.1591
+  OOS Hit Rate:    0.7170
+  N Rebalances:    43
+  BTC B&H Sharpe:  +1.6736  (BEAT)
+  BTC B&H CAGR:    +1.4979
+
+Fold 3: Train [2020-01-01, 2023-12-31] -> Test [2024-01-01, 2024-12-31]
+  OOS Sharpe:      +1.3230  (n=53 weekly obs)
+  OOS CAGR:        +0.1954
+  OOS Max DD:      -0.0699
+  OOS Realized Vol: 0.1358
+  OOS Hit Rate:    0.5660
+  N Rebalances:    58
+  BTC B&H Sharpe:  +1.4991  (TRAIL)
+  BTC B&H CAGR:    +1.0857
+
+----------------------------------------------------------------------
+Aggregate (concatenated OOS periods)
+----------------------------------------------------------------------
+  Aggregate Sharpe:    +1.9630
+  Aggregate CAGR:      +0.3645
+  Aggregate Max DD:    -0.0907
+  Mean Fold Sharpe:    +1.9639
+  Min Fold Sharpe:     +1.3230
+  % Folds Positive:    100%
+  Total OOS obs:       159
+
+----------------------------------------------------------------------
+Pass/Fail Gates
+----------------------------------------------------------------------
+  All folds positive Sharpe:    PASS (100%)
+  Mean OOS Sharpe > 0.50:       PASS (1.9639)
+  Beats BTC B&H >=2/3 folds:     PASS (2/3)
+
+  OVERALL: PASS
+======================================================================

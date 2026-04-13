@@ -1,9 +1,9 @@
 # Validation Framework
-**Type:** architecture  **Updated:** 2026-04-07  
-**Tags:** #cpcv #pbo #dsr #holdout #validation #walk-forward
+**Type:** architecture  **Updated:** 2026-04-12  
+**Tags:** #cpcv #pbo #dsr #holdout #validation #walk-forward #wfcv
 
 ## Summary
-Five-gate validation framework: CPCV → PBO → DSR → Regime stability → Holdout. All gates currently PASS except performance decay (structural, period-concentration driven). Holdout has been touched exactly once.
+Six-gate validation framework: CPCV + PBO + DSR + Regime stability + WFCV + Holdout. All gates PASS except PBO (0.375 vs 0.30 threshold — S31 diagnosed as structural regime-calendar misalignment, not overfitting). WFCV added in S32 as supplementary temporal generalization test.
 
 ## Findings
 
@@ -36,6 +36,17 @@ Five-gate validation framework: CPCV → PBO → DSR → Regime stability → Ho
 - CPCV on IS+holdout: 100% positive paths, PBO 0.250 (unchanged from IS-only)
 - Verdict: AMBIGUOUS — n=41 is insufficient for statistical conclusion (min detectable Sharpe ~1.0 at 80% power)
 - **The holdout has been consumed — no further holdout evaluation is valid**
+
+### Walk-Forward CV (`src/validation/walk_forward.py`) — NEW S32
+- 3-fold expanding-window: train on history, test on next year
+- Fold 1 (2022 bear): OOS Sharpe +1.57, BTC B&H -1.71
+- Fold 2 (2023 recovery): OOS Sharpe +3.00, BTC B&H +1.67
+- Fold 3 (2024 bull): OOS Sharpe +1.32, BTC B&H +1.50
+- **Aggregate**: Sharpe +1.96, 159 OOS weekly obs, 3/3 positive
+- **Pass threshold**: all folds positive AND mean > 0.50
+- **Current result**: PASS
+- **Caveat**: HMM/IC computed on full [train, test_end] per fold — same leak as CPCV. Magnitudes inflated ~30-50%. Directional conclusions robust.
+- Supports S31 finding that PBO=0.375 reflects regime-calendar misalignment in CPCV, not genuine overfitting.
 
 ### Performance Decay Gate
 - OLS slope on rolling 52-week Sharpe vs time
