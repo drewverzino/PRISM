@@ -56,21 +56,26 @@ def sharpe_bootstrap_ci(
     block_length: int = 6,
     ci_level: float = 0.95,
     seed: int = 42,
+    periods_per_year: float = 52.0,
 ) -> dict:
     """Compute bootstrap CI for annualised Sharpe ratio.
 
     Parameters
     ----------
     weekly_returns:
-        Portfolio-level weekly returns.
+        Portfolio-level returns (weekly or daily).
     n_reps:
         Number of bootstrap replications.
     block_length:
-        Expected geometric block length (weeks).
+        Expected geometric block length (in observation units).
+        Default 6 for weekly data (~6 weeks). For daily data, use
+        ~30 (approximately 6 weeks of trading days).
     ci_level:
         Confidence level for the interval.  Default 0.95 (95% CI).
     seed:
         Random seed for reproducibility.
+    periods_per_year:
+        Annualisation factor. 52 for weekly, 252 for daily.
 
     Returns
     -------
@@ -94,14 +99,14 @@ def sharpe_bootstrap_ci(
         )
 
     values = np.asarray(weekly_returns, dtype=float)
-    point_sharpe = _annualised_sharpe(values)
+    point_sharpe = _annualised_sharpe(values, periods_per_year=periods_per_year)
 
     bs = StationaryBootstrap(block_length, values, seed=seed)
     sharpe_samples = []
 
     for pos_data, _kw_data in bs.bootstrap(n_reps):
         sample = pos_data[0]
-        sharpe_samples.append(_annualised_sharpe(sample.ravel()))
+        sharpe_samples.append(_annualised_sharpe(sample.ravel(), periods_per_year=periods_per_year))
 
     sharpe_array = np.array(sharpe_samples)
     alpha = 1.0 - ci_level
