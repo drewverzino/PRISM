@@ -207,21 +207,15 @@ def _read_previous_tier3() -> dict | None:
 # Core pipeline runner
 # ---------------------------------------------------------------------------
 
-def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> pd.Series:
-    """Run the full v4 pipeline and return weekly returns.
+def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> tuple[pd.Series, pd.Series | None]:
+    """Run the full v4 pipeline and return (weekly_returns, daily_returns).
 
     Thin wrapper around src.portfolio.pipeline_v4.run_v4_pipeline. As of
     Phase 2 of the v5 pipeline refactor, evaluate_portfolio.py uses the
     same pipeline as cli.py, eliminating the previous three-way divergence.
-
-    This is a behavior change from the pre-v5 eval harness: Tier 2 numbers
-    will shift because the new pipeline uses per-asset IC curation,
-    Ledoit-Wolf correlation, and tiered cost model. See
-    autoresearch/notes/pre_v5_baselines.md for the old numbers and
-    autoresearch/notes/v5_baselines.md (Phase 4) for the new ones.
     """
     result = run_v4_pipeline(fs, symbols)
-    return result.weekly_returns
+    return result.weekly_returns, result.daily_returns
 
 
 # ---------------------------------------------------------------------------
@@ -262,7 +256,7 @@ def evaluate_portfolio() -> None:
         symbols = list(DEFAULT_SYMBOLS)
 
         # --- Run the full pipeline ---
-        weekly_rets = _run_pipeline(fs, symbols)
+        weekly_rets, daily_rets = _run_pipeline(fs, symbols)
 
     finally:
         store.close()
@@ -286,6 +280,19 @@ def evaluate_portfolio() -> None:
     pbo_result = compute_pbo(cpcv_result["path_sharpes"])
     pbo_val = pbo_result["pbo"]
     pbo_passed = pbo_result["passed"]
+
+    # --- Daily CPCV + PBO (S32: higher statistical power, 5x more obs) ---
+    daily_cpcv_mean = float("nan")
+    daily_cpcv_pct_pos = float("nan")
+    daily_pbo_val = float("nan")
+    if daily_rets is not None and len(daily_rets) > 100:
+        daily_cpcv_result = run_cpcv(
+            daily_rets, purge=5, embargo=10, periods_per_year=252.0,
+        )
+        daily_cpcv_mean = daily_cpcv_result["mean_sharpe"]
+        daily_cpcv_pct_pos = daily_cpcv_result["pass_rate"]
+        daily_pbo_result = compute_pbo(daily_cpcv_result["path_sharpes"])
+        daily_pbo_val = daily_pbo_result["pbo"]
 
     # --- Sortino + Portfolio Score ---
     sortino = _annualized_sortino(rets_arr)
@@ -381,6 +388,9 @@ def evaluate_portfolio() -> None:
     print(f"cpcv_mean_sharpe: {cpcv_mean_sharpe:.6f}")
     print(f"pbo: {pbo_val:.6f}")
     print(f"pbo_passed: {pbo_passed}")
+    print(f"daily_cpcv_mean_sharpe: {daily_cpcv_mean:.6f}")
+    print(f"daily_cpcv_pct_positive: {daily_cpcv_pct_pos:.4f}" if np.isfinite(daily_cpcv_pct_pos) else "daily_cpcv_pct_positive: N/A")
+    print(f"daily_pbo: {daily_pbo_val:.6f}" if np.isfinite(daily_pbo_val) else "daily_pbo: N/A")
     if prev is not None:
         print(f"vs_prev_sharpe_delta: {sharpe_delta:+.4f}")
         print(f"vs_prev_pbo_delta: {pbo_delta:+.4f}")
