@@ -704,16 +704,14 @@ def _run_daily_mode(
     )
     conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
-    close_panel = pd.DataFrame({sym: fs.close(sym) for sym in trading_symbols})
+    close_panel = fs.price_panel()[trading_symbols]
     port_ic = compute_portfolio_ic(net_forecast[trading_symbols], close_panel)
     vol_scalar_series = compute_vol_scalar(port_ic)
 
-    returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    returns_panel = fs.log_returns_panel(horizon=1)
     trading_returns_panel = returns_panel[trading_symbols]
 
-    funding_panel = pd.DataFrame({
-        sym: fs.funding_rate(sym) * 3 * 365 for sym in trading_symbols
-    })
+    funding_panel = fs.funding_rate_panel()[trading_symbols] * 3 * 365
 
     log.info(
         "v4 daily: computing rolling LW avg correlation (63d, weekly refit, %d assets)...",

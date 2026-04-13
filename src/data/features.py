@@ -570,6 +570,41 @@ class FeatureStore:
         above = (panel > ma).mean(axis=1)
         return above.rename(f"breadth_{ma_window}d")
 
+    def parkinson_vol_panel(self, window: int = 21) -> pd.DataFrame:
+        """Wide Parkinson vol DataFrame: rows=dates, columns=symbols.
+
+        Cached per window size. Useful for pipeline_v4 which needs vol
+        for all trading_symbols at each rebalance date.
+        """
+        key = f"_parkinson_vol_panel_{window}"
+        if key not in self._cache:
+            self._cache[key] = pd.DataFrame(
+                {sym: self.parkinson_vol(sym, window) for sym in self._symbols}
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def funding_rate_panel(self) -> pd.DataFrame:
+        """Wide funding rate DataFrame: rows=dates, columns=symbols.
+
+        Each cell is the raw daily funding rate (not annualized).
+        Symbols with no funding data appear as all-NaN columns.
+        """
+        key = "_funding_rate_panel"
+        if key not in self._cache:
+            self._cache[key] = pd.DataFrame(
+                {sym: self.funding_rate(sym) for sym in self._symbols}
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def open_interest_panel(self) -> pd.DataFrame:
+        """Wide open interest DataFrame: rows=dates, columns=symbols."""
+        key = "_open_interest_panel"
+        if key not in self._cache:
+            self._cache[key] = pd.DataFrame(
+                {sym: self.open_interest(sym) for sym in self._symbols}
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
     # ------------------------------------------------------------------
     # Utility
     # ------------------------------------------------------------------
