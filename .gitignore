@@ -18,6 +18,11 @@ worktrees/
 CLAUDE.md.proposed
 CLAUDE.md.backup
 
+# Large session result logs (keep JSON/report, ignore raw output)
+autoresearch/notes/session32_results/run_output*.txt
+autoresearch/notes/session32_results/daily_cpcv.txt
+autoresearch/notes/session32_results/wfcv_18asset.txt
+
 # Dashboard frontend
 src/dashboard/web/node_modules/
 src/dashboard/web/dist/
