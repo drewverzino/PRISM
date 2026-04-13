@@ -16,13 +16,23 @@ FEATURE_STORE_DIR = PROJECT_ROOT / "feature_store"
 
 # --- Universe ---
 # Phase 1: 10 assets executed via Coinbase CFM perpetual contracts.
-# ADA is included conditionally — requires Gate.io funding history confirmed
-# ≥ 2022-01-01. If not confirmable, Phase 1 = 9 assets (remove ADA).
 PHASE1_SYMBOLS: list[str] = [
     "BTC", "ETH", "SOL", "AVAX", "LINK",
     "XRP", "DOT", "DOGE", "LTC", "ADA",
 ]
-DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS  # backward-compat alias
+
+# Phase 2: 15 additional assets executed via Kraken Futures (PF_*USD).
+# Combined Phase 1 + Phase 2 = 25 assets (S32 universe expansion).
+PHASE2_SYMBOLS: list[str] = [
+    "ATOM", "FIL", "NEAR", "TRX", "UNI",
+    "OP", "APT", "ARB", "SUI", "BCH",
+    "AAVE", "ETC", "INJ", "RUNE", "ICP",
+]
+
+# S32 universe expansion test: 25 assets dropped IS Sharpe from 1.04 to 0.54
+# due to Phase 2 IC dilution (FC IC: 0.043 -> 0.016). Phase 2 assets need
+# stronger signals before inclusion. Reverting to Phase 1 (10 assets).
+DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS
 
 # --- API Keys (optional — fetchers check these at runtime) ---
 FRED_API_KEY: str | None = os.getenv("FRED_API_KEY") or None
