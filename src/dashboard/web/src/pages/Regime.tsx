@@ -1,220 +1,191 @@
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-  AreaChart, Area, LineChart, Line,
-} from 'recharts'
+import { useMemo } from 'react'
+import { type Time } from 'lightweight-charts'
 import { useDashboard } from '../App'
 import StatsCard from '../components/StatsCard'
 import TimeframeSelector from '../components/TimeframeSelector'
+import Chart, { type SeriesConfig } from '../components/Chart'
+import { StatsBarSkeleton, ChartSkeleton } from '../components/Skeleton'
 import { useRegimeHistory } from '../hooks/useTimeframeHistory'
 import type { Timeframe } from '../components/TimeframeSelector'
 
-const REGIME_COLORS: Record<string, string> = {
-  Trending: '#22c55e',
-  Choppy: '#eab308',
-  Stress: '#ef4444',
-}
-
 const BOOK_COLORS: Record<string, string> = {
-  TF: '#3b82f6',
-  CT: '#22c55e',
+  TF: '#2962ff',
+  CT: '#0ecb81',
   FC: '#f97316',
-}
-
-function forecastColor(v: number | null): string {
-  if (v == null) return '#8b8fa3'
-  if (v > 0.3) return '#22c55e'
-  if (v > 0) return '#4ade80'
-  if (v > -0.3) return '#fb923c'
-  return '#ef4444'
 }
 
 export default function Regime() {
   const { state } = useDashboard()
   const { current, history } = state.regime
-  const signals = state.signals.latest
   const { timeframe, setTimeframe, data: tfData, loading } = useRegimeHistory('1w')
 
-  if (!current.dominant_regime && history.length === 0) {
+  const useWs = tfData === null
+
+  // Build cumulative stacked area series for regime posteriors.
+  // Lightweight Charts doesn't have native stacking, so we use 3 area series
+  // with cumulative values: Trending fills 0..pT, Choppy fills 0..pT+pC, Stress fills 0..1.
+  // Render order: Stress (bottom layer, full height), then Choppy, then Trending (top).
+  const posteriorSeries = useMemo<SeriesConfig[]>(() => {
+    const raw = useWs
+      ? history.map(h => ({
+          time: h.date.slice(0, 10) as unknown as Time,
+          t: h.p_trending ?? 0,
+          c: h.p_choppy ?? 0,
+          s: h.p_stress ?? 0,
+        }))
+      : (tfData ?? []).map(s => ({
+          time: s.timestamp.slice(0, 10) as unknown as Time,
+          t: s.p_trending ?? 0,
+          c: s.p_choppy ?? 0,
+          s: s.p_stress ?? 0,
+        }))
+    if (raw.length === 0) return []
+
+    // Bottom layer (covers full 0..1): Stress color
+    const stressData = raw.map(d => ({ time: d.time, value: d.t + d.c + d.s }))
+    // Middle layer (covers 0..pT+pC): Choppy color
+    const choppyData = raw.map(d => ({ time: d.time, value: d.t + d.c }))
+    // Top layer (covers 0..pT): Trending color
+    const trendData = raw.map(d => ({ time: d.time, value: d.t }))
+
+    return [
+      {
+        type: 'area' as const,
+        data: stressData,
+        options: { lineColor: '#f6465d', topColor: 'rgba(246,70,93,0.7)', bottomColor: 'rgba(246,70,93,0.3)', lineWidth: 1 },
+      },
+      {
+        type: 'area' as const,
+        data: choppyData,
+        options: { lineColor: '#f0b90b', topColor: 'rgba(240,185,11,0.7)', bottomColor: 'rgba(240,185,11,0.3)', lineWidth: 1 },
+      },
+      {
+        type: 'area' as const,
+        data: trendData,
+        options: { lineColor: '#0ecb81', topColor: 'rgba(14,203,129,0.7)', bottomColor: 'rgba(14,203,129,0.3)', lineWidth: 1 },
+      },
+    ]
+  }, [history, tfData, useWs])
+
+  // BOCPD sparkline
+  const bocpdSeries = useMemo<SeriesConfig[]>(() => {
+    const raw = history
+      .filter(h => h.bocpd_pi_t != null)
+      .map(h => ({ time: h.date.slice(0, 10) as unknown as Time, value: h.bocpd_pi_t! }))
+    if (raw.length === 0) return []
+    return [{
+      type: 'line' as const,
+      data: raw,
+      options: { color: '#f6465d', lineWidth: 2 },
+    }]
+  }, [history])
+
+  // Phi data for SVG bars
+  const phiData = [
+    { name: 'TF', value: current.tf_phi ?? 0, color: BOOK_COLORS.TF },
+    { name: 'CT', value: current.ct_phi ?? 0, color: BOOK_COLORS.CT },
+    { name: 'FC', value: current.fc_phi ?? 0, color: BOOK_COLORS.FC },
+  ]
+  const maxPhi = Math.max(1.0, ...phiData.map(d => d.value))
+
+  const noData = !current.dominant_regime && history.length === 0
+
+  if (noData) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 gap-3">
-        <p className="text-[#8b8fa3] text-lg">No regime data yet</p>
-        <p className="text-[#8b8fa3] text-sm">Regime data populates after the first rebalance.</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <StatsBarSkeleton columns={5} />
+        <ChartSkeleton />
       </div>
     )
   }
 
-  const phiData = [
-    { name: 'TF', phi: current.tf_phi ?? 0 },
-    { name: 'CT', phi: current.ct_phi ?? 0 },
-    { name: 'FC', phi: current.fc_phi ?? 0 },
-  ]
-
-  // Choose data source: REST (tfData) or WebSocket (1w default)
-  const useWs = tfData === null
-  const posteriorData = useWs
-    ? history.map((h) => ({
-        date: h.date,
-        Trending: h.p_trending ?? 0,
-        Choppy: h.p_choppy ?? 0,
-        Stress: h.p_stress ?? 0,
-      }))
-    : tfData.map((s) => ({
-        date: s.timestamp,
-        Trending: s.p_trending ?? 0,
-        Choppy: s.p_choppy ?? 0,
-        Stress: s.p_stress ?? 0,
-      }))
-
-  // BOCPD is always weekly
-  const bocpdData = history.map((h) => ({
-    date: h.date,
-    pi_t: h.bocpd_pi_t ?? 0,
-  }))
-
-  // Use stepAfter interpolation for daily regime data (honest: constant between rebalances)
-  const areaType = timeframe === '1d' ? 'stepAfter' : 'monotone'
-
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Stats bar */}
+      <div className="stats-bar" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
         <StatsCard
           label="Dominant Regime"
           value={current.dominant_regime ?? '--'}
           color={current.dominant_regime === 'Stress' ? 'red' : current.dominant_regime === 'Choppy' ? 'yellow' : 'green'}
         />
-        <StatsCard label="Exposure" value={current.exposure_scalar?.toFixed(2) ?? '--'} />
-        <StatsCard
-          label="P(Trending)"
-          value={current.p_trending != null ? `${(current.p_trending * 100).toFixed(0)}%` : '--'}
-          color="green"
-        />
-        <StatsCard
-          label="P(Choppy)"
-          value={current.p_choppy != null ? `${(current.p_choppy * 100).toFixed(0)}%` : '--'}
-          color="yellow"
-        />
-        <StatsCard
-          label="P(Stress)"
-          value={current.p_stress != null ? `${(current.p_stress * 100).toFixed(0)}%` : '--'}
-          color="red"
-        />
+        <StatsCard label="Exposure Scalar" value={current.exposure_scalar?.toFixed(2) ?? '--'} />
+        <StatsCard label="P(Trending)" value={current.p_trending != null ? `${(current.p_trending * 100).toFixed(0)}%` : '--'} color="green" />
+        <StatsCard label="P(Choppy)" value={current.p_choppy != null ? `${(current.p_choppy * 100).toFixed(0)}%` : '--'} color="yellow" />
+        <StatsCard label="P(Stress)" value={current.p_stress != null ? `${(current.p_stress * 100).toFixed(0)}%` : '--'} color="red" />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-medium text-[#8b8fa3]">
-              Regime Posterior Over Time
-              {loading && <span className="ml-2 text-[10px] text-blue-400">Loading...</span>}
-            </h3>
-            <TimeframeSelector
-              value={timeframe}
-              onChange={setTimeframe}
-              options={['1d', '1w'] as Timeframe[]}
-            />
+      {/* Two-column grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        {/* Left: Regime posterior over time */}
+        <div className="card" style={{ padding: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <span className="label">
+              Regime Posterior
+              {loading && <span style={{ marginLeft: 8, fontSize: 10, color: 'var(--accent)' }}>Loading...</span>}
+            </span>
+            <TimeframeSelector value={timeframe} onChange={setTimeframe} options={['1d', '1w'] as Timeframe[]} />
           </div>
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={posteriorData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#2d3040" />
-              <XAxis dataKey="date" tick={{ fill: '#8b8fa3', fontSize: 10 }} tickFormatter={(v) => v.slice(5, 10)} />
-              <YAxis tick={{ fill: '#8b8fa3', fontSize: 10 }} domain={[0, 1]} />
-              <Tooltip contentStyle={{ backgroundColor: '#222533', border: '1px solid #2d3040', color: '#e4e6ef' }} />
-              <Area type={areaType} dataKey="Trending" stackId="1" stroke={REGIME_COLORS.Trending} fill={REGIME_COLORS.Trending} fillOpacity={0.8} />
-              <Area type={areaType} dataKey="Choppy" stackId="1" stroke={REGIME_COLORS.Choppy} fill={REGIME_COLORS.Choppy} fillOpacity={0.8} />
-              <Area type={areaType} dataKey="Stress" stackId="1" stroke={REGIME_COLORS.Stress} fill={REGIME_COLORS.Stress} fillOpacity={0.8} />
-            </AreaChart>
-          </ResponsiveContainer>
+          {posteriorSeries.length > 0
+            ? <Chart series={posteriorSeries} height={220} />
+            : <div style={{ height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: 12 }}>No regime data</div>
+          }
+          <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
+            <span style={{ fontSize: 9, color: 'var(--green)' }}>Trending</span>
+            <span style={{ fontSize: 9, color: 'var(--yellow)' }}>Choppy</span>
+            <span style={{ fontSize: 9, color: 'var(--red)' }}>Stress</span>
+          </div>
         </div>
 
-        <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-          <h3 className="text-sm font-medium text-[#8b8fa3] mb-3">
-            Book Amplitude (phi = M @ posterior)
-            <span className="ml-1 text-[10px] text-[#4a4d5e]">(Current)</span>
-          </h3>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={phiData} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#2d3040" />
-              <XAxis type="number" tick={{ fill: '#8b8fa3', fontSize: 11 }} domain={[0, 1.4]} />
-              <YAxis type="category" dataKey="name" tick={{ fill: '#8b8fa3', fontSize: 12 }} width={30} />
-              <Tooltip contentStyle={{ backgroundColor: '#222533', border: '1px solid #2d3040', color: '#e4e6ef' }} />
-              <Bar dataKey="phi" radius={[0, 4, 4, 0]}>
-                {phiData.map((entry) => (
-                  <Cell key={entry.name} fill={BOOK_COLORS[entry.name] ?? '#8b8fa3'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-          <p className="text-[10px] text-[#8b8fa3] mt-1">
-            TF={current.tf_phi?.toFixed(2) ?? '?'} | CT={current.ct_phi?.toFixed(2) ?? '?'} | FC={current.fc_phi?.toFixed(2) ?? '?'}
-          </p>
+        {/* Right: Phi bar chart */}
+        <div className="card" style={{ padding: 16 }}>
+          <span className="label" style={{ display: 'block', marginBottom: 16 }}>
+            Book Amplitude (phi)
+            <span style={{ marginLeft: 6, fontSize: 9, color: 'var(--text-secondary)', textTransform: 'none' }}>(current)</span>
+          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
+            {phiData.map(d => (
+              <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono" style={{ width: 24, fontSize: 12, color: d.color, fontWeight: 600 }}>{d.name}</span>
+                <div style={{ flex: 1, height: 22, background: 'var(--bg-base)', borderRadius: 4, overflow: 'hidden' }}>
+                  <div style={{
+                    width: `${(d.value / maxPhi) * 100}%`,
+                    height: '100%',
+                    background: d.color,
+                    borderRadius: 4,
+                    transition: 'width 0.3s ease',
+                    opacity: 0.8,
+                  }} />
+                </div>
+                <span className="mono" style={{ width: 40, fontSize: 12, color: 'var(--text-primary)', textAlign: 'right' }}>
+                  {d.value.toFixed(2)}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-medium text-[#8b8fa3]">
+      {/* BOCPD sparkline */}
+      <div className="card" style={{ padding: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <span className="label">
             BOCPD Changepoint Posterior (pi_t)
-            <span className="ml-1 text-[10px] text-[#4a4d5e]">(Weekly)</span>
-          </h3>
-          <span className="text-xs text-[#8b8fa3]">
-            Current: <span className={current.bocpd_pi_t != null && current.bocpd_pi_t > 0.8 ? 'text-red-400 font-medium' : 'text-white'}>
+            <span style={{ marginLeft: 6, fontSize: 9, color: 'var(--text-secondary)', textTransform: 'none' }}>(weekly)</span>
+          </span>
+          <span className="mono" style={{ fontSize: 12 }}>
+            Current:{' '}
+            <span style={{ color: current.bocpd_pi_t != null && current.bocpd_pi_t > 0.8 ? 'var(--red)' : 'white', fontWeight: 600 }}>
               {current.bocpd_pi_t?.toFixed(3) ?? '--'}
             </span>
             {current.bocpd_pi_t != null && current.bocpd_pi_t > 0.8 && (
-              <span className="text-red-400 ml-2">ALARM</span>
+              <span style={{ color: 'var(--red)', marginLeft: 8, fontWeight: 700 }}>ALARM</span>
             )}
           </span>
         </div>
-        <ResponsiveContainer width="100%" height={100}>
-          <LineChart data={bocpdData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#2d3040" />
-            <XAxis dataKey="date" tick={{ fill: '#8b8fa3', fontSize: 10 }} tickFormatter={(v) => v.slice(5)} />
-            <YAxis tick={{ fill: '#8b8fa3', fontSize: 10 }} domain={[0, 1]} />
-            <Line type="monotone" dataKey="pi_t" stroke="#ef4444" strokeWidth={1.5} dot={false} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-        <h3 className="text-sm font-medium text-[#8b8fa3] mb-3">Latest Forecasts & IC Routing</h3>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-[#8b8fa3] text-xs uppercase">
-              <th className="text-left py-2">Asset</th>
-              <th className="text-right py-2">Net Forecast</th>
-              <th className="text-right py-2">TF IC</th>
-              <th className="text-right py-2">CT IC</th>
-              <th className="text-right py-2">FC IC</th>
-            </tr>
-          </thead>
-          <tbody>
-            {signals.map((s) => (
-              <tr key={s.symbol} className="border-t border-[#2d3040]">
-                <td className="py-2 font-medium text-white">{s.symbol}</td>
-                <td className="py-2 text-right">
-                  <span
-                    className="px-2 py-0.5 rounded text-xs font-mono font-medium"
-                    style={{
-                      color: forecastColor(s.net_forecast),
-                      backgroundColor: forecastColor(s.net_forecast) + '20',
-                    }}
-                  >
-                    {s.net_forecast != null ? (s.net_forecast >= 0 ? '+' : '') + s.net_forecast.toFixed(3) : '--'}
-                  </span>
-                </td>
-                <td className="py-2 text-right text-[#8b8fa3] font-mono text-xs">
-                  {s.tf_ic?.toFixed(3) ?? '--'}
-                </td>
-                <td className="py-2 text-right text-[#8b8fa3] font-mono text-xs">
-                  {s.ct_ic?.toFixed(3) ?? '--'}
-                </td>
-                <td className="py-2 text-right text-[#8b8fa3] font-mono text-xs">
-                  {s.fc_ic?.toFixed(3) ?? '--'}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {bocpdSeries.length > 0
+          ? <Chart series={bocpdSeries} height={100} />
+          : <div style={{ height: 100, background: 'var(--bg-chart)', borderRadius: 6 }} />
+        }
       </div>
     </div>
   )

@@ -193,3 +193,15 @@ class NavSnapshotStore:
 
     def close(self) -> None:
         self._conn.close()
+
+
+# Module-level singleton — avoids PRAGMA + CREATE TABLE on every request
+_instance: NavSnapshotStore | None = None
+
+
+def get_nav_store(db_path: Path = DEFAULT_PAPER_DB) -> NavSnapshotStore:
+    """Return a shared NavSnapshotStore instance (created once)."""
+    global _instance
+    if _instance is None:
+        _instance = NavSnapshotStore(db_path)
+    return _instance

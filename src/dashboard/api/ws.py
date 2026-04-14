@@ -9,10 +9,18 @@ Live prices are injected separately — they don't touch SQLite.
 from __future__ import annotations
 
 import json
+import math
 import time
 import threading
 from datetime import date
 from typing import Optional
+
+
+def _sanitize(val):
+    """Replace NaN/Inf float values with None for JSON safety."""
+    if isinstance(val, float) and (math.isnan(val) or math.isinf(val)):
+        return None
+    return val
 
 from src.dashboard.api.deps import get_paper_store, get_monitor_store
 
@@ -106,11 +114,11 @@ def _read_db_state() -> dict:
         portfolio_history = [
             {
                 "date": r["rebalance_date"],
-                "nav": r.get("nav"),
-                "drawdown": r.get("drawdown"),
-                "weekly_return": r.get("realized_return"),
-                "sharpe": r.get("rolling_13w_sharpe"),
-                "gross_exposure": r.get("gross_exposure"),
+                "nav": _sanitize(r.get("nav")),
+                "drawdown": _sanitize(r.get("drawdown")),
+                "weekly_return": _sanitize(r.get("realized_return")),
+                "sharpe": _sanitize(r.get("rolling_13w_sharpe")),
+                "gross_exposure": _sanitize(r.get("gross_exposure")),
             }
             for r in records
         ]
@@ -134,14 +142,14 @@ def _read_db_state() -> dict:
             {
                 "date": r["rebalance_date"],
                 "dominant_regime": r.get("dominant_regime") or r.get("regime_state"),
-                "p_trending": r.get("p_trending"),
-                "p_choppy": r.get("p_choppy"),
-                "p_stress": r.get("p_stress"),
-                "tf_phi": r.get("tf_phi"),
-                "ct_phi": r.get("ct_phi"),
-                "fc_phi": r.get("fc_phi"),
-                "exposure_scalar": r.get("exposure_scalar"),
-                "bocpd_pi_t": r.get("bocpd_pi_t"),
+                "p_trending": _sanitize(r.get("p_trending")),
+                "p_choppy": _sanitize(r.get("p_choppy")),
+                "p_stress": _sanitize(r.get("p_stress")),
+                "tf_phi": _sanitize(r.get("tf_phi")),
+                "ct_phi": _sanitize(r.get("ct_phi")),
+                "fc_phi": _sanitize(r.get("fc_phi")),
+                "exposure_scalar": _sanitize(r.get("exposure_scalar")),
+                "bocpd_pi_t": _sanitize(r.get("bocpd_pi_t")),
             }
             for r in records
         ]

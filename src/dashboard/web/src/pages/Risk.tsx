@@ -1,129 +1,124 @@
 import { useDashboard } from '../App'
 import TrafficLight from '../components/TrafficLight'
-import clsx from 'clsx'
+import StatsCard from '../components/StatsCard'
+import CollapsibleSection from '../components/CollapsibleSection'
 
-const STATUS_ICON: Record<string, string> = {
-  GREEN: 'bg-green-500',
-  YELLOW: 'bg-yellow-500',
-  RED: 'bg-red-500',
-}
-
-const ALERT_ICONS: Record<string, string> = {
-  regime_change: '\u{1F504}',
-  kill_switch: '\u{1F6A8}',
-  dd_warning: '\u{26A0}\u{FE0F}',
-  sharpe_warning: '\u{1F4C9}',
-  data_stale: '\u{23F0}',
-  recovery: '\u{2705}',
+const STATUS_DOT: Record<string, string> = {
+  GREEN: 'var(--green)',
+  YELLOW: 'var(--yellow)',
+  RED: 'var(--red)',
 }
 
 export default function Risk() {
   const { state } = useDashboard()
-  const { status, data_freshness: freshness, alerts } = state.risk
+  const { status, data_freshness: freshness } = state.risk
 
-  const portfolioFlags = status.flags.filter((f) => !f.name.startsWith('data_'))
+  const portfolioFlags = status.flags.filter(f => !f.name.startsWith('data_'))
+
+  const ddColor = (status.drawdown ?? 0) <= -0.15 ? 'red' as const : 'default' as const
+  const sharpeColor = (status.rolling_sharpe ?? 0) < 0 ? 'red' as const : 'green' as const
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-center">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Traffic light */}
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
         <TrafficLight
           status={status.overall_status}
           label={status.kill_switch_active ? 'KILL SWITCH ACTIVE' : undefined}
         />
       </div>
 
+      {/* Kill switch banner */}
       {status.kill_switch_active && (
-        <div className="bg-red-900/40 border border-red-700 rounded-lg p-4 text-center">
-          <p className="text-red-300 font-bold text-lg">
+        <div className="card" style={{
+          background: 'color-mix(in srgb, var(--red) 12%, var(--bg-card))',
+          border: '1px solid var(--red)',
+          padding: '20px 24px',
+          textAlign: 'center',
+        }}>
+          <p style={{ color: 'var(--red)', fontWeight: 700, fontSize: 18, margin: 0 }}>
             KILL SWITCH ACTIVE - LIQUIDATE ALL POSITIONS
           </p>
-          <p className="text-red-400 text-sm mt-1">
+          <p style={{ color: 'var(--red)', fontSize: 12, marginTop: 6, opacity: 0.8 }}>
             Drawdown has breached -25%. Immediate action required.
           </p>
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {portfolioFlags.map((flag) => (
-          <div key={flag.name} className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-            <div className="flex items-center gap-2 mb-2">
-              <div className={clsx('w-2.5 h-2.5 rounded-full', STATUS_ICON[flag.status])} />
-              <p className="text-xs text-[#8b8fa3] uppercase">{flag.name.replace(/_/g, ' ')}</p>
+      {/* Risk flags grid */}
+      {portfolioFlags.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
+          {portfolioFlags.map(flag => (
+            <div key={flag.name} className="card" style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <div style={{
+                  width: 8, height: 8, borderRadius: '50%',
+                  background: STATUS_DOT[flag.status] ?? 'var(--text-secondary)',
+                  boxShadow: `0 0 6px ${STATUS_DOT[flag.status] ?? 'transparent'}40`,
+                }} />
+                <span className="label">{flag.name.replace(/_/g, ' ')}</span>
+              </div>
+              <p style={{ fontSize: 14, color: 'white', fontWeight: 600, margin: 0 }}>{flag.value}</p>
+              <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{flag.message}</p>
             </div>
-            <p className="text-sm text-white font-medium">{flag.value}</p>
-            <p className="text-xs text-[#8b8fa3] mt-1">{flag.message}</p>
-          </div>
-        ))}
+          ))}
+        </div>
+      )}
+
+      {/* Summary metrics */}
+      <div className="stats-bar" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <StatsCard
+          label="NAV"
+          value={status.nav != null ? `$${status.nav.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : '--'}
+        />
+        <StatsCard
+          label="Drawdown"
+          value={status.drawdown != null ? `${(status.drawdown * 100).toFixed(1)}%` : '--'}
+          color={ddColor}
+        />
+        <StatsCard
+          label="13w Sharpe"
+          value={status.rolling_sharpe != null ? status.rolling_sharpe.toFixed(3) : '--'}
+          color={sharpeColor}
+        />
+        <StatsCard
+          label="Weeks Logged"
+          value={String(status.weeks_logged)}
+        />
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-[#222533] rounded-lg p-3 border border-[#2d3040]">
-          <p className="text-xs text-[#8b8fa3]">NAV</p>
-          <p className="text-lg text-white font-medium">
-            {status.nav != null ? `$${status.nav.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : '--'}
-          </p>
-        </div>
-        <div className="bg-[#222533] rounded-lg p-3 border border-[#2d3040]">
-          <p className="text-xs text-[#8b8fa3]">Drawdown</p>
-          <p className={clsx('text-lg font-medium', (status.drawdown ?? 0) <= -0.15 ? 'text-red-400' : 'text-white')}>
-            {status.drawdown != null ? `${(status.drawdown * 100).toFixed(1)}%` : '--'}
-          </p>
-        </div>
-        <div className="bg-[#222533] rounded-lg p-3 border border-[#2d3040]">
-          <p className="text-xs text-[#8b8fa3]">13w Sharpe</p>
-          <p className={clsx('text-lg font-medium', (status.rolling_sharpe ?? 0) < 0 ? 'text-red-400' : 'text-green-400')}>
-            {status.rolling_sharpe != null ? status.rolling_sharpe.toFixed(3) : '--'}
-          </p>
-        </div>
-        <div className="bg-[#222533] rounded-lg p-3 border border-[#2d3040]">
-          <p className="text-xs text-[#8b8fa3]">Weeks Logged</p>
-          <p className="text-lg text-white font-medium">{status.weeks_logged}</p>
-        </div>
-      </div>
-
-      <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-        <h3 className="text-sm font-medium text-[#8b8fa3] mb-3">Data Freshness</h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+      {/* Data freshness */}
+      <CollapsibleSection id="data-freshness" title="DATA FRESHNESS">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 8 }}>
           {freshness.map((item, i) => (
             <div
               key={i}
-              className="flex items-center gap-2 p-2 rounded bg-[#1a1d27] border border-[#2d3040]"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '8px 10px', borderRadius: 6,
+                background: 'var(--bg-base)', border: '1px solid var(--border)',
+              }}
             >
-              <div className={clsx('w-2 h-2 rounded-full flex-shrink-0', STATUS_ICON[item.status])} />
-              <div className="min-w-0">
-                <p className="text-xs text-white truncate">
+              <div style={{
+                width: 6, height: 6, borderRadius: '50%', flexShrink: 0,
+                background: STATUS_DOT[item.status] ?? 'var(--text-secondary)',
+              }} />
+              <div style={{ minWidth: 0 }}>
+                <p style={{ fontSize: 12, color: 'white', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {item.source}{item.symbol ? ` / ${item.symbol}` : ''}
                 </p>
-                <p className="text-[10px] text-[#8b8fa3]">
+                <p className="mono" style={{ fontSize: 10, color: 'var(--text-secondary)', margin: 0 }}>
                   {item.last_date} ({item.days_stale}d)
                 </p>
               </div>
             </div>
           ))}
         </div>
-      </div>
+      </CollapsibleSection>
 
-      <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-        <h3 className="text-sm font-medium text-[#8b8fa3] mb-3">Recent Alerts</h3>
-        {alerts.length === 0 ? (
-          <p className="text-sm text-[#8b8fa3]">No alerts recorded yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {alerts.slice(0, 20).map((alert, i) => (
-              <div key={i} className="flex items-center gap-3 p-2 rounded bg-[#1a1d27] border border-[#2d3040]">
-                <span className="text-base">{ALERT_ICONS[alert.alert_type] || '\u{1F514}'}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs text-white">{alert.alert_type.replace(/_/g, ' ')}</p>
-                  <p className="text-[10px] text-[#8b8fa3]">{alert.timestamp.slice(0, 19)}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
+      {/* Timestamp */}
       {status.timestamp && (
-        <p className="text-xs text-[#8b8fa3] text-center">
+        <p style={{ fontSize: 11, color: 'var(--text-secondary)', textAlign: 'center', margin: 0 }}>
           Last monitor check: {status.timestamp.slice(0, 19)} UTC
         </p>
       )}

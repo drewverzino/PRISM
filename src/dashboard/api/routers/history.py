@@ -14,7 +14,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
 from src.dashboard.api.deps import get_paper_store, get_data_store
-from src.dashboard.api.nav_store import NavSnapshotStore
+from src.dashboard.api.nav_store import get_nav_store
 from src.dashboard.api.models import NavSnapshotOut, RegimeSnapshotOut, TimeframeResponse
 
 log = logging.getLogger(__name__)
@@ -44,24 +44,22 @@ def get_nav_history(
         finally:
             paper.close()
 
-        rows = []
-        for _, r in df.iterrows():
-            rows.append(NavSnapshotOut(
+        rows = [
+            NavSnapshotOut(
                 timestamp=r["rebalance_date"],
                 nav=r.get("nav"),
                 drawdown=r.get("drawdown"),
                 unrealized_pnl=None,
-            ))
+            )
+            for r in df.to_dict("records")
+        ] if not df.empty else []
         if limit:
             rows = rows[-limit:]
         return TimeframeResponse(timeframe=timeframe, count=len(rows), data=rows)
 
-    # Sub-weekly: read from nav_snapshots
-    store = NavSnapshotStore()
-    try:
-        raw = store.query(resolution=timeframe, start=start, end=end, limit=limit)
-    finally:
-        store.close()
+    # Sub-weekly: read from nav_snapshots (singleton, no per-request overhead)
+    store = get_nav_store()
+    raw = store.query(resolution=timeframe, start=start, end=end, limit=limit)
 
     data = [
         NavSnapshotOut(
@@ -97,25 +95,23 @@ def get_regime_history(
         finally:
             paper.close()
 
-        rows = []
-        for _, r in df.iterrows():
-            rows.append(RegimeSnapshotOut(
+        rows = [
+            RegimeSnapshotOut(
                 timestamp=r["rebalance_date"],
                 regime_state=r.get("dominant_regime") or r.get("regime_state"),
                 p_trending=r.get("p_trending"),
                 p_choppy=r.get("p_choppy"),
                 p_stress=r.get("p_stress"),
-            ))
+            )
+            for r in df.to_dict("records")
+        ] if not df.empty else []
         if limit:
             rows = rows[-limit:]
         return {"timeframe": timeframe, "count": len(rows), "data": [r.model_dump() for r in rows]}
 
-    # Daily: from nav_snapshots
-    store = NavSnapshotStore()
-    try:
-        raw = store.query(resolution="1d", start=start, end=end, limit=limit)
-    finally:
-        store.close()
+    # Daily: from nav_snapshots (singleton)
+    store = get_nav_store()
+    raw = store.query(resolution="1d", start=start, end=end, limit=limit)
 
     data = [
         RegimeSnapshotOut(

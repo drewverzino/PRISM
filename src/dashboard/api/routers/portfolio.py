@@ -10,18 +10,9 @@ from src.dashboard.api.models import (
     PortfolioHistoryPoint,
     PositionOut,
 )
+from src.dashboard.api.ws import _extract_positions
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
-
-_SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK"]
-
-
-def _direction(w: float) -> str:
-    if w > 0.001:
-        return "LONG"
-    if w < -0.001:
-        return "SHORT"
-    return "FLAT"
 
 
 @router.get("/summary", response_model=PortfolioSummary)
@@ -32,15 +23,7 @@ def get_summary():
         if last is None:
             return PortfolioSummary()
 
-        positions = []
-        for sym in _SYMBOLS:
-            w = float(last.get(f"{sym.lower()}_w") or 0)
-            f = float(last.get(f"{sym.lower()}_forecast") or 0)
-            t = float(last.get(f"{sym.lower()}_trade") or 0)
-            positions.append(PositionOut(
-                symbol=sym, weight=round(w, 4), forecast=round(f, 4),
-                direction=_direction(w), trade=round(t, 4),
-            ))
+        positions = [PositionOut(**p) for p in _extract_positions(last)]
 
         return PortfolioSummary(
             rebalance_date=last.get("rebalance_date"),
@@ -68,14 +51,14 @@ def get_history():
 
         return [
             PortfolioHistoryPoint(
-                date=row["rebalance_date"],
-                nav=row.get("nav"),
-                drawdown=row.get("drawdown"),
-                weekly_return=row.get("realized_return"),
-                sharpe=row.get("rolling_13w_sharpe"),
-                gross_exposure=row.get("gross_exposure"),
+                date=r["rebalance_date"],
+                nav=r.get("nav"),
+                drawdown=r.get("drawdown"),
+                weekly_return=r.get("realized_return"),
+                sharpe=r.get("rolling_13w_sharpe"),
+                gross_exposure=r.get("gross_exposure"),
             )
-            for _, row in df.iterrows()
+            for r in df.to_dict("records")
         ]
     finally:
         store.close()
@@ -89,16 +72,7 @@ def get_positions():
         if last is None:
             return []
 
-        return [
-            PositionOut(
-                symbol=sym,
-                weight=round(float(last.get(f"{sym.lower()}_w") or 0), 4),
-                forecast=round(float(last.get(f"{sym.lower()}_forecast") or 0), 4),
-                direction=_direction(float(last.get(f"{sym.lower()}_w") or 0)),
-                trade=round(float(last.get(f"{sym.lower()}_trade") or 0), 4),
-            )
-            for sym in _SYMBOLS
-        ]
+        return [PositionOut(**p) for p in _extract_positions(last)]
     finally:
         store.close()
 

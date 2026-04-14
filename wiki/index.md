@@ -62,11 +62,11 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[architecture/claude_md_research]] — Research findings extracted from CLAUDE.md during wiki migration. See individual wiki pages for canonical versions.
 - [[architecture/dashboard_monitoring]] — *(no summary)*
 - [[architecture/data_layer]] — v4 dual-venue universe: 10 Phase 1 assets (CFM) + 15 Phase 2 assets (Kraken Futures) = 25 total.
+- [[architecture/performance_optimization]] — Two-phase optimization effort targeting pipeline execution latency, data throughput,
 - [[architecture/portfolio_layer]] — Portfolio combination pipeline: net forecast → conviction → vol-targeting → Kelly sizing → Ledoit-Wolf correlation → granularity filter → drawdown scaling. Target vol 15% annualized. Realized vol ~15-16% post-v5 unification (was ~12-13% pre-v5 under the simpler evaluate_portfolio.py pipeline).
 - [[architecture/regime_layer]] — 3-state regime classifier combining a rule-based gate (ADX + vol ratio + breadth) with a 3-state diagonal Gaussian HMM. States: Trending (~42%), Choppy (~36%), Stress (~21%) — measured on 10-asset IS period after S22 feature redesign. Regime-conditional book weights are fixed templates derived from first principles — never optimized.
 - [[architecture/signal_books]] — v4 architecture: **3 books** (TF, CT, FC) replace v3 4-book (TFL, TFS, CTL, CTS).
 - [[architecture/validation_framework]] — Six-gate validation framework: CPCV + PBO + DSR + Regime stability + WFCV + Holdout.
-- [[architecture/performance_optimization]] — S33 performance work: pipeline 46.6s→31.3s (1.49×), 47K lines dead code removed, IC weights 4.3× faster, HMM 1.7× faster.
 
 ## Performance
 - [[performance/v1_original]] — Pre-IC-gating baseline. Monolithic TSMOM signal (no horizon split). Static component weights. 321-week extended period. PBO 0.250, Sharpe 1.568. Used as benchmark for all subsequent configs.
