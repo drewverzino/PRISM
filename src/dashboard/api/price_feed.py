@@ -23,13 +23,29 @@ log = logging.getLogger(__name__)
 
 COINBASE_WS_URL = "wss://advanced-trade-ws.coinbase.com"
 
-# Map our internal symbols to Coinbase product IDs
+# Map our internal symbols to Coinbase product IDs.
+# All 18 universe assets that trade on Coinbase Advanced Trade.
+# RUNE and INJ may not be available — they are included optimistically
+# and will simply receive no price updates if Coinbase ignores them.
 PRODUCT_IDS = {
     "BTC-USD": "BTC",
     "ETH-USD": "ETH",
     "SOL-USD": "SOL",
     "AVAX-USD": "AVAX",
     "LINK-USD": "LINK",
+    "XRP-USD": "XRP",
+    "DOT-USD": "DOT",
+    "DOGE-USD": "DOGE",
+    "LTC-USD": "LTC",
+    "ADA-USD": "ADA",
+    "BCH-USD": "BCH",
+    "UNI-USD": "UNI",
+    "NEAR-USD": "NEAR",
+    "AAVE-USD": "AAVE",
+    "FIL-USD": "FIL",
+    "ICP-USD": "ICP",
+    "RUNE-USD": "RUNE",
+    "INJ-USD": "INJ",
 }
 
 SUBSCRIBE_MSG = {

@@ -12,15 +12,20 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
+import time as _time
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from src.config import PROJECT_ROOT
+from src.dashboard.api.deps import get_paper_store, get_data_store
 from src.dashboard.api.models import HealthCheck, ConfigOut
+from src.dashboard.api.nav_store import get_nav_store
 from src.dashboard.api.routers import portfolio, regime, signals, risk, history
-from src.dashboard.api.ws import build_dashboard_state
+from src.dashboard.api.ws import build_dashboard_state, _extract_positions
 from src.dashboard.api.price_feed import get_price_feed
 from src.paper_trading.config import load_config
 
@@ -98,10 +103,7 @@ async def _nav_snapshot_task() -> None:
     regime posteriors from the latest paper_trade_log entry.  Prunes
     stale rows once per hour.
     """
-    from src.dashboard.api.nav_store import NavSnapshotStore
-    from src.dashboard.api.deps import get_paper_store
-
-    store = NavSnapshotStore()
+    store = get_nav_store()
     _last_prune_hour: int = -1
 
     while True:
@@ -121,23 +123,13 @@ async def _nav_snapshot_task() -> None:
             if not last or last.get("nav") is None:
                 continue
 
-            # Build positions list (same logic as ws.py)
-            _SYMS = ["BTC", "ETH", "SOL", "AVAX", "LINK"]
-            positions = []
-            for sym in _SYMS:
-                sl = sym.lower()
-                w = float(last.get(f"{sl}_w") or 0)
-                if abs(w) > 0.001:
-                    positions.append({
-                        "symbol": sym,
-                        "weight": w,
-                        "direction": "LONG" if w > 0 else "SHORT",
-                    })
+            positions = [
+                p for p in _extract_positions(last) if abs(p["weight"]) > 0.001
+            ]
 
             base_nav = float(last["nav"])
             mtm = _compute_mark_to_market(positions, live_prices, base_nav)
 
-            from datetime import datetime, timezone
             now = datetime.now(timezone.utc)
             ts = now.strftime("%Y-%m-%dT%H:%M:00")
 
@@ -230,29 +222,36 @@ async def websocket_endpoint(websocket: WebSocket):
 
 
 # Cache reference prices so we don't hit the DB on every tick
+_ref_lock = threading.Lock()
 _ref_prices: dict[str, float] = {}
 _ref_prices_ts: float = 0.0
 
 
+_ALL_SYMBOLS = [
+    "BTC", "ETH", "SOL", "AVAX", "LINK", "XRP", "DOT", "DOGE", "LTC", "ADA",
+    "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ",
+]
+
+
 def _get_reference_prices() -> dict[str, float]:
     """Get the last available close prices from prism.db (cached 60s)."""
-    import time as _time
     global _ref_prices, _ref_prices_ts
 
     now = _time.time()
-    if _ref_prices and (now - _ref_prices_ts) < 60:
-        return _ref_prices
+    with _ref_lock:
+        if _ref_prices and (now - _ref_prices_ts) < 60:
+            return dict(_ref_prices)
 
-    from src.dashboard.api.deps import get_data_store
     ds = get_data_store()
     try:
         prices = {}
-        for sym in ["BTC", "ETH", "SOL", "AVAX", "LINK"]:
+        for sym in _ALL_SYMBOLS:
             df = ds.query("ohlcv_spot", symbol=sym)
             if not df.empty:
                 prices[sym] = float(df["close"].iloc[-1])
-        _ref_prices = prices
-        _ref_prices_ts = now
+        with _ref_lock:
+            _ref_prices = prices
+            _ref_prices_ts = _time.time()
         return prices
     finally:
         ds.close()
@@ -312,7 +311,20 @@ def _compute_mark_to_market(
 
 
 # Serve built React SPA in production (if build dir exists).
-# MUST be registered AFTER all API routes — StaticFiles at "/" catches everything.
+# MUST be registered AFTER all API routes.
 _WEB_DIST = PROJECT_ROOT / "src" / "dashboard" / "web" / "dist"
 if _WEB_DIST.exists():
-    app.mount("/", StaticFiles(directory=str(_WEB_DIST), html=True), name="spa")
+    from starlette.responses import FileResponse
+
+    # Serve static assets (JS, CSS, images) from dist/assets/
+    app.mount("/assets", StaticFiles(directory=str(_WEB_DIST / "assets")), name="assets")
+
+    # SPA catch-all: any non-API route returns index.html for client-side routing
+    @app.get("/{path:path}")
+    async def spa_catchall(path: str):
+        # Serve actual files (favicon.svg, etc.) if they exist
+        file_path = _WEB_DIST / path
+        if file_path.is_file():
+            return FileResponse(str(file_path))
+        # Otherwise return index.html for React Router
+        return FileResponse(str(_WEB_DIST / "index.html"))

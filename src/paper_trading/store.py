@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS paper_trade_log (
     rolling_13w_sharpe  REAL,
     -- Regime attribution (JSON: {regime_state: fraction_of_weeks})
     regime_attribution  TEXT,
+    -- Full-universe JSON columns (18-asset, added for dynamic expansion)
+    weights_json        TEXT,
+    forecasts_json      TEXT,
+    trades_json         TEXT,
     -- Timestamps
     logged_at           TEXT,
     updated_at          TEXT
@@ -105,6 +109,46 @@ class PaperTradeStore:
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute(_CREATE_SQL)
+        self._conn.commit()
+        self._migrate_schema()
+        self._backfill_json_columns()
+
+    # ------------------------------------------------------------------
+    # Schema migration (backward-compatible)
+    # ------------------------------------------------------------------
+
+    def _migrate_schema(self) -> None:
+        """Add JSON columns if they don't exist (for existing DBs)."""
+        cursor = self._conn.execute("PRAGMA table_info(paper_trade_log)")
+        existing = {row[1] for row in cursor.fetchall()}
+        for col in ("weights_json", "forecasts_json", "trades_json"):
+            if col not in existing:
+                self._conn.execute(
+                    f"ALTER TABLE paper_trade_log ADD COLUMN {col} TEXT"
+                )
+        self._conn.commit()
+
+    def _backfill_json_columns(self) -> None:
+        """Populate JSON columns from legacy 5-asset columns where missing."""
+        _LEGACY_SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK"]
+        rows = self._conn.execute(
+            "SELECT rebalance_date, btc_w, eth_w, sol_w, avax_w, link_w, "
+            "btc_forecast, eth_forecast, sol_forecast, avax_forecast, link_forecast, "
+            "btc_trade, eth_trade, sol_trade, avax_trade, link_trade, "
+            "weights_json FROM paper_trade_log WHERE weights_json IS NULL"
+        ).fetchall()
+        if not rows:
+            return
+        for row in rows:
+            rd = row[0]
+            w = {sym: float(row[i + 1] or 0) for i, sym in enumerate(_LEGACY_SYMBOLS)}
+            f = {sym: float(row[i + 6] or 0) for i, sym in enumerate(_LEGACY_SYMBOLS)}
+            t = {sym: float(row[i + 11] or 0) for i, sym in enumerate(_LEGACY_SYMBOLS)}
+            self._conn.execute(
+                "UPDATE paper_trade_log SET weights_json=?, forecasts_json=?, trades_json=? "
+                "WHERE rebalance_date=?",
+                (json.dumps(w), json.dumps(f), json.dumps(t), rd),
+            )
         self._conn.commit()
 
     # ------------------------------------------------------------------

@@ -1,17 +1,24 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect, useMemo } from 'react'
 import { Routes, Route, NavLink } from 'react-router-dom'
 import { useWebSocket, type DashboardState } from './hooks/useWebSocket'
+import { ToastProvider, useToast } from './components/Toast'
+import TickingNumber from './components/TickingNumber'
+import { usePrevious } from './hooks/usePrevious'
+import { useSound } from './hooks/useSound'
 import Portfolio from './pages/Portfolio'
 import Regime from './pages/Regime'
+import Signals from './pages/Signals'
 import Risk from './pages/Risk'
+import Alerts from './pages/Alerts'
 
 const tabs = [
   { to: '/', label: 'Portfolio' },
-  { to: '/regime', label: 'Regime & Signals' },
-  { to: '/risk', label: 'Risk Monitor' },
+  { to: '/regime', label: 'Regime' },
+  { to: '/signals', label: 'Signals' },
+  { to: '/risk', label: 'Risk' },
+  { to: '/alerts', label: 'Alerts' },
 ]
 
-// Context so pages don't need their own data fetching
 interface DashboardCtx {
   state: DashboardState
   connected: boolean
@@ -21,92 +28,168 @@ interface DashboardCtx {
 const DashboardContext = createContext<DashboardCtx>(null!)
 export const useDashboard = () => useContext(DashboardContext)
 
+const fmtPrice = (n: number) =>
+  n >= 100
+    ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+    : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+// Dynamic: show up to 8 assets sorted by price descending (rough market cap proxy)
+const useTickerSymbols = (prices: Record<string, number>) =>
+  useMemo(() => {
+    const entries = Object.entries(prices)
+    return entries.sort((a, b) => b[1] - a[1]).slice(0, 8)
+  }, [prices])
+
+/** Watches regime/kill-switch changes and fires toasts + sound alerts. */
+function AlertWatcher({ state }: { state: DashboardState }) {
+  const { addToast } = useToast()
+  const { playAlert } = useSound()
+  const prevRegime = usePrevious(state.regime.current.dominant_regime)
+  const prevKillSwitch = usePrevious(state.risk.status.kill_switch_active)
+
+  useEffect(() => {
+    const regime = state.regime.current.dominant_regime
+    if (prevRegime && regime && prevRegime !== regime) {
+      addToast('info', 'Regime Change', `${prevRegime} \u2192 ${regime}`)
+      playAlert('regime_change')
+    }
+  }, [state.regime.current.dominant_regime, prevRegime, addToast, playAlert])
+
+  useEffect(() => {
+    const ks = state.risk.status.kill_switch_active
+    if (prevKillSwitch === false && ks === true) {
+      addToast('danger', 'Kill Switch Triggered', 'Drawdown breached -25%. Liquidate all positions.')
+      playAlert('kill_switch')
+    }
+  }, [state.risk.status.kill_switch_active, prevKillSwitch, addToast, playAlert])
+
+  return null
+}
+
 function App() {
   const { state, connected, lastUpdate } = useWebSocket()
+  const { prices, feed_connected } = state.live
+  const tickerSymbols = useTickerSymbols(prices)
 
   return (
-    <DashboardContext.Provider value={{ state, connected, lastUpdate }}>
-      <div className="min-h-screen bg-[#0f1117]">
-        {/* Header */}
-        <header className="border-b border-[#2d3040] px-6 py-3">
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-lg font-semibold text-white tracking-tight">
-                PRISM
-              </span>
-              <span className="text-xs text-[#8b8fa3] bg-[#222533] px-2 py-0.5 rounded">
-                Paper Trading
-              </span>
+    <ToastProvider>
+      <DashboardContext.Provider value={{ state, connected, lastUpdate }}>
+        <AlertWatcher state={state} />
+        <div style={{ minHeight: '100vh', background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
+          {/* Header */}
+          <header style={{
+            background: 'var(--bg-header)',
+            borderBottom: '1px solid var(--border)',
+            padding: '0 24px',
+            height: 48,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}>
+            {/* Left: brand */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 16, fontWeight: 700, color: 'white', letterSpacing: 1.5 }}>PRISM</span>
+              <span style={{
+                fontSize: 9, fontWeight: 600, color: 'var(--yellow)',
+                background: 'color-mix(in srgb, var(--yellow) 12%, transparent)',
+                padding: '2px 8px', borderRadius: 4, letterSpacing: 0.8,
+              }}>PAPER</span>
             </div>
-            <div className="flex items-center gap-4">
+
+            {/* Center: live ticker */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+              {feed_connected && <span className="dot-live" />}
+              {tickerSymbols.map(([sym, price]) => (
+                <div key={sym} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 500 }}>{sym}</span>
+                  <TickingNumber value={price} format={(n) => `$${fmtPrice(n)}`} className="" />
+                </div>
+              ))}
+            </div>
+
+            {/* Right: timestamp + connection dots */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               {lastUpdate && (
-                <span className="text-[10px] text-[#8b8fa3] font-mono">
+                <span className="mono" style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
                   {lastUpdate.toLocaleTimeString()}
                 </span>
               )}
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5">
-                  <div className={`w-2 h-2 rounded-full ${
-                    state.live?.feed_connected ? 'bg-green-500 animate-pulse' : 'bg-yellow-500'
-                  }`} />
-                  <span className="text-[10px] text-[#8b8fa3]">
-                    {state.live?.feed_connected ? 'Coinbase' : 'No feed'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <div style={{
+                    width: 7, height: 7, borderRadius: '50%',
+                    background: feed_connected ? 'var(--green)' : 'var(--yellow)',
+                    boxShadow: feed_connected ? '0 0 6px color-mix(in srgb, var(--green) 50%, transparent)' : 'none',
+                  }} />
+                  <span style={{ fontSize: 9, color: 'var(--text-secondary)' }}>
+                    {feed_connected ? 'Coinbase' : 'No feed'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <div className={`w-2 h-2 rounded-full ${
-                    connected ? 'bg-blue-500' : 'bg-red-500'
-                  }`} />
-                  <span className="text-[10px] text-[#8b8fa3]">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <div style={{
+                    width: 7, height: 7, borderRadius: '50%',
+                    background: connected ? 'var(--accent)' : 'var(--red)',
+                  }} />
+                  <span style={{ fontSize: 9, color: 'var(--text-secondary)' }}>
                     {connected ? 'WS' : 'Disconnected'}
                   </span>
                 </div>
               </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        {/* Tabs */}
-        <nav className="border-b border-[#2d3040] px-6">
-          <div className="max-w-7xl mx-auto flex gap-1">
-            {tabs.map((tab) => (
-              <NavLink
-                key={tab.to}
-                to={tab.to}
-                end={tab.to === '/'}
-                className={({ isActive }) =>
-                  `px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                    isActive
-                      ? 'text-white border-blue-500'
-                      : 'text-[#8b8fa3] border-transparent hover:text-white hover:border-[#4a4d5e]'
-                  }`
-                }
-              >
-                {tab.label}
-              </NavLink>
-            ))}
-          </div>
-        </nav>
+          {/* Tabs */}
+          <nav style={{ borderBottom: '1px solid var(--border)', padding: '0 24px', background: 'var(--bg-header)' }}>
+            <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', gap: 2 }}>
+              {tabs.map(tab => (
+                <NavLink
+                  key={tab.to}
+                  to={tab.to}
+                  end={tab.to === '/'}
+                  style={({ isActive }) => ({
+                    padding: '12px 18px',
+                    fontSize: 13,
+                    fontWeight: 500,
+                    color: isActive ? 'white' : 'var(--text-secondary)',
+                    borderBottom: isActive ? '2px solid var(--accent)' : '2px solid transparent',
+                    textDecoration: 'none',
+                    transition: 'color 0.15s, border-color 0.15s',
+                  })}
+                >
+                  {tab.label}
+                </NavLink>
+              ))}
+            </div>
+          </nav>
 
-        {/* Disconnected banner */}
-        {!connected && (
-          <div className="bg-yellow-900/30 border-b border-yellow-700/50 px-6 py-2">
-            <p className="max-w-7xl mx-auto text-xs text-yellow-300">
-              WebSocket disconnected. Attempting to reconnect...
-            </p>
-          </div>
-        )}
+          {/* Disconnected banner */}
+          {!connected && (
+            <div style={{
+              background: 'color-mix(in srgb, var(--yellow) 10%, transparent)',
+              borderBottom: '1px solid color-mix(in srgb, var(--yellow) 25%, transparent)',
+              padding: '8px 24px',
+            }}>
+              <p style={{ maxWidth: 1280, margin: '0 auto', fontSize: 11, color: 'var(--yellow)' }}>
+                WebSocket disconnected. Attempting to reconnect...
+              </p>
+            </div>
+          )}
 
-        {/* Content */}
-        <main className="max-w-7xl mx-auto px-6 py-6">
-          <Routes>
-            <Route path="/" element={<Portfolio />} />
-            <Route path="/regime" element={<Regime />} />
-            <Route path="/risk" element={<Risk />} />
-          </Routes>
-        </main>
-      </div>
-    </DashboardContext.Provider>
+          {/* Content */}
+          <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 24px' }}>
+            <div className="page-enter">
+              <Routes>
+                <Route path="/" element={<Portfolio />} />
+                <Route path="/regime" element={<Regime />} />
+                <Route path="/signals" element={<Signals />} />
+                <Route path="/risk" element={<Risk />} />
+                <Route path="/alerts" element={<Alerts />} />
+              </Routes>
+            </div>
+          </main>
+        </div>
+      </DashboardContext.Provider>
+    </ToastProvider>
   )
 }
 

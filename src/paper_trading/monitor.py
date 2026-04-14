@@ -29,11 +29,26 @@ log = logging.getLogger(__name__)
 
 # (table, symbol_or_None) pairs checked for data freshness
 _FRESHNESS_CHECKS = [
+    # OHLCV spot — all 18 universe assets
     ("ohlcv_spot", "BTC"),
     ("ohlcv_spot", "ETH"),
     ("ohlcv_spot", "SOL"),
     ("ohlcv_spot", "AVAX"),
     ("ohlcv_spot", "LINK"),
+    ("ohlcv_spot", "XRP"),
+    ("ohlcv_spot", "DOT"),
+    ("ohlcv_spot", "DOGE"),
+    ("ohlcv_spot", "LTC"),
+    ("ohlcv_spot", "ADA"),
+    ("ohlcv_spot", "BCH"),
+    ("ohlcv_spot", "UNI"),
+    ("ohlcv_spot", "NEAR"),
+    ("ohlcv_spot", "RUNE"),
+    ("ohlcv_spot", "ICP"),
+    ("ohlcv_spot", "AAVE"),
+    ("ohlcv_spot", "FIL"),
+    ("ohlcv_spot", "INJ"),
+    # Derivatives data — BTC primary (other assets may not have all sources)
     ("funding_rate", "BTC"),
     ("funding_rate", "ETH"),
     ("open_interest", "BTC"),

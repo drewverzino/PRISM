@@ -3,7 +3,7 @@
 
 paper_trading:
   starting_nav: 20000          # Starting portfolio value in USD
-  symbols: [BTC, ETH, SOL, AVAX, LINK]
+  symbols: [BTC, ETH, SOL, AVAX, LINK, XRP, DOT, DOGE, LTC, ADA, BCH, UNI, NEAR, RUNE, ICP, AAVE, FIL, INJ]
   rebalance_day_num: 4         # 0=Mon, 1=Tue, ..., 4=Fri (Friday rebalance)
   # Leave db_path / paper_trade_db_path blank to use project defaults
   db_path:                     # defaults to data/prism.db

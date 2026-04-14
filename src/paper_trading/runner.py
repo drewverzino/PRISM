@@ -71,11 +71,26 @@ def _compute_realized_return(
     ----------
     weights_dict:
         A row dict from PaperTradeStore with keys ``btc_w``, ``eth_w``, etc.
+        or ``weights_json`` (JSON string of {symbol: weight}).
     period_returns:
         Total log return per asset for the period: ``{symbol: float}``.
     symbols:
         Universe symbols (controls iteration order; extra keys are ignored).
     """
+    import json as _json
+
+    # Try JSON column first (18-asset)
+    wj_raw = weights_dict.get("weights_json")
+    if wj_raw:
+        wj = _json.loads(wj_raw) if isinstance(wj_raw, str) else wj_raw
+        total = 0.0
+        for sym in wj:
+            w = float(wj.get(sym, 0.0))
+            ret = float(period_returns.get(sym, 0.0))
+            total += w * ret
+        return total
+
+    # Fallback: legacy 5-asset columns
     total = 0.0
     for sym in symbols:
         w = weights_dict.get(f"{sym.lower()}_w") or 0.0
@@ -399,11 +414,18 @@ def run_weekly_rebalance(
         per_asset_ic = {}
 
     # 5. Implied trades vs. previous weights
+    import json as _json2
     prev_weights: dict[str, float] = {}
     if last_entry and last_entry["rebalance_date"] != rebalance_date:
-        prev_weights = {
-            sym: float(last_entry.get(f"{sym.lower()}_w") or 0.0) for sym in symbols
-        }
+        # Try JSON column first (18-asset), fall back to legacy columns
+        pwj_raw = last_entry.get("weights_json")
+        if pwj_raw:
+            pwj = _json2.loads(pwj_raw) if isinstance(pwj_raw, str) else pwj_raw
+            prev_weights = {sym: float(pwj.get(sym, 0.0)) for sym in symbols}
+        else:
+            prev_weights = {
+                sym: float(last_entry.get(f"{sym.lower()}_w") or 0.0) for sym in symbols
+            }
     trades = {
         sym: float(weights.get(sym, 0.0)) - prev_weights.get(sym, 0.0)
         for sym in symbols
@@ -449,11 +471,15 @@ def run_weekly_rebalance(
         "gross_exposure": gross,
         "net_exposure": net,
         "dd_scale": dd_scale,
-        "btc_trade": trades["BTC"],
-        "eth_trade": trades["ETH"],
-        "sol_trade": trades["SOL"],
-        "avax_trade": trades["AVAX"],
-        "link_trade": trades["LINK"],
+        "btc_trade": trades.get("BTC", 0.0),
+        "eth_trade": trades.get("ETH", 0.0),
+        "sol_trade": trades.get("SOL", 0.0),
+        "avax_trade": trades.get("AVAX", 0.0),
+        "link_trade": trades.get("LINK", 0.0),
+        # Full-universe JSON columns (18-asset)
+        "weights_json": _json.dumps({sym: float(weights.get(sym, 0.0)) for sym in symbols}),
+        "forecasts_json": _json.dumps({sym: float(forecasts.get(sym, 0.0)) for sym in symbols}),
+        "trades_json": _json.dumps({sym: float(trades.get(sym, 0.0)) for sym in symbols}),
         "realized_return": None,
         "nav": nav,
         "hwm": max(hwm_for_entry, nav),

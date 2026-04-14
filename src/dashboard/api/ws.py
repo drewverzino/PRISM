@@ -33,6 +33,48 @@ def _direction(w: float) -> str:
     return "FLAT"
 
 
+def _extract_positions(last: dict) -> list[dict]:
+    """Extract position dicts from a paper_trade_log row.
+
+    Reads from weights_json/forecasts_json/trades_json if available (18-asset),
+    falls back to legacy {sym}_w columns (5-asset backward compat).
+    """
+    positions = []
+
+    # Try JSON columns first (18-asset)
+    weights_raw = last.get("weights_json")
+    if weights_raw:
+        weights = json.loads(weights_raw) if isinstance(weights_raw, str) else weights_raw
+        forecasts_raw = last.get("forecasts_json")
+        trades_raw = last.get("trades_json")
+        forecasts = json.loads(forecasts_raw) if isinstance(forecasts_raw, str) and forecasts_raw else {}
+        trades = json.loads(trades_raw) if isinstance(trades_raw, str) and trades_raw else {}
+
+        for sym in sorted(weights.keys()):
+            w = float(weights.get(sym, 0))
+            f = float(forecasts.get(sym, 0))
+            t = float(trades.get(sym, 0))
+            positions.append({
+                "symbol": sym, "weight": round(w, 4),
+                "forecast": round(f, 4), "direction": _direction(w),
+                "trade": round(t, 4),
+            })
+        return positions
+
+    # Fallback: legacy 5-asset columns
+    for sym in _SYMBOLS:
+        sl = sym.lower()
+        w = float(last.get(f"{sl}_w") or 0)
+        f = float(last.get(f"{sl}_forecast") or 0)
+        t = float(last.get(f"{sl}_trade") or 0)
+        positions.append({
+            "symbol": sym, "weight": round(w, 4),
+            "forecast": round(f, 4), "direction": _direction(w),
+            "trade": round(t, 4),
+        })
+    return positions
+
+
 def _read_db_state() -> dict:
     """Read all dashboard data from SQLite. Called at most once per _CACHE_TTL."""
     paper_store = get_paper_store()
@@ -43,18 +85,7 @@ def _read_db_state() -> dict:
         last = paper_store.get_last_entry()
 
         # --- Portfolio ---
-        positions = []
-        if last:
-            for sym in _SYMBOLS:
-                sl = sym.lower()
-                w = float(last.get(f"{sl}_w") or 0)
-                f = float(last.get(f"{sl}_forecast") or 0)
-                t = float(last.get(f"{sl}_trade") or 0)
-                positions.append({
-                    "symbol": sym, "weight": round(w, 4),
-                    "forecast": round(f, 4), "direction": _direction(w),
-                    "trade": round(t, 4),
-                })
+        positions = _extract_positions(last) if last else []
 
         portfolio_summary = {
             "rebalance_date": last.get("rebalance_date") if last else None,
@@ -69,17 +100,20 @@ def _read_db_state() -> dict:
             "positions": positions,
         }
 
-        portfolio_history = []
-        if not df.empty:
-            for _, row in df.iterrows():
-                portfolio_history.append({
-                    "date": row["rebalance_date"],
-                    "nav": row.get("nav"),
-                    "drawdown": row.get("drawdown"),
-                    "weekly_return": row.get("realized_return"),
-                    "sharpe": row.get("rolling_13w_sharpe"),
-                    "gross_exposure": row.get("gross_exposure"),
-                })
+        # Convert once — avoids two slow iterrows() passes
+        records = df.to_dict("records") if not df.empty else []
+
+        portfolio_history = [
+            {
+                "date": r["rebalance_date"],
+                "nav": r.get("nav"),
+                "drawdown": r.get("drawdown"),
+                "weekly_return": r.get("realized_return"),
+                "sharpe": r.get("rolling_13w_sharpe"),
+                "gross_exposure": r.get("gross_exposure"),
+            }
+            for r in records
+        ]
 
         # --- Regime (v4) ---
         regime_current = {}
@@ -96,21 +130,21 @@ def _read_db_state() -> dict:
                 "bocpd_pi_t": last.get("bocpd_pi_t"),
             }
 
-        regime_history = []
-        if not df.empty:
-            for _, row in df.iterrows():
-                regime_history.append({
-                    "date": row["rebalance_date"],
-                    "dominant_regime": row.get("dominant_regime") or row.get("regime_state"),
-                    "p_trending": row.get("p_trending"),
-                    "p_choppy": row.get("p_choppy"),
-                    "p_stress": row.get("p_stress"),
-                    "tf_phi": row.get("tf_phi"),
-                    "ct_phi": row.get("ct_phi"),
-                    "fc_phi": row.get("fc_phi"),
-                    "exposure_scalar": row.get("exposure_scalar"),
-                    "bocpd_pi_t": row.get("bocpd_pi_t"),
-                })
+        regime_history = [
+            {
+                "date": r["rebalance_date"],
+                "dominant_regime": r.get("dominant_regime") or r.get("regime_state"),
+                "p_trending": r.get("p_trending"),
+                "p_choppy": r.get("p_choppy"),
+                "p_stress": r.get("p_stress"),
+                "tf_phi": r.get("tf_phi"),
+                "ct_phi": r.get("ct_phi"),
+                "fc_phi": r.get("fc_phi"),
+                "exposure_scalar": r.get("exposure_scalar"),
+                "bocpd_pi_t": r.get("bocpd_pi_t"),
+            }
+            for r in records
+        ]
 
         # --- Signals ---
         signals_latest = []
@@ -122,10 +156,31 @@ def _read_db_state() -> dict:
                     per_asset_ic = json.loads(ic_raw)
                 except (json.JSONDecodeError, TypeError):
                     pass
-            for sym in _SYMBOLS:
+
+            # Parse forecasts from JSON column or fall back to legacy columns
+            forecasts_map = {}
+            fj_raw = last.get("forecasts_json")
+            if fj_raw and isinstance(fj_raw, str):
+                try:
+                    forecasts_map = json.loads(fj_raw)
+                except (json.JSONDecodeError, TypeError):
+                    pass
+
+            # Determine symbol list from JSON columns or fall back to _SYMBOLS
+            wj_raw = last.get("weights_json")
+            if wj_raw and isinstance(wj_raw, str):
+                try:
+                    syms = sorted(json.loads(wj_raw).keys())
+                except (json.JSONDecodeError, TypeError):
+                    syms = _SYMBOLS
+            else:
+                syms = _SYMBOLS
+
+            for sym in syms:
+                net_fc = forecasts_map.get(sym) if forecasts_map else last.get(f"{sym.lower()}_forecast")
                 signals_latest.append({
                     "symbol": sym,
-                    "net_forecast": last.get(f"{sym.lower()}_forecast"),
+                    "net_forecast": net_fc,
                     "tf_ic": per_asset_ic.get("tf", {}).get(sym),
                     "ct_ic": per_asset_ic.get("ct", {}).get(sym),
                     "fc_ic": per_asset_ic.get("fc", {}).get(sym),
