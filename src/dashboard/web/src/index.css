@@ -12,6 +12,14 @@ body {
   min-height: 100vh;
 }
 
+/* Hide lightweight-charts TradingView watermark */
+[id^="tv-attr-logo"] {
+  display: none !important;
+}
+
+/* Bloomberg density */
+* { font-variant-numeric: tabular-nums; }
+
 /* ===== Design Tokens ===== */
 :root {
   --bg-base: #0c0e14;
@@ -39,9 +47,9 @@ body {
 
 .label {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.8px;
   font-weight: 500;
 }
 
@@ -55,7 +63,7 @@ body {
 
 .stats-bar > div {
   background: var(--bg-card);
-  padding: 16px 18px;
+  padding: 12px 14px;
 }
 
 @keyframes tick-up {
@@ -103,6 +111,20 @@ body {
 
 .page-enter { animation: fadeIn 0.3s ease; }
 
+/* ===== Ticker Tape ===== */
+@keyframes ticker-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-scroll {
+  animation: ticker-scroll 30s linear infinite;
+}
+
+.ticker-scroll:hover {
+  animation-play-state: paused;
+}
+
 @keyframes toast-in {
   from { opacity: 0; transform: translateX(100%); }
   to { opacity: 1; transform: translateX(0); }
@@ -129,12 +151,12 @@ body {
 
 .data-table thead th {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   font-weight: 500;
   text-align: right;
-  padding: 8px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -150,16 +172,17 @@ body {
 }
 
 .data-table tbody td {
-  padding: 10px 0;
+  padding: 7px 0;
   text-align: right;
   font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .data-table tbody td:first-child {
   text-align: left;
   font-family: 'Outfit', sans-serif;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
   color: white;
 }
 
@@ -179,6 +202,7 @@ body {
 @media (max-width: 1024px) {
   .stats-bar { grid-template-columns: repeat(3, 1fr) !important; }
   .chart-grid { grid-template-columns: 1fr !important; }
+  .event-feed-sidebar { display: none !important; }
 }
 
 @media (max-width: 640px) {

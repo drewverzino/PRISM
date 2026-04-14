@@ -5,6 +5,9 @@ import { ToastProvider, useToast } from './components/Toast'
 import TickingNumber from './components/TickingNumber'
 import { usePrevious } from './hooks/usePrevious'
 import { useSound } from './hooks/useSound'
+import EventFeed from './components/EventFeed'
+import StatusBar from './components/StatusBar'
+import StaleOverlay from './components/StaleOverlay'
 import Portfolio from './pages/Portfolio'
 import Regime from './pages/Regime'
 import Signals from './pages/Signals'
@@ -33,11 +36,10 @@ const fmtPrice = (n: number) =>
     ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
     : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-// Dynamic: show up to 8 assets sorted by price descending (rough market cap proxy)
+// All assets sorted by price descending for the sliding ticker
 const useTickerSymbols = (prices: Record<string, number>) =>
   useMemo(() => {
-    const entries = Object.entries(prices)
-    return entries.sort((a, b) => b[1] - a[1]).slice(0, 8)
+    return Object.entries(prices).sort((a, b) => b[1] - a[1])
   }, [prices])
 
 /** Watches regime/kill-switch changes and fires toasts + sound alerts. */
@@ -75,7 +77,8 @@ function App() {
     <ToastProvider>
       <DashboardContext.Provider value={{ state, connected, lastUpdate }}>
         <AlertWatcher state={state} />
-        <div style={{ minHeight: '100vh', background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
+        <div style={{ display: 'flex', minHeight: '100vh' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
           {/* Header */}
           <header style={{
             background: 'var(--bg-header)',
@@ -96,15 +99,27 @@ function App() {
               }}>PAPER</span>
             </div>
 
-            {/* Center: live ticker */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-              {feed_connected && <span className="dot-live" />}
-              {tickerSymbols.map(([sym, price]) => (
-                <div key={sym} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 500 }}>{sym}</span>
-                  <TickingNumber value={price} format={(n) => `$${fmtPrice(n)}`} className="" />
+            {/* Center: sliding ticker tape */}
+            <div style={{
+              flex: 1, overflow: 'hidden', margin: '0 20px',
+              maskImage: 'linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent)',
+            }}>
+              {tickerSymbols.length > 0 && (
+                <div className="ticker-scroll" style={{
+                  display: 'flex', alignItems: 'center', gap: 24,
+                  width: 'max-content',
+                }}>
+                  {/* Duplicate the list for seamless loop */}
+                  {[...tickerSymbols, ...tickerSymbols].map(([sym, price], i) => (
+                    <div key={`${sym}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      <span style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 500 }}>{sym}</span>
+                      <TickingNumber value={price} format={(n) => `$${fmtPrice(n)}`} className="" />
+                    </div>
+                  ))}
+                  {feed_connected && <span className="dot-live" style={{ flexShrink: 0 }} />}
                 </div>
-              ))}
+              )}
             </div>
 
             {/* Right: timestamp + connection dots */}
@@ -162,31 +177,47 @@ function App() {
             </div>
           </nav>
 
-          {/* Disconnected banner */}
+          {/* Disconnected banner — prominent red/yellow tint */}
           {!connected && (
             <div style={{
-              background: 'color-mix(in srgb, var(--yellow) 10%, transparent)',
-              borderBottom: '1px solid color-mix(in srgb, var(--yellow) 25%, transparent)',
-              padding: '8px 24px',
+              background: 'color-mix(in srgb, var(--red) 8%, var(--bg-header))',
+              borderBottom: '1px solid color-mix(in srgb, var(--red) 30%, transparent)',
+              padding: '10px 24px',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
             }}>
-              <p style={{ maxWidth: 1280, margin: '0 auto', fontSize: 11, color: 'var(--yellow)' }}>
-                WebSocket disconnected. Attempting to reconnect...
-              </p>
+              <div style={{
+                width: 8, height: 8, borderRadius: '50%', background: 'var(--red)',
+                animation: 'pulse 1.5s infinite',
+              }} />
+              <span style={{
+                fontSize: 11, fontWeight: 600, color: 'var(--red)',
+                fontFamily: 'var(--font-mono)', letterSpacing: 0.5,
+              }}>
+                WEBSOCKET DISCONNECTED
+              </span>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                Reconnecting...
+              </span>
             </div>
           )}
 
           {/* Content */}
-          <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 24px' }}>
-            <div className="page-enter">
-              <Routes>
-                <Route path="/" element={<Portfolio />} />
-                <Route path="/regime" element={<Regime />} />
-                <Route path="/signals" element={<Signals />} />
-                <Route path="/risk" element={<Risk />} />
-                <Route path="/alerts" element={<Alerts />} />
-              </Routes>
-            </div>
+          <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 24px', flex: 1 }}>
+            <StaleOverlay lastUpdate={lastUpdate} threshold={30}>
+              <div className="page-enter">
+                <Routes>
+                  <Route path="/" element={<Portfolio />} />
+                  <Route path="/regime" element={<Regime />} />
+                  <Route path="/signals" element={<Signals />} />
+                  <Route path="/risk" element={<Risk />} />
+                  <Route path="/alerts" element={<Alerts />} />
+                </Routes>
+              </div>
+            </StaleOverlay>
           </main>
+          <StatusBar state={state} connected={connected} lastUpdate={lastUpdate} />
+        </div>
+        <EventFeed state={state} />
         </div>
       </DashboardContext.Provider>
     </ToastProvider>
