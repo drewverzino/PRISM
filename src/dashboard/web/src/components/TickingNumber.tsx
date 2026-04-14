@@ -5,9 +5,10 @@ interface Props {
   value: number | null | undefined
   format?: (n: number) => string
   className?: string
+  style?: React.CSSProperties
 }
 
-export default memo(function TickingNumber({ value, format, className = '' }: Props) {
+export default memo(function TickingNumber({ value, format, className = '', style }: Props) {
   const prev = usePrevious(value)
   const ref = useRef<HTMLSpanElement>(null)
 
@@ -22,7 +23,7 @@ export default memo(function TickingNumber({ value, format, className = '' }: Pr
   const text = value == null ? '--' : format ? format(value) : String(value)
 
   return (
-    <span ref={ref} className={`mono ${className}`}>
+    <span ref={ref} className={`mono ${className}`} style={style}>
       {text}
     </span>
   )

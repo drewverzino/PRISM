@@ -12,6 +12,7 @@ import {
   type SeriesType,
   ColorType,
   LineStyle,
+  PriceScaleMode,
   type AreaData,
   type LineData,
   type Time,
@@ -19,9 +20,9 @@ import {
 
 const CHART_DEFAULTS: DeepPartial<ChartOptions> = {
   layout: {
-    background: { type: ColorType.Solid, color: '#10121a' },
-    textColor: '#6b7280',
-    fontFamily: "'Fira Code', monospace",
+    background: { type: ColorType.Solid, color: '#0e1017' },
+    textColor: '#8a93a6',
+    fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', 'Consolas', monospace",
     fontSize: 9,
   },
   grid: {
@@ -29,8 +30,8 @@ const CHART_DEFAULTS: DeepPartial<ChartOptions> = {
     horzLines: { color: '#1c1f2b', style: LineStyle.Solid },
   },
   crosshair: {
-    vertLine: { color: '#6b728040', labelBackgroundColor: '#2962ff' },
-    horzLine: { color: '#6b728040', labelBackgroundColor: '#2962ff' },
+    vertLine: { color: '#8a93a640', labelBackgroundColor: '#6366f1' },
+    horzLine: { color: '#8a93a640', labelBackgroundColor: '#6366f1' },
   },
   rightPriceScale: {
     borderColor: '#1c1f2b',
@@ -62,9 +63,10 @@ interface Props {
   height?: number
   chartOptions?: DeepPartial<ChartOptions>
   timeVisible?: boolean
+  logScale?: boolean
 }
 
-export default memo(function Chart({ series, height = 260, chartOptions, timeVisible }: Props) {
+export default memo(function Chart({ series, height = 260, chartOptions, timeVisible, logScale }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRefs = useRef<ISeriesApi<SeriesType, Time>[]>([])
@@ -81,6 +83,9 @@ export default memo(function Chart({ series, height = 260, chartOptions, timeVis
     if (timeVisible !== undefined) {
       opts.timeScale = { ...opts.timeScale, timeVisible }
     }
+    if (logScale) {
+      opts.rightPriceScale = { ...opts.rightPriceScale, mode: PriceScaleMode.Logarithmic }
+    }
     const chart = createChart(containerRef.current, opts)
     chartRef.current = chart
 
@@ -89,7 +94,7 @@ export default memo(function Chart({ series, height = 260, chartOptions, timeVis
       chartRef.current = null
       seriesRefs.current = []
     }
-  }, [height, timeVisible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [height, timeVisible, logScale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Update series data
   useEffect(() => {
@@ -107,12 +112,12 @@ export default memo(function Chart({ series, height = 260, chartOptions, timeVis
       if (cfg.data.length === 0) return
       if (cfg.type === 'area') {
         const s = chart.addSeries(AreaSeries, {
-          lineColor: '#2962ff',
-          topColor: 'rgba(41, 98, 255, 0.3)',
-          bottomColor: 'rgba(41, 98, 255, 0)',
+          lineColor: '#6366f1',
+          topColor: 'rgba(99, 102, 241, 0.3)',
+          bottomColor: 'rgba(99, 102, 241, 0)',
           lineWidth: 2,
           crosshairMarkerRadius: 5,
-          crosshairMarkerBorderColor: '#10121a',
+          crosshairMarkerBorderColor: '#0e1017',
           crosshairMarkerBorderWidth: 2,
           ...cfg.options,
         })
@@ -120,7 +125,7 @@ export default memo(function Chart({ series, height = 260, chartOptions, timeVis
         seriesRefs.current.push(s)
       } else {
         const s = chart.addSeries(LineSeries, {
-          color: '#6b7280',
+          color: '#8a93a6',
           lineWidth: 1,
           crosshairMarkerRadius: 3,
           ...cfg.options,

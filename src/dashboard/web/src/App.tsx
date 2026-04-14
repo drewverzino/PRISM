@@ -113,8 +113,8 @@ function App() {
                   {/* Duplicate the list for seamless loop */}
                   {[...tickerSymbols, ...tickerSymbols].map(([sym, price], i) => (
                     <div key={`${sym}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                      <span style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 500 }}>{sym}</span>
-                      <TickingNumber value={price} format={(n) => `$${fmtPrice(n)}`} className="" />
+                      <span style={{ fontSize: 10, color: 'var(--text-mute)', fontWeight: 500 }}>{sym}</span>
+                      <TickingNumber value={price} format={(n) => `$${fmtPrice(n)}`} className="" style={{ color: 'var(--amber)', fontSize: 11 }} />
                     </div>
                   ))}
                   {feed_connected && <span className="dot-live" style={{ flexShrink: 0 }} />}
@@ -155,7 +155,7 @@ function App() {
 
           {/* Tabs */}
           <nav style={{ borderBottom: '1px solid var(--border)', padding: '0 24px', background: 'var(--bg-header)' }}>
-            <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', gap: 2 }}>
+            <div style={{ maxWidth: 1600, margin: '0 auto', display: 'flex', gap: 2 }}>
               {tabs.map(tab => (
                 <NavLink
                   key={tab.to}
@@ -202,7 +202,7 @@ function App() {
           )}
 
           {/* Content */}
-          <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 24px', flex: 1 }}>
+          <main style={{ maxWidth: 1600, margin: '0 auto', padding: '14px 20px', flex: 1, width: '100%', boxSizing: 'border-box' }}>
             <StaleOverlay lastUpdate={lastUpdate} threshold={30}>
               <div className="page-enter">
                 <Routes>

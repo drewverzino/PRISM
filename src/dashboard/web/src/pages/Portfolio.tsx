@@ -45,7 +45,7 @@ export default function Portfolio() {
       {
         type: 'area' as const,
         data: raw,
-        options: { lineColor: '#2962ff', topColor: 'rgba(41,98,255,0.3)', bottomColor: 'rgba(41,98,255,0)', lineWidth: 2 },
+        options: { lineColor: '#6366f1', topColor: 'rgba(99,102,241,0.3)', bottomColor: 'rgba(99,102,241,0)', lineWidth: 2 },
       },
     ]
 
@@ -53,14 +53,14 @@ export default function Portfolio() {
       series.push({
         type: 'line' as const,
         data: btcBench.map(b => ({ time: b.date.slice(0, 10) as unknown as Time, value: b.nav })),
-        options: { color: '#f0b90b', lineWidth: 1, lineStyle: 2 },
+        options: { color: '#f59e0b', lineWidth: 1, lineStyle: 2 },
       })
     }
     if (spyBench.length > 0) {
       series.push({
         type: 'line' as const,
         data: spyBench.map(b => ({ time: b.date.slice(0, 10) as unknown as Time, value: b.nav })),
-        options: { color: '#7b61ff', lineWidth: 1, lineStyle: 2 },
+        options: { color: '#a855f7', lineWidth: 1, lineStyle: 2 },
       })
     }
 
@@ -77,9 +77,9 @@ export default function Portfolio() {
       type: 'area' as const,
       data: raw,
       options: {
-        lineColor: '#f6465d',
-        topColor: 'rgba(246,70,93,0)',        // transparent above line
-        bottomColor: 'rgba(246,70,93,0.35)',   // red fill below line
+        lineColor: '#ef4444',
+        topColor: 'rgba(239,68,68,0)',          // transparent above line
+        bottomColor: 'rgba(239,68,68,0.35)',   // red fill below line
         lineWidth: 1,
       },
     }]
@@ -94,14 +94,9 @@ export default function Portfolio() {
     return [{
       type: 'line' as const,
       data: raw,
-      options: { color: '#0ecb81', lineWidth: 2 },
+      options: { color: '#22c55e', lineWidth: 2 },
     }]
   }, [history])
-
-  // Regime posterior bar (T/C/S)
-  const pT = (regime.p_trending ?? 0) * 100
-  const pC = (regime.p_choppy ?? 0) * 100
-  const pS = (regime.p_stress ?? 0) * 100
 
   // Compute total return and CAGR from history (hooks must be before early return)
   const startingNav = history.length > 0 ? (history[0].nav ?? 10000) : 10000
@@ -122,7 +117,7 @@ export default function Portfolio() {
 
   if (noData) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <StatsBarSkeleton columns={7} />
         <ChartSkeleton />
         <TableSkeleton rows={5} />
@@ -133,7 +128,7 @@ export default function Portfolio() {
   const ddColor = (summary.drawdown ?? 0) <= -0.15 ? 'red' as const : (summary.drawdown ?? 0) < -0.05 ? 'yellow' as const : 'default' as const
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Stats bar */}
       <div className="stats-bar" style={{ gridTemplateColumns: 'repeat(7, 1fr)' }}>
         <StatsCard
@@ -173,10 +168,10 @@ export default function Portfolio() {
       </div>
 
       {/* Chart + sidebar grid */}
-      <div className="chart-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 16 }}>
+      <div className="chart-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 10 }}>
         {/* Main equity chart */}
-        <div className="card" style={{ padding: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div className="card" style={{ padding: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <div>
               <span className="label">
                 Equity Curve
@@ -187,61 +182,50 @@ export default function Portfolio() {
             <TimeframeSelector value={timeframe} onChange={setTimeframe} />
           </div>
           {equitySeries.length > 0
-            ? <Chart series={equitySeries} height={280} />
-            : <div style={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: 12 }}>No data for this timeframe</div>
+            ? <Chart series={equitySeries} height={340} logScale />
+            : <div style={{ height: 340, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', fontSize: 12 }}>No data for this timeframe</div>
           }
-          <div style={{ display: 'flex', gap: 20, marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 20, marginTop: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <div style={{ width: 16, height: 2, background: '#2962ff' }} />
+              <div style={{ width: 16, height: 2, background: '#6366f1' }} />
               <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>PRISM</span>
             </div>
             {btcBench.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 16, height: 2, background: '#f0b90b', borderTop: '1px dashed #f0b90b' }} />
+                <div style={{ width: 16, height: 2, background: '#f59e0b', borderTop: '1px dashed #f59e0b' }} />
                 <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>BTC B&H</span>
               </div>
             )}
             {spyBench.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 16, height: 2, background: '#7b61ff', borderTop: '1px dashed #7b61ff' }} />
+                <div style={{ width: 16, height: 2, background: '#a855f7', borderTop: '1px dashed #a855f7' }} />
                 <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>SPY B&H</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Sidebar */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Drawdown mini chart */}
-          <div className="card" style={{ padding: 12 }}>
-            <span className="label" style={{ marginBottom: 8, display: 'block' }}>Drawdown</span>
-            {ddSeries.length > 0
-              ? <Chart series={ddSeries} height={100} />
-              : <div style={{ height: 100, background: 'var(--bg-chart)', borderRadius: 6 }} />
-            }
+        {/* Sidebar — two charts fill the full height */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Drawdown chart */}
+          <div className="card" style={{ padding: 12, flex: 1, display: 'flex', flexDirection: 'column' }}>
+            <span className="label" style={{ marginBottom: 6, display: 'block' }}>Drawdown</span>
+            <div style={{ flex: 1 }}>
+              {ddSeries.length > 0
+                ? <Chart series={ddSeries} height={160} />
+                : <div style={{ height: 160, background: 'var(--bg-chart)', borderRadius: 6 }} />
+              }
+            </div>
           </div>
 
-          {/* Rolling Sharpe mini chart */}
-          <div className="card" style={{ padding: 12 }}>
-            <span className="label" style={{ marginBottom: 8, display: 'block' }}>Rolling 13w Sharpe</span>
-            {sharpeSeries.length > 0
-              ? <Chart series={sharpeSeries} height={100} />
-              : <div style={{ height: 100, background: 'var(--bg-chart)', borderRadius: 6 }} />
-            }
-          </div>
-
-          {/* Regime posterior bar */}
-          <div className="card" style={{ padding: 12 }}>
-            <span className="label" style={{ marginBottom: 8, display: 'block' }}>Regime Posterior</span>
-            <svg width="100%" height="28" viewBox="0 0 100 28" preserveAspectRatio="none">
-              <rect x="0" y="0" width={pT} height="28" fill="var(--green)" rx="4" />
-              <rect x={pT} y="0" width={pC} height="28" fill="var(--yellow)" />
-              <rect x={pT + pC} y="0" width={pS} height="28" fill="var(--red)" rx="0" />
-            </svg>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-              <span style={{ fontSize: 9, color: 'var(--green)' }}>T {pT.toFixed(0)}%</span>
-              <span style={{ fontSize: 9, color: 'var(--yellow)' }}>C {pC.toFixed(0)}%</span>
-              <span style={{ fontSize: 9, color: 'var(--red)' }}>S {pS.toFixed(0)}%</span>
+          {/* Rolling Sharpe chart */}
+          <div className="card" style={{ padding: 12, flex: 1, display: 'flex', flexDirection: 'column' }}>
+            <span className="label" style={{ marginBottom: 6, display: 'block' }}>Rolling 13w Sharpe</span>
+            <div style={{ flex: 1 }}>
+              {sharpeSeries.length > 0
+                ? <Chart series={sharpeSeries} height={160} />
+                : <div style={{ height: 160, background: 'var(--bg-chart)', borderRadius: 6 }} />
+              }
             </div>
           </div>
         </div>

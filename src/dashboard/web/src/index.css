@@ -3,7 +3,7 @@
 /* ===== Fonts ===== */
 body {
   margin: 0;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background-color: var(--bg-base);
   color: var(--text-primary);
 }
@@ -17,24 +17,44 @@ body {
   display: none !important;
 }
 
-/* Bloomberg density */
+/* Bloomberg density: tabular-nums everywhere */
 * { font-variant-numeric: tabular-nums; }
+
+/* SVG text font consistency (prevents CSS var resolution bug in SVG font-family= attr) */
+.chart svg text,
+svg text {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', 'Consolas', monospace;
+}
 
 /* ===== Design Tokens ===== */
 :root {
-  --bg-base: #0c0e14;
-  --bg-header: #0f1119;
-  --bg-card: #13151d;
-  --bg-chart: #10121a;
+  /* Backgrounds — darker base for higher data contrast */
+  --bg-base: #0a0b0f;
+  --bg-header: #0e1017;
+  --bg-card: #12141a;
+  --bg-elevated: #171a21;
+  --bg-chart: #0e1017;
   --border: #1c1f2b;
-  --text-primary: #e1e3ea;
-  --text-secondary: #6b7280;
-  --accent: #2962ff;
-  --green: #0ecb81;
-  --red: #f6465d;
-  --yellow: #f0b90b;
-  --purple: #7b61ff;
-  --font-mono: 'Fira Code', 'Consolas', monospace;
+
+  /* Text */
+  --text-primary: #e6e9ef;
+  --text-secondary: #8a93a6;
+  --text-mute: #5a6272;
+
+  /* Accent — indigo/purple gradient */
+  --accent: #6366f1;
+  --accent-secondary: #a855f7;
+
+  /* Semantic */
+  --green: #22c55e;
+  --red: #ef4444;
+  --yellow: #f59e0b;
+  --amber: #f5b942;
+  --purple: #a855f7;
+
+  /* Fonts */
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Consolas', monospace;
 }
 
 .mono { font-family: var(--font-mono); }
@@ -53,6 +73,7 @@ body {
   font-weight: 500;
 }
 
+/* ===== Stats Bar (Bloomberg density) ===== */
 .stats-bar {
   display: grid;
   gap: 1px;
@@ -63,9 +84,10 @@ body {
 
 .stats-bar > div {
   background: var(--bg-card);
-  padding: 12px 14px;
+  padding: 10px 14px;
 }
 
+/* ===== Tick Animations ===== */
 @keyframes tick-up {
   0% { color: var(--green); text-shadow: 0 0 8px color-mix(in srgb, var(--green) 40%, transparent); }
   100% { text-shadow: none; }
@@ -79,6 +101,7 @@ body {
 .tick-up { animation: tick-up 0.6s ease-out; }
 .tick-down { animation: tick-down 0.6s ease-out; }
 
+/* ===== Live Indicators ===== */
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
@@ -92,6 +115,16 @@ body {
   display: inline-block;
 }
 
+/* Amber live-value indicator dot — place next to streaming values */
+.dot-amber {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--amber) 40%, transparent);
+  animation: pulse 2s infinite;
+  display: inline-block;
+}
+
+/* ===== Loading Skeletons ===== */
 @keyframes shimmer {
   0% { background-position: -400px 0; }
   100% { background-position: 400px 0; }
@@ -104,6 +137,7 @@ body {
   border-radius: 4px;
 }
 
+/* ===== Page Transitions ===== */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -118,13 +152,14 @@ body {
 }
 
 .ticker-scroll {
-  animation: ticker-scroll 30s linear infinite;
+  animation: ticker-scroll 70s linear infinite;
 }
 
 .ticker-scroll:hover {
   animation-play-state: paused;
 }
 
+/* ===== Toasts ===== */
 @keyframes toast-in {
   from { opacity: 0; transform: translateX(100%); }
   to { opacity: 1; transform: translateX(0); }
@@ -138,15 +173,17 @@ body {
 .toast-enter { animation: toast-in 0.3s ease; }
 .toast-exit { animation: toast-out 0.3s ease forwards; }
 
+/* ===== Collapsible Sections ===== */
 .collapsible-content {
   overflow: hidden;
   transition: max-height 0.3s ease, opacity 0.3s ease;
 }
 
+/* ===== Data Tables (Bloomberg density: ~28px rows, 11px mono) ===== */
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .data-table thead th {
@@ -156,7 +193,7 @@ body {
   letter-spacing: 0.5px;
   font-weight: 500;
   text-align: right;
-  padding: 6px 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -172,25 +209,27 @@ body {
 }
 
 .data-table tbody td {
-  padding: 7px 0;
+  padding: 5px 0;
   text-align: right;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 18px;
 }
 
 .data-table tbody td:first-child {
   text-align: left;
-  font-family: 'Outfit', sans-serif;
+  font-family: var(--font-sans);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
   color: white;
 }
 
+/* ===== Badges ===== */
 .badge {
   display: inline-block;
-  padding: 3px 12px;
+  padding: 2px 10px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   font-family: var(--font-mono);
 }
@@ -199,6 +238,7 @@ body {
 .badge-short { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
 .badge-flat { background: color-mix(in srgb, var(--text-secondary) 15%, transparent); color: var(--text-secondary); }
 
+/* ===== Responsive ===== */
 @media (max-width: 1024px) {
   .stats-bar { grid-template-columns: repeat(3, 1fr) !important; }
   .chart-grid { grid-template-columns: 1fr !important; }

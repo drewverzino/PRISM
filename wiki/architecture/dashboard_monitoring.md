@@ -68,15 +68,34 @@ FastAPI backend serving both WebSocket and REST endpoints.
 
 ### 3. React Frontend (`src/dashboard/web/`)
 
-Vite + React 18 + TypeScript + Tailwind CSS v4 + Recharts.
+Vite + React 19 + TypeScript + Tailwind CSS v4 + lightweight-charts v5.
+
+**Visual design (updated 2026-04-13):**
+- Dark-only theme with Bloomberg-density layout
+- **Fonts:** Inter Variable (sans) + JetBrains Mono Variable (mono) via `@fontsource-variable`
+- **Palette:** `#0a0b0f` base, `#6366f1` indigo accent, `#22c55e`/`#ef4444`/`#f59e0b` semantic,
+  `#f5b942` amber "Bloomberg echo" for live streaming values
+- **Charts:** lightweight-charts v5 (log scale on equity curve, TradingView watermark hidden)
+- **Density:** 10-11px mono numerics, ~28px table rows, 14px section gaps, 1600px max-width
+- **Animations:** tick-up/tick-down glow, amber pulse on live values, shimmer skeletons,
+  70s ticker tape scroll with edge fade gradients
 
 **Tabs:**
 
 | Tab | Content |
 |-----|---------|
-| Portfolio | Live NAV (mark-to-market), unrealized P&L, equity curve with timeframe selector (1M/1H/1D/1W), drawdown chart, rolling Sharpe, positions table with live prices + per-asset return + P&L contribution |
-| Regime | Posterior stacked area chart with timeframe selector (1D/1W), phi bar chart (TF/CT/FC from SCALAR_MATRIX), BOCPD pi_t sparkline with alarm indicator, IC routing table |
+| Portfolio | Live NAV (MTM), total P&L, CAGR, drawdown, 13w Sharpe, regime, gross exposure stats bar. Equity curve (log scale) with BTC/SPY benchmarks + timeframe selector (1M/1H/1D/1W). Sidebar: drawdown + rolling Sharpe mini charts. Positions table with live prices, per-asset return, P&L contribution |
+| Regime | Posterior stacked area chart with timeframe selector (1D/1W), phi bar chart (TF/CT/FC from SCALAR_MATRIX), BOCPD pi_t sparkline with alarm indicator |
+| Signals | Signal table: net forecast, TF/CT/FC IC routing weights, sortable columns |
 | Risk | Traffic light status, flag cards, data freshness matrix, alert log |
+| Alerts | Alert history with type filtering |
+
+**Cross-cutting components:**
+- Scrolling ticker tape (18 assets, amber live prices, fade gradients, 70s loop, hover pause)
+- Event feed sidebar (280px, right edge, collapsible)
+- Status bar footer (WS/Coinbase status, data freshness, weeks logged)
+- Stale-data overlay (per-widget timestamps, grays out when stale)
+- Toast notifications (regime changes, kill switch)
 
 **Live price ticker bar** at top with green pulsing connection indicator.
 Auto-reconnect on WebSocket disconnect.

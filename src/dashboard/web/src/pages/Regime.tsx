@@ -9,8 +9,8 @@ import { useRegimeHistory } from '../hooks/useTimeframeHistory'
 import type { Timeframe } from '../components/TimeframeSelector'
 
 const BOOK_COLORS: Record<string, string> = {
-  TF: '#2962ff',
-  CT: '#0ecb81',
+  TF: '#6366f1',
+  CT: '#22c55e',
   FC: '#f97316',
 }
 
@@ -52,17 +52,17 @@ export default function Regime() {
       {
         type: 'area' as const,
         data: stressData,
-        options: { lineColor: '#f6465d', topColor: 'rgba(246,70,93,0.7)', bottomColor: 'rgba(246,70,93,0.3)', lineWidth: 1 },
+        options: { lineColor: '#ef4444', topColor: 'rgba(239,68,68,0.7)', bottomColor: 'rgba(239,68,68,0.3)', lineWidth: 1 },
       },
       {
         type: 'area' as const,
         data: choppyData,
-        options: { lineColor: '#f0b90b', topColor: 'rgba(240,185,11,0.7)', bottomColor: 'rgba(240,185,11,0.3)', lineWidth: 1 },
+        options: { lineColor: '#f59e0b', topColor: 'rgba(245,158,11,0.7)', bottomColor: 'rgba(245,158,11,0.3)', lineWidth: 1 },
       },
       {
         type: 'area' as const,
         data: trendData,
-        options: { lineColor: '#0ecb81', topColor: 'rgba(14,203,129,0.7)', bottomColor: 'rgba(14,203,129,0.3)', lineWidth: 1 },
+        options: { lineColor: '#22c55e', topColor: 'rgba(34,197,94,0.7)', bottomColor: 'rgba(34,197,94,0.3)', lineWidth: 1 },
       },
     ]
   }, [history, tfData, useWs])
@@ -76,7 +76,7 @@ export default function Regime() {
     return [{
       type: 'line' as const,
       data: raw,
-      options: { color: '#f6465d', lineWidth: 2 },
+      options: { color: '#ef4444', lineWidth: 2 },
     }]
   }, [history])
 
@@ -92,7 +92,7 @@ export default function Regime() {
 
   if (noData) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <StatsBarSkeleton columns={5} />
         <ChartSkeleton />
       </div>
@@ -100,7 +100,7 @@ export default function Regime() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Stats bar */}
       <div className="stats-bar" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
         <StatsCard

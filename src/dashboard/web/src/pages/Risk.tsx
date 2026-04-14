@@ -19,7 +19,7 @@ export default function Risk() {
   const sharpeColor = (status.rolling_sharpe ?? 0) < 0 ? 'red' as const : 'green' as const
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Traffic light */}
       <div style={{ display: 'flex', justifyContent: 'center' }}>
         <TrafficLight

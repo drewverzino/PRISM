@@ -18,7 +18,7 @@ export default memo(function StatsCard({ label, value, subtext, color = 'default
   return (
     <div>
       <div className="label">{label}</div>
-      <div className="mono" style={{ fontSize: 26, fontWeight: 700, marginTop: 4, color: COLOR_MAP[color] }}>
+      <div className="mono" style={{ fontSize: 22, fontWeight: 700, marginTop: 2, color: COLOR_MAP[color] }}>
         {value}
       </div>
       {subtext && <div style={{ color: 'var(--text-secondary)', fontSize: 11, marginTop: 2 }}>{subtext}</div>}

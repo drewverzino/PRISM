@@ -65,7 +65,7 @@ export default function Signals() {
 
   if (signals.length === 0) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <span className="label">Forecasts & IC Routing</span>
         <TableSkeleton rows={8} />
       </div>
@@ -73,7 +73,7 @@ export default function Signals() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <span className="label">Forecasts & IC Routing</span>
 
       <div className="card" style={{ padding: 16 }}>
