@@ -1,27 +1,27 @@
-import clsx from 'clsx'
+import { memo } from 'react'
 
 interface Props {
   label: string
-  value: string
+  value: string | React.ReactNode
   subtext?: string
   color?: 'green' | 'red' | 'yellow' | 'default'
 }
 
-export default function StatsCard({ label, value, subtext, color = 'default' }: Props) {
+const COLOR_MAP = {
+  green: 'var(--green)',
+  red: 'var(--red)',
+  yellow: 'var(--yellow)',
+  default: '#fff',
+} as const
+
+export default memo(function StatsCard({ label, value, subtext, color = 'default' }: Props) {
   return (
-    <div className="bg-[#222533] rounded-lg p-4 border border-[#2d3040]">
-      <p className="text-xs text-[#8b8fa3] uppercase tracking-wider mb-1">{label}</p>
-      <p
-        className={clsx('text-xl font-semibold', {
-          'text-green-400': color === 'green',
-          'text-red-400': color === 'red',
-          'text-yellow-400': color === 'yellow',
-          'text-white': color === 'default',
-        })}
-      >
+    <div>
+      <div className="label">{label}</div>
+      <div className="mono" style={{ fontSize: 26, fontWeight: 700, marginTop: 4, color: COLOR_MAP[color] }}>
         {value}
-      </p>
-      {subtext && <p className="text-xs text-[#8b8fa3] mt-1">{subtext}</p>}
+      </div>
+      {subtext && <div style={{ color: 'var(--text-secondary)', fontSize: 11, marginTop: 2 }}>{subtext}</div>}
     </div>
   )
-}
+})

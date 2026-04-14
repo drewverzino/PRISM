@@ -4,10 +4,11 @@ const AUDIO_CTX_KEY = '__prism_audio_ctx__'
 
 function getAudioContext(): AudioContext | null {
   try {
-    if (!(window as Record<string, unknown>)[AUDIO_CTX_KEY]) {
-      (window as Record<string, unknown>)[AUDIO_CTX_KEY] = new AudioContext()
+    const win = window as unknown as Record<string, unknown>
+    if (!win[AUDIO_CTX_KEY]) {
+      win[AUDIO_CTX_KEY] = new AudioContext()
     }
-    return (window as Record<string, unknown>)[AUDIO_CTX_KEY] as AudioContext
+    return win[AUDIO_CTX_KEY] as AudioContext
   } catch {
     return null
   }
