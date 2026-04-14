@@ -7,6 +7,18 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:8000',
+      '/ws': { target: 'ws://localhost:8000', ws: true },
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/lightweight-charts') || id.includes('node_modules/fancy-canvas')) {
+            return 'charts'
+          }
+        },
+      },
     },
   },
 })
