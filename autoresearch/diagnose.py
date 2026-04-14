@@ -759,7 +759,7 @@ def run_diagnostics() -> dict:
     from src.data.features import FeatureStore
     from src.data.store import DataStore
 
-    from autoresearch._pipeline import run_backtest_pipeline
+    from src.portfolio.pipeline_v4 import run_v4_pipeline
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     print(f"PRISM Diagnostic Toolkit — {timestamp}")
@@ -782,10 +782,10 @@ def run_diagnostics() -> dict:
 
         # --- Baseline pipeline ---
         print("\nRunning baseline pipeline...")
-        result = run_backtest_pipeline(fs, symbols)
+        result = run_v4_pipeline(fs, symbols)
 
         weekly_returns = result.weekly_returns
-        regime_labels = result.regime_labels
+        regime_labels = result.rule_states
         book_scores = result.book_scores
 
         rets_arr = weekly_returns.values.astype(float)

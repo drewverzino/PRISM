@@ -25,7 +25,6 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from src.portfolio.absorption import apply_absorption_scaling
 
 
 # ---------------------------------------------------------------------------
@@ -140,7 +139,6 @@ def compute_target_weights(
     avg_correlation: float = 0.50,
     max_per_asset: float = 0.30,
     max_gross_leverage: float = 2.0,
-    absorption_ratio_z: float | None = None,
     hhi_penalty_weight: float = 0.0,
 ) -> pd.Series:
     """Compute target portfolio weights for a single date.
@@ -172,10 +170,6 @@ def compute_target_weights(
         Maximum absolute weight per asset (default 30% of NAV).
     max_gross_leverage:
         Maximum sum of |weights| (default 2.0x).
-    absorption_ratio_z:
-        Absorption ratio z-score for systemic risk scaling. When provided,
-        scales down portfolio weights proportionally to the z-score.
-        Default None (no absorption scaling applied).
     hhi_penalty_weight:
         S31 Track 4. Herfindahl-Hirschman Index concentration penalty applied
         after the per-asset cap and before the gross leverage cap.
@@ -254,10 +248,6 @@ def compute_target_weights(
         short_total = raw[raw < 0].abs().sum()
         if short_total > 1e-8:
             raw[raw < 0] *= 1.0 - (excess / short_total)
-
-    # Absorption ratio scaling (if available)
-    if absorption_ratio_z is not None:
-        raw = apply_absorption_scaling(raw, absorption_ratio_z)
 
     return raw
 

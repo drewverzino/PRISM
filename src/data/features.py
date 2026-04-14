@@ -166,6 +166,40 @@ class FeatureStore:
         self._cache: dict[str, pd.Series | pd.DataFrame] = {}
 
     # ------------------------------------------------------------------
+    # Bulk pre-loading — reduces N per-symbol queries to 1 per table
+    # ------------------------------------------------------------------
+
+    def _bulk_load_ohlcv(self) -> None:
+        """Pre-populate per-symbol ohlcv caches with a single SQL round-trip."""
+        uncached = [s for s in self._symbols if f"ohlcv_{s}" not in self._cache]
+        if not uncached:
+            return
+        bulk = self._store.query_bulk(
+            "ohlcv_spot", uncached, start=self._start, end=self._end
+        )
+        for sym, df in bulk.items():
+            key = f"ohlcv_{sym}"
+            if key not in self._cache:
+                self._cache[key] = df.drop(columns=["symbol", "source"], errors="ignore")
+
+    def _bulk_load_single_col(
+        self, table: str, col: str, cache_prefix: str,
+    ) -> None:
+        """Pre-populate per-symbol caches for a single-value-column table."""
+        uncached = [s for s in self._symbols if f"{cache_prefix}_{s}" not in self._cache]
+        if not uncached:
+            return
+        bulk = self._store.query_bulk(
+            table, uncached, start=self._start, end=self._end, columns=[col],
+        )
+        for sym, df in bulk.items():
+            key = f"{cache_prefix}_{sym}"
+            if key not in self._cache:
+                self._cache[key] = (
+                    df[col] if not df.empty else pd.Series(dtype=float, name=col)
+                )
+
+    # ------------------------------------------------------------------
     # Raw data accessors — per-symbol tables
     # ------------------------------------------------------------------
 
@@ -534,6 +568,7 @@ class FeatureStore:
         """
         key = "_price_panel"
         if key not in self._cache:
+            self._bulk_load_ohlcv()  # single SQL round-trip for all symbols
             self._cache[key] = pd.DataFrame(
                 {sym: self.close(sym) for sym in self._symbols}
             )
@@ -549,6 +584,7 @@ class FeatureStore:
         """
         key = f"_log_returns_panel_{horizon}"
         if key not in self._cache:
+            self._bulk_load_ohlcv()  # single SQL round-trip for all symbols
             self._cache[key] = pd.DataFrame(
                 {sym: self.log_returns(sym, horizon) for sym in self._symbols}
             )
@@ -578,6 +614,7 @@ class FeatureStore:
         """
         key = f"_parkinson_vol_panel_{window}"
         if key not in self._cache:
+            self._bulk_load_ohlcv()  # parkinson_vol needs high/low from ohlcv
             self._cache[key] = pd.DataFrame(
                 {sym: self.parkinson_vol(sym, window) for sym in self._symbols}
             )
@@ -591,6 +628,7 @@ class FeatureStore:
         """
         key = "_funding_rate_panel"
         if key not in self._cache:
+            self._bulk_load_single_col("funding_rate", "rate", "funding_rate")
             self._cache[key] = pd.DataFrame(
                 {sym: self.funding_rate(sym) for sym in self._symbols}
             )
@@ -600,6 +638,7 @@ class FeatureStore:
         """Wide open interest DataFrame: rows=dates, columns=symbols."""
         key = "_open_interest_panel"
         if key not in self._cache:
+            self._bulk_load_single_col("open_interest", "oi", "open_interest")
             self._cache[key] = pd.DataFrame(
                 {sym: self.open_interest(sym) for sym in self._symbols}
             )
@@ -608,6 +647,22 @@ class FeatureStore:
     # ------------------------------------------------------------------
     # Utility
     # ------------------------------------------------------------------
+
+    def warmup_panels(self, horizons: list[int] | None = None) -> None:
+        """Pre-populate panel caches for thread-safe parallel access.
+
+        Call this before spawning threads that read from FeatureStore to
+        ensure all panel caches are populated (single-threaded) so
+        concurrent readers never trigger concurrent first-writes.
+        """
+        if horizons is None:
+            horizons = [1, 7, 14, 21, 63]
+        self.price_panel()
+        for h in horizons:
+            self.log_returns_panel(horizon=h)
+        self.parkinson_vol_panel(window=21)
+        self.funding_rate_panel()
+        self.open_interest_panel()
 
     def clear_cache(self) -> None:
         """Discard all cached data (forces re-query on next access)."""

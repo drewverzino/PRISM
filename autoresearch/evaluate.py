@@ -271,6 +271,13 @@ def evaluate() -> None:
                 book_errors[name] = str(e)
                 book_outputs[name] = pd.DataFrame()
 
+        # Cache book scores for Tier 2 (evaluate_robustness) reuse
+        try:
+            from autoresearch._book_cache import save_book_scores
+            save_book_scores(book_outputs, DEFAULT_SYMBOLS, is_start, is_end)
+        except Exception:
+            pass  # non-critical
+
         # --- 4. Compute close panel for IC ---
         close_panel = fs.price_panel()
 

@@ -180,15 +180,19 @@ class RegimeHMM:
         self,
         n_states: int = 3,
         n_restarts: int = 20,
+        n_restarts_subsequent: int | None = None,
         window_days: int = 504,
         refit_freq: int = 21,
         thin_factor: int = 5,
+        n_iter: int = 1000,
     ) -> None:
         self.n_states = n_states
         self.n_restarts = n_restarts
+        self.n_restarts_subsequent = n_restarts_subsequent if n_restarts_subsequent is not None else n_restarts
         self.window_days = window_days
         self.refit_freq = refit_freq
         self.thin_factor = thin_factor
+        self.n_iter = n_iter
         self._last_params: dict | None = None
 
     # ------------------------------------------------------------------
@@ -336,12 +340,18 @@ class RegimeHMM:
         best_score = -np.inf
         best_model: GaussianHMM | None = None
 
+        # Use fewer restarts when we have warm-start params from a prior refit.
+        _n_restarts = (
+            self.n_restarts_subsequent if self._last_params is not None
+            else self.n_restarts
+        )
+
         # Random restarts
-        for seed in range(self.n_restarts):
+        for seed in range(_n_restarts):
             model = GaussianHMM(
                 n_components=self.n_states,
                 covariance_type="diag",
-                n_iter=1000,
+                n_iter=self.n_iter,
                 random_state=seed,
                 tol=1e-4,
             )
@@ -362,7 +372,7 @@ class RegimeHMM:
                 model_w = GaussianHMM(
                     n_components=self.n_states,
                     covariance_type="diag",
-                    n_iter=1000,
+                    n_iter=self.n_iter,
                     init_params="",
                     tol=1e-4,
                 )

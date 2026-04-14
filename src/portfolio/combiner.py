@@ -184,6 +184,10 @@ def compute_rolling_book_ic_weights(
 
     refit_candidates = all_dates[::refit_freq]
 
+    # Precompute forward returns ONCE on full panel — avoids redundant
+    # rolling().sum().shift() on every refit call (~81 times).
+    _full_fwd_returns = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
+
     for dt in refit_candidates:
         dt_pos = int(returns_dates.searchsorted(dt, side="right"))
 
@@ -207,11 +211,13 @@ def compute_rolling_book_ic_weights(
             for book in book_scores
         }
         returns_slice = returns_panel.loc[window_start:dt]
+        fwd_slice = _full_fwd_returns.loc[window_start:dt]
 
         try:
             ic_result = per_book_ic_coverage(
                 score_slices, returns_slice,
                 ic_horizon=ic_horizon, min_obs=min_obs,
+                fwd_returns=fwd_slice,
             )
         except Exception:
             for book in book_scores:
@@ -248,10 +254,12 @@ def compute_rolling_book_ic_weights(
             # No shrinkage — write raw max(0, IC) values directly.
             # This preserves the original behavior where IC values retain
             # their absolute magnitudes (important for IC curation threshold).
+            # Perf: batch-assign entire row per book instead of per-element .loc[]
             for book in book_list:
-                for asset in all_symbols:
-                    ic_frames[book].loc[dt, asset] = raw_vals[book][asset]
+                ic_frames[book].loc[dt] = pd.Series(raw_vals[book])
         else:
+            # Build shrunk values for all assets, then batch-assign per book.
+            shrunk_vals: dict[str, dict[str, float]] = {b: {} for b in book_list}
             for asset in all_symbols:
                 raws = [raw_vals[b][asset] for b in book_list]
                 total_raw = sum(raws)
@@ -264,7 +272,9 @@ def compute_rolling_book_ic_weights(
                     for nw in normed
                 ]
                 for book, val in zip(book_list, shrunk):
-                    ic_frames[book].loc[dt, asset] = val
+                    shrunk_vals[book][asset] = val
+            for book in book_list:
+                ic_frames[book].loc[dt] = pd.Series(shrunk_vals[book])
 
     # Forward-fill between refit dates; remaining NaN → uniform
     for book in book_scores:

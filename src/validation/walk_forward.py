@@ -22,6 +22,7 @@ Reference: Bailey, Borwein, Lopez de Prado & Zhu (2017),
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -191,6 +192,150 @@ def _fetch_spy_weekly_returns(test_start: str, test_end: str) -> pd.Series:
 # Core WFCV runner
 # ---------------------------------------------------------------------------
 
+def _run_single_fold(
+    fold_id: int,
+    train_start: str,
+    train_end: str,
+    test_start: str,
+    test_end: str,
+    db_path: str,
+    symbols: list[str],
+    base_kwargs: dict,
+) -> WalkForwardFold | None:
+    """Execute a single WFCV fold in isolation (process-safe).
+
+    Opens its own DataStore connection so it can run in a subprocess.
+    Returns None if the fold produces no results.
+    """
+    from src.portfolio.pipeline_v4 import run_v4_pipeline
+    from src.validation.benchmarks import (
+        compute_strategy_metrics,
+        compute_active_metrics,
+    )
+
+    log.info(
+        "WFCV fold %d: train [%s, %s] -> test [%s, %s]",
+        fold_id + 1, train_start, train_end, test_start, test_end,
+    )
+
+    store = DataStore(db_path)
+    try:
+        fs = FeatureStore(
+            store=store, symbols=symbols,
+            start=train_start, end=test_end,
+        )
+        result = run_v4_pipeline(fs, symbols, **base_kwargs)
+    finally:
+        store.close()
+
+    if result.daily_returns is None or result.daily_returns.empty:
+        log.warning("WFCV fold %d: no daily returns -- skipping", fold_id + 1)
+        return None
+
+    test_start_ts = pd.Timestamp(test_start)
+    test_end_ts = pd.Timestamp(test_end)
+    daily_rets = result.daily_returns
+    daily_rets.index = pd.to_datetime(daily_rets.index)
+    oos_daily = daily_rets[
+        (daily_rets.index >= test_start_ts) & (daily_rets.index <= test_end_ts)
+    ]
+
+    if oos_daily.empty:
+        log.warning("WFCV fold %d: no OOS daily returns in [%s, %s]", fold_id + 1, test_start, test_end)
+        return None
+
+    oos_weekly = oos_daily.resample("W-FRI").sum().dropna()
+    oos_weekly_simple = np.exp(oos_weekly) - 1
+
+    n_rebal = sum(
+        1 for d in result.rebal_dates
+        if test_start_ts <= pd.Timestamp(d) <= test_end_ts
+    )
+
+    oos_sharpe = _annualized_sharpe(oos_weekly)
+    oos_cagr = _annualized_cagr(oos_weekly)
+    oos_max_dd = _max_drawdown(oos_daily)
+    oos_vol = float(oos_daily.std() * np.sqrt(365)) if len(oos_daily) > 1 else 0.0
+    oos_hit = _hit_rate(oos_weekly)
+
+    strategy_metrics = compute_strategy_metrics(oos_weekly_simple, rf_annual=0.05)
+
+    # BTC benchmark — needs its own store connection
+    store2 = DataStore(db_path)
+    try:
+        btc_weekly = _compute_benchmark_weekly_returns(store2, "BTC", test_start, test_end)
+    finally:
+        store2.close()
+    btc_weekly_simple = np.exp(btc_weekly) - 1 if not btc_weekly.empty else pd.Series(dtype=float)
+    btc_metrics = compute_strategy_metrics(btc_weekly_simple, rf_annual=0.05) if not btc_weekly.empty else {}
+    btc_bh_sharpe = btc_metrics.get("Sharpe Ratio", 0.0)
+    btc_bh_cagr = btc_metrics.get("CAGR", 0.0)
+    btc_bh_max_dd = btc_metrics.get("Max Drawdown", 0.0)
+
+    btc_active = (
+        compute_active_metrics(oos_weekly_simple, btc_weekly_simple, "BTC", rf_annual=0.05)
+        if not btc_weekly_simple.empty else {}
+    )
+
+    spy_weekly = _fetch_spy_weekly_returns(test_start, test_end)
+    spy_weekly_simple = np.exp(spy_weekly) - 1 if not spy_weekly.empty else pd.Series(dtype=float)
+    spy_metrics = compute_strategy_metrics(spy_weekly_simple, rf_annual=0.05) if not spy_weekly.empty else {}
+    spy_bh_sharpe = spy_metrics.get("Sharpe Ratio", 0.0)
+    spy_bh_cagr = spy_metrics.get("CAGR", 0.0)
+    spy_bh_max_dd = spy_metrics.get("Max Drawdown", 0.0)
+
+    spy_active = (
+        compute_active_metrics(oos_weekly_simple, spy_weekly_simple, "SPY", rf_annual=0.05)
+        if not spy_weekly_simple.empty else {}
+    )
+
+    fold_result = WalkForwardFold(
+        fold_id=fold_id + 1,
+        train_start=train_start,
+        train_end=train_end,
+        test_start=test_start,
+        test_end=test_end,
+        oos_sharpe=oos_sharpe,
+        oos_cagr=oos_cagr,
+        oos_max_dd=oos_max_dd,
+        oos_realized_vol=oos_vol,
+        oos_hit_rate=oos_hit,
+        n_rebalances=n_rebal,
+        oos_return_series=oos_weekly,
+        oos_sortino=strategy_metrics.get("Sortino Ratio", 0.0),
+        oos_calmar=strategy_metrics.get("Calmar Ratio", 0.0),
+        oos_omega=strategy_metrics.get("Omega Ratio", 0.0),
+        oos_skewness=strategy_metrics.get("Skewness", 0.0),
+        oos_kurtosis=strategy_metrics.get("Excess Kurtosis", 0.0),
+        oos_tail_ratio=strategy_metrics.get("Tail Ratio", 0.0),
+        oos_gain_to_pain=strategy_metrics.get("Gain-to-Pain Ratio", 0.0),
+        oos_var_95=strategy_metrics.get("VaR 95% (weekly)", 0.0),
+        oos_cvar_95=strategy_metrics.get("CVaR 95% (weekly)", 0.0),
+        oos_ulcer_index=strategy_metrics.get("Ulcer Index", 0.0),
+        oos_max_dd_duration_wks=int(strategy_metrics.get("Max DD Duration (wks)", 0)),
+        oos_avg_weekly_return=float(oos_weekly.mean()) if len(oos_weekly) > 0 else 0.0,
+        oos_downside_vol=_downside_vol(oos_weekly),
+        strategy_metrics=strategy_metrics,
+        btc_bh_sharpe=btc_bh_sharpe,
+        btc_bh_cagr=btc_bh_cagr,
+        btc_bh_max_dd=btc_bh_max_dd,
+        btc_active_metrics=btc_active,
+        spy_bh_sharpe=spy_bh_sharpe,
+        spy_bh_cagr=spy_bh_cagr,
+        spy_bh_max_dd=spy_bh_max_dd,
+        spy_active_metrics=spy_active,
+    )
+
+    log.info(
+        "WFCV fold %d: Sharpe=%.4f Sortino=%.4f Calmar=%.4f MaxDD=%.4f "
+        "| BTC Sharpe=%.4f SPY Sharpe=%.4f | n_rebal=%d n_obs=%d",
+        fold_id + 1, oos_sharpe,
+        fold_result.oos_sortino, fold_result.oos_calmar, oos_max_dd,
+        btc_bh_sharpe, spy_bh_sharpe, n_rebal, len(oos_weekly),
+    )
+    return fold_result
+
+
 def run_walk_forward_cv(
     db_path: str,
     symbols: list[str],
@@ -199,6 +344,7 @@ def run_walk_forward_cv(
     purge_weeks: int = 1,
     embargo_weeks: int = 2,
     benchmark_symbol: str = "BTC",
+    parallel: bool = True,
 ) -> WalkForwardResult:
     """Run walk-forward cross-validation with expanding windows.
 
@@ -248,144 +394,26 @@ def run_walk_forward_cv(
     if base_kwargs is None:
         base_kwargs = {}
 
-    store = DataStore(db_path)
+    fold_args = [
+        (fold_id, *fold_tuple, db_path, symbols, base_kwargs)
+        for fold_id, fold_tuple in enumerate(folds)
+    ]
+
     fold_results: list[WalkForwardFold] = []
 
-    for fold_id, (train_start, train_end, test_start, test_end) in enumerate(folds):
-        log.info(
-            "WFCV fold %d: train [%s, %s] -> test [%s, %s]",
-            fold_id + 1, train_start, train_end, test_start, test_end,
-        )
-
-        # The pipeline now uses expanding-window IC weights internally
-        # (compute_rolling_book_ic_weights with lookback=None). This is
-        # fully causal — at each monthly refit, IC is computed only from
-        # past returns. No IC leakage. HMM and book scores are also causal.
-        # WFCV simply runs the pipeline on [train_start, test_end] and
-        # slices the test period returns.
-        fs = FeatureStore(
-            store=store, symbols=symbols,
-            start=train_start, end=test_end,
-        )
-
-        result = run_v4_pipeline(fs, symbols, **base_kwargs)
-
-        if result.daily_returns is None or result.daily_returns.empty:
-            log.warning("WFCV fold %d: no daily returns -- skipping", fold_id + 1)
-            continue
-
-        # Slice test-period daily returns
-        test_start_ts = pd.Timestamp(test_start)
-        test_end_ts = pd.Timestamp(test_end)
-        daily_rets = result.daily_returns
-        daily_rets.index = pd.to_datetime(daily_rets.index)
-        oos_daily = daily_rets[
-            (daily_rets.index >= test_start_ts) & (daily_rets.index <= test_end_ts)
-        ]
-
-        if oos_daily.empty:
-            log.warning("WFCV fold %d: no OOS daily returns in [%s, %s]", fold_id + 1, test_start, test_end)
-            continue
-
-        # Aggregate to weekly for Sharpe calculation (log returns -> sum)
-        oos_weekly = oos_daily.resample("W-FRI").sum().dropna()
-
-        # Convert log returns to simple returns for benchmarks module
-        # (benchmarks.compute_strategy_metrics expects simple returns)
-        oos_weekly_simple = np.exp(oos_weekly) - 1
-
-        # Count rebalances in test period
-        n_rebal = sum(
-            1 for d in result.rebal_dates
-            if test_start_ts <= pd.Timestamp(d) <= test_end_ts
-        )
-
-        # Core metrics (from log returns, for backward compat)
-        oos_sharpe = _annualized_sharpe(oos_weekly)
-        oos_cagr = _annualized_cagr(oos_weekly)
-        oos_max_dd = _max_drawdown(oos_daily)
-        oos_vol = float(oos_daily.std() * np.sqrt(365)) if len(oos_daily) > 1 else 0.0
-        oos_hit = _hit_rate(oos_weekly)
-
-        # --- Full strategy metrics via benchmarks module ---
-        strategy_metrics = compute_strategy_metrics(oos_weekly_simple, rf_annual=0.05)
-
-        # --- BTC benchmark ---
-        btc_weekly = _compute_benchmark_weekly_returns(store, "BTC", test_start, test_end)
-        btc_weekly_simple = np.exp(btc_weekly) - 1 if not btc_weekly.empty else pd.Series(dtype=float)
-        btc_metrics = compute_strategy_metrics(btc_weekly_simple, rf_annual=0.05) if not btc_weekly.empty else {}
-        btc_bh_sharpe = btc_metrics.get("Sharpe Ratio", 0.0)
-        btc_bh_cagr = btc_metrics.get("CAGR", 0.0)
-        btc_bh_max_dd = btc_metrics.get("Max Drawdown", 0.0)
-
-        # Active metrics vs BTC
-        btc_active = (
-            compute_active_metrics(oos_weekly_simple, btc_weekly_simple, "BTC", rf_annual=0.05)
-            if not btc_weekly_simple.empty else {}
-        )
-
-        # --- SPY benchmark ---
-        spy_weekly = _fetch_spy_weekly_returns(test_start, test_end)
-        spy_weekly_simple = np.exp(spy_weekly) - 1 if not spy_weekly.empty else pd.Series(dtype=float)
-        spy_metrics = compute_strategy_metrics(spy_weekly_simple, rf_annual=0.05) if not spy_weekly.empty else {}
-        spy_bh_sharpe = spy_metrics.get("Sharpe Ratio", 0.0)
-        spy_bh_cagr = spy_metrics.get("CAGR", 0.0)
-        spy_bh_max_dd = spy_metrics.get("Max Drawdown", 0.0)
-
-        # Active metrics vs SPY
-        spy_active = (
-            compute_active_metrics(oos_weekly_simple, spy_weekly_simple, "SPY", rf_annual=0.05)
-            if not spy_weekly_simple.empty else {}
-        )
-
-        fold_result = WalkForwardFold(
-            fold_id=fold_id + 1,
-            train_start=train_start,
-            train_end=train_end,
-            test_start=test_start,
-            test_end=test_end,
-            oos_sharpe=oos_sharpe,
-            oos_cagr=oos_cagr,
-            oos_max_dd=oos_max_dd,
-            oos_realized_vol=oos_vol,
-            oos_hit_rate=oos_hit,
-            n_rebalances=n_rebal,
-            oos_return_series=oos_weekly,
-            # Active management stats
-            oos_sortino=strategy_metrics.get("Sortino Ratio", 0.0),
-            oos_calmar=strategy_metrics.get("Calmar Ratio", 0.0),
-            oos_omega=strategy_metrics.get("Omega Ratio", 0.0),
-            oos_skewness=strategy_metrics.get("Skewness", 0.0),
-            oos_kurtosis=strategy_metrics.get("Excess Kurtosis", 0.0),
-            oos_tail_ratio=strategy_metrics.get("Tail Ratio", 0.0),
-            oos_gain_to_pain=strategy_metrics.get("Gain-to-Pain Ratio", 0.0),
-            oos_var_95=strategy_metrics.get("VaR 95% (weekly)", 0.0),
-            oos_cvar_95=strategy_metrics.get("CVaR 95% (weekly)", 0.0),
-            oos_ulcer_index=strategy_metrics.get("Ulcer Index", 0.0),
-            oos_max_dd_duration_wks=int(strategy_metrics.get("Max DD Duration (wks)", 0)),
-            oos_avg_weekly_return=float(oos_weekly.mean()) if len(oos_weekly) > 0 else 0.0,
-            oos_downside_vol=_downside_vol(oos_weekly),
-            strategy_metrics=strategy_metrics,
-            # BTC benchmark
-            btc_bh_sharpe=btc_bh_sharpe,
-            btc_bh_cagr=btc_bh_cagr,
-            btc_bh_max_dd=btc_bh_max_dd,
-            btc_active_metrics=btc_active,
-            # SPY benchmark
-            spy_bh_sharpe=spy_bh_sharpe,
-            spy_bh_cagr=spy_bh_cagr,
-            spy_bh_max_dd=spy_bh_max_dd,
-            spy_active_metrics=spy_active,
-        )
-        fold_results.append(fold_result)
-
-        log.info(
-            "WFCV fold %d: Sharpe=%.4f Sortino=%.4f Calmar=%.4f MaxDD=%.4f "
-            "| BTC Sharpe=%.4f SPY Sharpe=%.4f | n_rebal=%d n_obs=%d",
-            fold_id + 1, oos_sharpe,
-            fold_result.oos_sortino, fold_result.oos_calmar, oos_max_dd,
-            btc_bh_sharpe, spy_bh_sharpe, n_rebal, len(oos_weekly),
-        )
+    if parallel and len(folds) > 1:
+        log.info("WFCV: running %d folds in parallel (ProcessPoolExecutor)", len(folds))
+        with ProcessPoolExecutor(max_workers=min(len(folds), 3)) as pool:
+            futures = [pool.submit(_run_single_fold, *args) for args in fold_args]
+            for fut in futures:
+                result = fut.result()
+                if result is not None:
+                    fold_results.append(result)
+    else:
+        for args in fold_args:
+            result = _run_single_fold(*args)
+            if result is not None:
+                fold_results.append(result)
 
     if not fold_results:
         raise RuntimeError("WFCV: no folds produced results")

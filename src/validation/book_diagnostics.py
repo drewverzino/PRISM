@@ -46,6 +46,7 @@ def per_book_ic_coverage(
     ic_horizon: int = 7,
     min_obs: int = 30,
     coverage_threshold: float = 0.60,
+    fwd_returns: pd.DataFrame | None = None,
 ) -> dict:
     """Check that each book has positive IC for ≥coverage_threshold of assets.
 
@@ -88,7 +89,8 @@ def per_book_ic_coverage(
     # h-day cumulative forward log return at time t:
     # rolling(h).sum() at t+h gives sum of daily returns from t+1 to t+h.
     # shift(-h) brings that value back to position t.
-    fwd_returns = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
+    if fwd_returns is None:
+        fwd_returns = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
 
     book_results: dict[str, dict] = {}
     all_passed = True
@@ -98,14 +100,20 @@ def per_book_ic_coverage(
         assets = [col for col in signals.columns if col in returns_panel.columns]
         per_asset_ic: dict[str, float | None] = {}
 
+        # Align signals and fwd_returns to common index once, then use
+        # numpy arrays for fast per-asset Spearman (avoids repeated
+        # pandas dropna/intersection/loc overhead).
+        _aligned_sig = signals[assets].reindex(fwd_returns.index)
+        _aligned_fwd = fwd_returns[assets]
         for asset in assets:
-            sig = signals[asset].dropna()
-            fwd = fwd_returns[asset].dropna()
-            common = sig.index.intersection(fwd.index)
-            if len(common) < min_obs:
+            s_arr = _aligned_sig[asset].values
+            f_arr = _aligned_fwd[asset].values
+            mask = np.isfinite(s_arr) & np.isfinite(f_arr)
+            n_valid_obs = int(mask.sum())
+            if n_valid_obs < min_obs:
                 per_asset_ic[asset] = None
                 continue
-            rho, _ = spearmanr(sig.loc[common].values, fwd.loc[common].values)
+            rho, _ = spearmanr(s_arr[mask], f_arr[mask])
             per_asset_ic[asset] = float(rho) if not np.isnan(rho) else None
 
         valid_ics = [v for v in per_asset_ic.values() if v is not None]

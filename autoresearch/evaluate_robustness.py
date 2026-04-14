@@ -374,23 +374,31 @@ def evaluate_robustness() -> None:
 
         fs = FeatureStore(store, DEFAULT_SYMBOLS, is_start, is_end)
 
-        # --- Run all three v4 books ---
-        books = {
-            "tf": TFBook(),
-            "ct": CTBook(),
-            "fc": FCBook(),
-        }
-
+        # --- Run all three v4 books (try cache from Tier 1 first) ---
         book_outputs: dict[str, pd.DataFrame] = {}
         book_errors: dict[str, str] = {}
 
-        for name, book in books.items():
-            try:
-                scores = book.compute(fs)
-                book_outputs[name] = scores
-            except Exception as exc:
-                book_errors[name] = str(exc)
-                book_outputs[name] = pd.DataFrame()
+        try:
+            from autoresearch._book_cache import load_book_scores
+            cached = load_book_scores(DEFAULT_SYMBOLS, is_start, is_end)
+        except Exception:
+            cached = None
+
+        if cached is not None and all(k in cached for k in ("tf", "ct", "fc")):
+            book_outputs = cached
+        else:
+            books = {
+                "tf": TFBook(),
+                "ct": CTBook(),
+                "fc": FCBook(),
+            }
+            for name, book in books.items():
+                try:
+                    scores = book.compute(fs)
+                    book_outputs[name] = scores
+                except Exception as exc:
+                    book_errors[name] = str(exc)
+                    book_outputs[name] = pd.DataFrame()
 
         # --- Close price panel for IC computation ---
         close_panel = fs.price_panel()

@@ -9,7 +9,7 @@ data qc          — Data quality / coverage report
 data export      — Export tables to Parquet (stub)
 
 signals run-book — Run a single signal book
-signals run-all  — Run all 4 books and print summary
+signals run-all  — Run all 3 books and print summary
 signals ic-report— Information coefficient vs forward returns
 
 regime evaluate  — Compute rule-based + HMM regime states
@@ -72,16 +72,11 @@ def _open_store_and_fs(args, start="2019-11-01"):
 
 
 def _get_book(name: str):
-    """Import and return a book class by name (v3 and v4 books)."""
-    from src.signals.books.tfl import TFLBook
-    from src.signals.books.tfs import TFSBook
-    from src.signals.books.ctl import CTLBook
-    from src.signals.books.cts import CTSBook
+    """Import and return a book class by name (v4 books only)."""
     from src.signals.books.tf import TFBook
     from src.signals.books.ct import CTBook
     from src.signals.books.fc import FCBook
     return {
-        "tfl": TFLBook, "tfs": TFSBook, "ctl": CTLBook, "cts": CTSBook,
         "tf": TFBook, "ct": CTBook, "fc": FCBook,
     }[name]()
 
@@ -191,7 +186,7 @@ def _handle_run_all(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
         print("\n=== All Books Summary ===\n")
-        for book_name in ["tfl", "tfs", "ctl", "cts"]:
+        for book_name in ["tf", "ct", "fc"]:
             book = _get_book(book_name)
             result = book.compute(fs)
             nan_rate = result.isna().mean().mean()
@@ -287,10 +282,9 @@ def _handle_regime_plot(args: argparse.Namespace) -> int:
 def _handle_portfolio_construct(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
-        from src.signals.books.tfl import TFLBook
-        from src.signals.books.tfs import TFSBook
-        from src.signals.books.ctl import CTLBook
-        from src.signals.books.cts import CTSBook
+        from src.signals.books.tf import TFBook
+        from src.signals.books.ct import CTBook
+        from src.signals.books.fc import FCBook
         from src.regime.rule_based import RuleBasedClassifier
         from src.regime.hmm import RegimeHMM, build_hmm_features
         from src.regime.blender import RegimeBlender
@@ -303,10 +297,9 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
 
         # Run full pipeline
         book_scores = {
-            "tfl": TFLBook().compute(fs),
-            "tfs": TFSBook().compute(fs),
-            "ctl": CTLBook().compute(fs),
-            "cts": CTSBook().compute(fs),
+            "tf": TFBook().compute(fs),
+            "ct": CTBook().compute(fs),
+            "fc": FCBook().compute(fs),
         }
 
         cusum_events = _compute_cusum_events(fs)
@@ -396,10 +389,9 @@ def _handle_portfolio_construct(args: argparse.Namespace) -> int:
 def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
-        from src.signals.books.tfl import TFLBook
-        from src.signals.books.tfs import TFSBook
-        from src.signals.books.ctl import CTLBook
-        from src.signals.books.cts import CTSBook
+        from src.signals.books.tf import TFBook
+        from src.signals.books.ct import CTBook
+        from src.signals.books.fc import FCBook
         from src.regime.rule_based import RuleBasedClassifier
         from src.regime.hmm import RegimeHMM, build_hmm_features
         from src.regime.blender import RegimeBlender
@@ -416,10 +408,9 @@ def _handle_portfolio_backtest(args: argparse.Namespace) -> int:
         log.info("Running weekly backtest, NAV=$%.0f", nav)
 
         book_scores = {
-            "tfl": TFLBook().compute(fs),
-            "tfs": TFSBook().compute(fs),
-            "ctl": CTLBook().compute(fs),
-            "cts": CTSBook().compute(fs),
+            "tf": TFBook().compute(fs),
+            "ct": CTBook().compute(fs),
+            "fc": FCBook().compute(fs),
         }
 
         cusum_events = _compute_cusum_events(fs)
@@ -559,10 +550,9 @@ def _compute_cusum_events(fs):
 
 def _run_pipeline(fs, symbols):
     """Run the full signal ->regime ->portfolio pipeline, return weekly returns."""
-    from src.signals.books.tfl import TFLBook
-    from src.signals.books.tfs import TFSBook
-    from src.signals.books.ctl import CTLBook
-    from src.signals.books.cts import CTSBook
+    from src.signals.books.tf import TFBook
+    from src.signals.books.ct import CTBook
+    from src.signals.books.fc import FCBook
     from src.regime.rule_based import RuleBasedClassifier
     from src.regime.hmm import RegimeHMM, build_hmm_features
     from src.regime.blender import RegimeBlender
@@ -575,10 +565,9 @@ def _run_pipeline(fs, symbols):
     from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
 
     book_scores = {
-        "tfl": TFLBook().compute(fs),
-        "tfs": TFSBook().compute(fs),
-        "ctl": CTLBook().compute(fs),
-        "cts": CTSBook().compute(fs),
+        "tf": TFBook().compute(fs),
+        "ct": CTBook().compute(fs),
+        "fc": FCBook().compute(fs),
     }
 
     cusum_events = _compute_cusum_events(fs)
@@ -1245,19 +1234,19 @@ def _build_parser() -> argparse.ArgumentParser:
     sig_sub = sig_p.add_subparsers(dest="subcommand", metavar="SUB")
     sig_sub.required = True
 
-    rb = sig_sub.add_parser("run-book", help="Run a single signal book (v3 or v4)")
+    rb = sig_sub.add_parser("run-book", help="Run a single signal book")
     rb.add_argument("--book", required=True,
-                    choices=["tfl", "tfs", "ctl", "cts", "tf", "ct", "fc"])
+                    choices=["tf", "ct", "fc"])
     _add_common(rb)
     rb.set_defaults(handler=_handle_run_book)
 
-    ra = sig_sub.add_parser("run-all", help="Run all 4 v3 books")
+    ra = sig_sub.add_parser("run-all", help="Run all 3 v4 books")
     _add_common(ra)
     ra.set_defaults(handler=_handle_run_all)
 
     ic = sig_sub.add_parser("ic-report", help="Information coefficient report")
     ic.add_argument("--book", required=True,
-                    choices=["tfl", "tfs", "ctl", "cts", "tf", "ct", "fc"])
+                    choices=["tf", "ct", "fc"])
     _add_common(ic)
     ic.set_defaults(handler=_handle_ic_report)
 

@@ -20,6 +20,8 @@ Implementation plan: docs/superpowers/plans/2026-04-11-v5-pipeline-refactor.md
 from __future__ import annotations
 
 import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -27,6 +29,29 @@ import numpy as np
 import pandas as pd
 
 from src.data.features import FeatureStore
+from src.signals.books.tf import TFBook
+from src.signals.books.ct import CTBook
+from src.signals.books.fc import FCBook
+from src.regime.rule_based import RuleBasedClassifier
+from src.regime.hmm import RegimeHMM, build_hmm_features
+from src.regime.blender import RegimeBlender
+from src.regime.bocpd import compute_bocpd
+from src.portfolio.combiner import (
+    compute_net_forecast_v4,
+    compute_book_ic_weights,
+    compute_rolling_book_ic_weights,
+)
+from src.portfolio.conviction import compute_conviction
+from src.portfolio.constructor import (
+    compute_target_weights,
+    apply_granularity_filter,
+    compute_portfolio_ic,
+    compute_vol_scalar,
+    compute_rolling_lw_corr,
+)
+from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
+from src.portfolio.risk import RiskManager
+from src.utils.profiling import PipelineTimer
 
 log = logging.getLogger(__name__)
 
@@ -165,6 +190,55 @@ def run_v4_pipeline(
     )
 
 
+def _compute_books_parallel(fs: FeatureStore) -> dict[str, pd.DataFrame]:
+    """Compute TF/CT/FC book scores in parallel threads.
+
+    Each book only reads from FeatureStore (which is session-cached and
+    thread-safe for reads after initial population). Pre-warm the
+    FeatureStore cache before calling to avoid concurrent first-writes.
+    """
+    # Pre-warm all panel caches (single-threaded) so book threads
+    # only do reads — avoids concurrent first-write races.
+    fs.warmup_panels(horizons=[1, 7, 14, 21, 63])
+
+    book_classes = {"tf": TFBook, "ct": CTBook, "fc": FCBook}
+
+    def _compute_one(name: str) -> tuple[str, pd.DataFrame]:
+        return name, book_classes[name]().compute(fs)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = {pool.submit(_compute_one, name): name for name in book_classes}
+        results = {}
+        for future in futures:
+            name, scores = future.result()
+            results[name] = scores
+    return results
+
+
+def _compute_ic_sums(
+    ic_weights: dict,
+    symbols: list[str],
+) -> dict[str, float]:
+    """Compute IC sum per symbol, handling both static and rolling IC weights."""
+    _first_val = next(iter(ic_weights.values())) if ic_weights else None
+    if isinstance(_first_val, pd.DataFrame):
+        # Rolling: use the last available IC row (most recent refit estimate)
+        ic_sums = {}
+        for sym in symbols:
+            total = 0.0
+            for b in ic_weights:
+                if sym in ic_weights[b].columns:
+                    col = ic_weights[b][sym].dropna()
+                    total += float(col.iloc[-1]) if len(col) > 0 else 0.0
+            ic_sums[sym] = total
+    else:
+        ic_sums = {
+            sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
+            for sym in symbols
+        }
+    return ic_sums
+
+
 def _run_weekly_mode(
     fs: FeatureStore,
     symbols: list[str],
@@ -179,44 +253,24 @@ def _run_weekly_mode(
     behavior. Do not "clean up" anything here — any behavior change belongs in
     _run_daily_mode (Task 14/15).
     """
-    from src.signals.books.tf import TFBook
-    from src.signals.books.ct import CTBook
-    from src.signals.books.fc import FCBook
-    from src.regime.rule_based import RuleBasedClassifier
-    from src.regime.hmm import RegimeHMM, build_hmm_features
-    from src.regime.blender import RegimeBlender
-    from src.regime.bocpd import compute_bocpd
-    from src.portfolio.combiner import compute_net_forecast_v4, compute_book_ic_weights
-    from src.portfolio.conviction import compute_conviction
-    from src.portfolio.constructor import (
-        compute_target_weights, apply_granularity_filter,
-        compute_portfolio_ic, compute_vol_scalar, compute_rolling_lw_corr,
-    )
-    from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
-
     if book_scores_override is not None:
         log.info("v4: using injected book_scores override (ablation mode)")
         book_scores = book_scores_override
     else:
-        log.info("v4: computing TF/CT/FC book scores...")
-        book_scores = {
-            "tf": TFBook().compute(fs),
-            "ct": CTBook().compute(fs),
-            "fc": FCBook().compute(fs),
-        }
+        log.info("v4: computing TF/CT/FC book scores (parallel)...")
+        book_scores = _compute_books_parallel(fs)
+
+    # --- Perf: compute returns_panel ONCE, reuse for IC and period returns ---
+    returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
 
     log.info("v4: computing static per-asset IC weights (full window)...")
-    returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
     ic_weights = compute_book_ic_weights(
-        book_scores, returns_panel_for_ic,
+        book_scores, returns_panel,
         ic_horizon=7, min_obs=30,
     )
 
     _IC_SUM_THRESHOLD = 0.08
-    ic_sums = {
-        sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
-        for sym in symbols
-    }
+    ic_sums = _compute_ic_sums(ic_weights, symbols)
     trading_symbols = [s for s in symbols if ic_sums.get(s, 0.0) >= _IC_SUM_THRESHOLD]
     excluded_syms = [s for s in symbols if s not in set(trading_symbols)]
     log.info(
@@ -226,7 +280,7 @@ def _run_weekly_mode(
 
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
-    _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
+    _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5, n_restarts_subsequent=2, n_iter=500).fit_predict(features)
 
     blended_posterior = RegimeBlender().blend_v4(
         rule_states, hmm_post.reindex(rule_states.index),
@@ -249,7 +303,6 @@ def _run_weekly_mode(
 
     dates = net_forecast.index[100:]
     rebal_dates_iter = dates[::7]
-    returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
     trading_returns_panel = returns_panel[trading_symbols]
     prev_weights: pd.Series | None = None
     weekly_rets: list[float] = []
@@ -279,13 +332,18 @@ def _run_weekly_mode(
     _N_TRADE = len(trading_symbols)
     _BASE_VOL_TARGET = 0.30 * (_N_FULL / _N_TRADE)
 
+    # --- Perf: pre-cache parkinson vol series (avoid 2x lookup per sym per rebal) ---
+    _parkinson_cache: dict[str, pd.Series] = {
+        sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
+    }
+
     for i, dt in enumerate(rebal_dates_iter[:-1]):
         next_dt = rebal_dates_iter[i + 1]
         forecasts_t = net_forecast.loc[dt, trading_symbols]
         conviction_t = conviction.loc[dt, trading_symbols]
         vol_t = pd.Series({
-            sym: fs.parkinson_vol(sym, 21).reindex([dt]).iloc[0]
-            if dt in fs.parkinson_vol(sym, 21).index else 0.5
+            sym: _parkinson_cache[sym].reindex([dt]).iloc[0]
+            if dt in _parkinson_cache[sym].index else 0.5
             for sym in trading_symbols
         })
         exposure = blended_posterior.loc[dt, "exposure_scalar"] if dt in blended_posterior.index else 0.7
@@ -316,9 +374,9 @@ def _run_weekly_mode(
         _count_datapoints += 1
 
         if prev_weights is not None:
-            max_delta = max(
-                abs(target_weights.get(sym, 0) - prev_weights.get(sym, 0))
-                for sym in trading_symbols
+            max_delta = float(
+                (target_weights.reindex(trading_symbols, fill_value=0.0)
+                 - prev_weights.reindex(trading_symbols, fill_value=0.0)).abs().max()
             )
             if max_delta < rebal_threshold:
                 actual_weights = prev_weights
@@ -337,7 +395,8 @@ def _run_weekly_mode(
             continue
 
         period_total = period_rets.sum()
-        port_ret = sum(actual_weights.get(sym, 0) * period_total.get(sym, 0) for sym in trading_symbols)
+        _aw = actual_weights.reindex(trading_symbols, fill_value=0.0)
+        port_ret = float(_aw.dot(period_total.reindex(trading_symbols, fill_value=0.0)))
         fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
         fund_rates = (
             funding_panel.iloc[fund_idx]
@@ -599,47 +658,25 @@ def _run_daily_mode(
     Turnover costs are subtracted on the rebalance day (not smoothed).
     Funding carry accrues daily via compute_funding_carry(periods_per_year=365).
     """
-    # --- All imports local to the function to match _run_weekly_mode pattern ---
-    from src.signals.books.tf import TFBook
-    from src.signals.books.ct import CTBook
-    from src.signals.books.fc import FCBook
-    from src.regime.rule_based import RuleBasedClassifier
-    from src.regime.hmm import RegimeHMM, build_hmm_features
-    from src.regime.blender import RegimeBlender
-    from src.regime.bocpd import compute_bocpd
-    from src.portfolio.combiner import (
-        compute_net_forecast_v4, compute_book_ic_weights,
-        compute_rolling_book_ic_weights,
-    )
-    from src.portfolio.conviction import compute_conviction
-    from src.portfolio.constructor import (
-        compute_target_weights, apply_granularity_filter,
-        compute_portfolio_ic, compute_vol_scalar, compute_rolling_lw_corr,
-    )
-    from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
-    from src.portfolio.risk import RiskManager
+    _timer = PipelineTimer(label="v4_daily")
 
     # === Setup phase (identical to weekly mode through vol_scalar) ===
-    if book_scores_override is not None:
-        log.info("v4 daily: using injected book_scores override (ablation mode)")
-        book_scores = book_scores_override
-    else:
-        log.info("v4 daily: computing TF/CT/FC book scores...")
-        book_scores = {
-            "tf": TFBook().compute(fs),
-            "ct": CTBook().compute(fs),
-            "fc": FCBook().compute(fs),
-        }
+    with _timer.phase("book_compute"):
+        if book_scores_override is not None:
+            log.info("v4 daily: using injected book_scores override (ablation mode)")
+            book_scores = book_scores_override
+        else:
+            log.info("v4 daily: computing TF/CT/FC book scores (parallel)...")
+            book_scores = _compute_books_parallel(fs)
 
-    if ic_weights_override is not None:
-        log.info("v4 daily: using injected IC weights override (walk-forward mode)")
-        ic_weights = ic_weights_override
-    else:
-        # S32: expanding-window IC weights (causal, no lookahead).
-        # Replaces the static full-period IC weights that leaked future
-        # book-return correlations into the signal routing.
-        log.info("v4 daily: computing expanding-window IC weights (causal)...")
-        returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+    with _timer.phase("ic_weights"):
+        if ic_weights_override is not None:
+            log.info("v4 daily: using injected IC weights override (walk-forward mode)")
+            ic_weights = ic_weights_override
+        else:
+            # S32: expanding-window IC weights (causal, no lookahead).
+            log.info("v4 daily: computing expanding-window IC weights (causal)...")
+            returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
         ic_weights = compute_rolling_book_ic_weights(
             book_scores, returns_panel_for_ic,
             lookback=None,    # expanding window (all history up to refit date)
@@ -650,24 +687,7 @@ def _run_daily_mode(
         )
 
     # IC curation: determine which assets to trade based on IC sum.
-    # Rolling IC returns dict[str, DataFrame]; static/override returns
-    # dict[str, Series] or dict[str, dict]. Handle both.
-    _first_ic_val = next(iter(ic_weights.values())) if ic_weights else None
-    if isinstance(_first_ic_val, pd.DataFrame):
-        # Rolling: use the last available IC row (most recent refit estimate)
-        ic_sums = {}
-        for sym in symbols:
-            total = 0.0
-            for b in ic_weights:
-                if sym in ic_weights[b].columns:
-                    col = ic_weights[b][sym].dropna()
-                    total += float(col.iloc[-1]) if len(col) > 0 else 0.0
-            ic_sums[sym] = total
-    else:
-        ic_sums = {
-            sym: sum(float(ic_weights[b].get(sym, 0.0)) for b in ic_weights)
-            for sym in symbols
-        }
+    ic_sums = _compute_ic_sums(ic_weights, symbols)
     trading_symbols = [s for s in symbols if ic_sums.get(s, 0.0) >= ic_curation_threshold]
     excluded_syms = [s for s in symbols if s not in set(trading_symbols)]
     log.info(
@@ -675,51 +695,51 @@ def _run_daily_mode(
         len(trading_symbols), len(symbols), excluded_syms or "none",
     )
 
-    if blended_posterior_override is not None:
-        log.info("v4 daily: using injected blended posterior override (walk-forward mode)")
-        # Reindex the train-period posterior to the full date range.
-        # Forward-fill so the last known regime persists into the test period.
-        rule_states = RuleBasedClassifier().compute(fs)
-        blended_posterior = blended_posterior_override.reindex(
-            rule_states.index
-        ).ffill()
-        # Fill any leading NaN rows (if train posterior starts after rule_states)
-        blended_posterior = blended_posterior.bfill()
-    else:
-        rule_states = RuleBasedClassifier().compute(fs)
-        features = build_hmm_features(fs)
-        _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5).fit_predict(features)
-        blended_posterior = RegimeBlender().blend_v4(
-            rule_states, hmm_post.reindex(rule_states.index),
-            transition_probs=hmm_trans.reindex(rule_states.index),
+    with _timer.phase("regime"):
+        if blended_posterior_override is not None:
+            log.info("v4 daily: using injected blended posterior override (walk-forward mode)")
+            rule_states = RuleBasedClassifier().compute(fs)
+            blended_posterior = blended_posterior_override.reindex(
+                rule_states.index
+            ).ffill()
+            blended_posterior = blended_posterior.bfill()
+        else:
+            rule_states = RuleBasedClassifier().compute(fs)
+            features = build_hmm_features(fs)
+            _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5, n_restarts_subsequent=2, n_iter=500).fit_predict(features)
+            blended_posterior = RegimeBlender().blend_v4(
+                rule_states, hmm_post.reindex(rule_states.index),
+                transition_probs=hmm_trans.reindex(rule_states.index),
+            )
+
+    with _timer.phase("forecast_combine"):
+        btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
+        bocpd_pi_t = compute_bocpd(btc_log_ret).reindex(blended_posterior.index).fillna(0.0)
+
+        net_forecast = compute_net_forecast_v4(
+            book_scores, blended_posterior,
+            bocpd_pi_t=bocpd_pi_t,
+            ic_book_weights=ic_weights,
         )
+        conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
-    btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
-    bocpd_pi_t = compute_bocpd(btc_log_ret).reindex(blended_posterior.index).fillna(0.0)
+    with _timer.phase("data_panels"):
+        close_panel = fs.price_panel()[trading_symbols]
+        port_ic = compute_portfolio_ic(net_forecast[trading_symbols], close_panel)
+        vol_scalar_series = compute_vol_scalar(port_ic)
 
-    net_forecast = compute_net_forecast_v4(
-        book_scores, blended_posterior,
-        bocpd_pi_t=bocpd_pi_t,
-        ic_book_weights=ic_weights,
-    )
-    conviction = compute_conviction(net_forecast, blended_posterior, fs)
+        returns_panel = fs.log_returns_panel(horizon=1)
+        trading_returns_panel = returns_panel[trading_symbols]
 
-    close_panel = fs.price_panel()[trading_symbols]
-    port_ic = compute_portfolio_ic(net_forecast[trading_symbols], close_panel)
-    vol_scalar_series = compute_vol_scalar(port_ic)
+        funding_panel = fs.funding_rate_panel()[trading_symbols] * 3 * 365
 
-    returns_panel = fs.log_returns_panel(horizon=1)
-    trading_returns_panel = returns_panel[trading_symbols]
-
-    funding_panel = fs.funding_rate_panel()[trading_symbols] * 3 * 365
-
-    log.info(
-        "v4 daily: computing rolling LW avg correlation (63d, weekly refit, %d assets)...",
-        len(trading_symbols),
-    )
-    lw_corr_series = compute_rolling_lw_corr(
-        trading_returns_panel, window=63, refit_freq=7, default_corr=0.50
-    )
+        log.info(
+            "v4 daily: computing rolling LW avg correlation (63d, weekly refit, %d assets)...",
+            len(trading_symbols),
+        )
+        lw_corr_series = compute_rolling_lw_corr(
+            trading_returns_panel, window=63, refit_freq=7, default_corr=0.50
+        )
 
     # === NEW in daily mode: CUSUM + portfolio vol proxies + parkinson panel ===
     # S30 Track 1: route to the regime-conditional CUSUM path when a regime
@@ -803,6 +823,7 @@ def _run_daily_mode(
     _gran_total_slots = 0
 
     # === Main daily loop ===
+    _daily_loop_t0 = time.perf_counter()
     for day_idx, dt in enumerate(dates):
         if dt in returns_panel.index:
             # fillna(0) is load-bearing: even `0.0 * NaN` is NaN, which would
@@ -820,12 +841,9 @@ def _run_daily_mode(
 
         # --- Step 1: mark-to-market yesterday's position ---
         if prev_weights is not None:
-            mtm = float(sum(
-                float(prev_weights.get(s, 0.0)) * float(asset_rets_today.get(s, 0.0))
-                for s in trading_symbols
-            ))
-            if not np.isfinite(mtm):
-                mtm = 0.0   # defensive: never let NaN poison NAV
+            _pw = prev_weights.reindex(trading_symbols, fill_value=0.0)
+            _ar = asset_rets_today.reindex(trading_symbols, fill_value=0.0)
+            mtm = float(_pw.dot(_ar))
             port_log_ret += mtm
 
         # --- Step 2: daily funding carry accrual ---
@@ -1016,6 +1034,8 @@ def _run_daily_mode(
             else (pd.Series(actual_weights) if actual_weights is not None else None)
         )
 
+    _timer._phases.append(("daily_loop", time.perf_counter() - _daily_loop_t0))
+
     # === Post-loop: build outputs ===
     # Force a DatetimeIndex so .resample() works regardless of the source
     # index type (some FeatureStores deliver Int64 or object indexes).
@@ -1068,6 +1088,8 @@ def _run_daily_mode(
         cusum_events_out = pd.DatetimeIndex(pd.to_datetime(cusum_events))
     else:
         cusum_events_out = None
+
+    _timer.report()
 
     return PipelineResult(
         weekly_returns=weekly_returns,

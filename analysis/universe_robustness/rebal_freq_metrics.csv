@@ -1,5 +1,0 @@
-frequency,rebal_step_days,sharpe,cagr_pct,maxdd_pct,calmar,n_periods
-Daily,1,0.564,7.42,-24.27,0.306,1360
-Weekly,7,1.242,23.33,-15.83,1.474,194
-Biweekly,14,1.34,23.35,-12.59,1.855,97
-Monthly,30,0.93,18.83,-16.08,1.17,45

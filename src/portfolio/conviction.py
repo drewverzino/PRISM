@@ -44,19 +44,15 @@ def compute_vol_stability(vol_30d: pd.Series, vol_90d: pd.Series) -> pd.Series:
 
 
 def fallback_conviction_scalar(
-    regime_alignment: float,
     vol_stability: float,
 ) -> float:
     """Compute conviction for a single asset on a single date.
 
-    v1 baseline uses vol_stability only. Regime alignment is applied
-    separately in compute_target_weights as exposure_scalar.
+    Uses vol_stability only. Regime alignment is applied separately
+    in compute_target_weights as exposure_scalar.
 
     Parameters
     ----------
-    regime_alignment:
-        Exposure scalar from blender (0.4-1.0). Kept in signature for
-        compatibility but NOT used — regime scaling is in constructor.
     vol_stability:
         Vol stability score (0-1).
 

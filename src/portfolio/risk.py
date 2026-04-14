@@ -235,10 +235,9 @@ class RiskManager:
 
         # --- 4. Single-asset loss > threshold → zero that asset ---
         if asset_returns is not None:
-            for asset in adjusted.index:
-                if asset in asset_returns.index:
-                    if asset_returns[asset] < self.single_asset_loss_threshold:
-                        adjusted[asset] = 0.0
+            common = adjusted.index.intersection(asset_returns.index)
+            loss_mask = asset_returns.reindex(common) < self.single_asset_loss_threshold
+            adjusted[common[loss_mask]] = 0.0
 
         # --- 5. Per-position stop-loss (v2 addendum, S30 Track 2 fix) ---
         # Track each position's WEIGHTED cumulative log-return contribution to

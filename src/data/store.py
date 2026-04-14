@@ -180,6 +180,73 @@ class DataStore:
             df = df.set_index("date")
         return df
 
+    def query_bulk(
+        self,
+        table: str,
+        symbols: list[str],
+        start: Optional[str] = None,
+        end: Optional[str] = None,
+        columns: Optional[list[str]] = None,
+    ) -> dict[str, pd.DataFrame]:
+        """Fetch *table* for multiple symbols in a single SQL round-trip.
+
+        Returns a dict mapping each symbol to its DataFrame (date-indexed).
+        Symbols with no data appear as empty DataFrames. For non-symbol
+        tables, returns a single entry keyed by ``"__market__"``.
+
+        Parameters
+        ----------
+        table:
+            Table name to query.
+        symbols:
+            List of asset symbols to fetch.
+        start, end:
+            Optional ISO-8601 date bounds.
+        columns:
+            Optional column subset (``date`` is always included).
+        """
+        if table not in _SYMBOL_TABLES:
+            # Market-wide table: single query, no symbol filter
+            df = self.query(table, symbol=None, start=start, end=end, columns=columns)
+            return {"__market__": df}
+
+        conditions: list[str] = []
+        params: list[str] = []
+
+        placeholders = ", ".join("?" for _ in symbols)
+        conditions.append(f"symbol IN ({placeholders})")
+        params.extend(symbols)
+
+        if start is not None:
+            conditions.append("date >= ?")
+            params.append(start)
+        if end is not None:
+            conditions.append("date <= ?")
+            params.append(end)
+
+        if columns is not None:
+            col_set = {"date", "symbol"} | set(columns)
+            col_clause = ", ".join(sorted(col_set))
+        else:
+            col_clause = "*"
+
+        where_clause = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        sql = f"SELECT {col_clause} FROM {table}{where_clause} ORDER BY symbol, date"
+
+        df = pd.read_sql_query(sql, self._conn, params=params)
+        result: dict[str, pd.DataFrame] = {}
+        if df.empty:
+            for sym in symbols:
+                result[sym] = pd.DataFrame()
+        else:
+            for sym in symbols:
+                mask = df["symbol"] == sym
+                sub = df.loc[mask].drop(columns=["symbol"], errors="ignore")
+                if not sub.empty:
+                    sub = sub.set_index("date")
+                result[sym] = sub
+        return result
+
     def last_date(
         self,
         table: str,
