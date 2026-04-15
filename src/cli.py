@@ -1195,6 +1195,26 @@ def _handle_wiki_status(args: argparse.Namespace) -> int:
 # Parser construction
 # ---------------------------------------------------------------------------
 
+def _handle_execution(args: argparse.Namespace) -> int:
+    from src.execution.cli import (
+        handle_shadow_run, handle_status, handle_emergency_close,
+        handle_history, handle_set_mode,
+    )
+    handlers = {
+        "shadow-run": handle_shadow_run,
+        "run": handle_shadow_run,
+        "status": handle_status,
+        "emergency-close": handle_emergency_close,
+        "history": handle_history,
+        "set-mode": handle_set_mode,
+    }
+    handler = handlers.get(args.subcommand)
+    if handler:
+        return handler(args)
+    print(f"Unknown execution subcommand: {args.subcommand}")
+    return 1
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prism",
@@ -1376,6 +1396,35 @@ def _build_parser() -> argparse.ArgumentParser:
 
     ws = wiki_sub.add_parser("status", help="Print wiki page count and recent updates")
     ws.set_defaults(handler=_handle_wiki_status)
+
+    # ── execution ──────────────────────────────────────────────────
+    exec_p = subparsers.add_parser("execution", help="Order execution layer")
+    exec_sub = exec_p.add_subparsers(dest="subcommand", metavar="SUB")
+    exec_sub.required = True
+
+    shadow_p = exec_sub.add_parser("shadow-run", help="Shadow execution (log only)")
+    shadow_p.add_argument("--nav", type=float, default=None)
+    shadow_p.add_argument("--date", type=str, default=None)
+    shadow_p.set_defaults(handler=_handle_execution)
+
+    exec_run_p = exec_sub.add_parser("run", help="Live execution")
+    exec_run_p.add_argument("--nav", type=float, default=None)
+    exec_run_p.add_argument("--date", type=str, default=None)
+    exec_run_p.set_defaults(handler=_handle_execution)
+
+    exec_status_p = exec_sub.add_parser("status", help="Show execution status")
+    exec_status_p.set_defaults(handler=_handle_execution)
+
+    exec_emergency_p = exec_sub.add_parser("emergency-close", help="Cancel all & close positions")
+    exec_emergency_p.set_defaults(handler=_handle_execution)
+
+    exec_history_p = exec_sub.add_parser("history", help="Execution audit trail")
+    exec_history_p.add_argument("--last", type=int, default=5)
+    exec_history_p.set_defaults(handler=_handle_execution)
+
+    exec_mode_p = exec_sub.add_parser("set-mode", help="Change execution mode")
+    exec_mode_p.add_argument("--mode", required=True, choices=["shadow", "live", "halted"])
+    exec_mode_p.set_defaults(handler=_handle_execution)
 
     return parser
 
