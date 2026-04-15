@@ -1,0 +1,39 @@
+execution:
+  mode: shadow
+
+  twap:
+    n_slices: 5
+    window_minutes: 30
+    limit_offset_bps: 5
+    market_fallback: true
+
+  reconciliation:
+    interval_minutes: 5
+    warn_threshold_pct: 0.5
+    alert_threshold_pct: 2.0
+    portfolio_alert_pct: 5.0
+
+  safety:
+    max_single_trade_usd: 5000
+    max_total_exposure_usd: 25000
+    kill_switch_auto_close: true
+    require_confirmation: false
+
+  retry:
+    max_attempts: 3
+    backoff_seconds: [5, 15, 45]
+    halt_on_repeated_failure: true
+
+  venues:
+    coinbase:
+      enabled: true
+      api_key_env: COINBASE_CDP_KEY_NAME
+      api_secret_env: COINBASE_CDP_PRIVATE_KEY
+      ws_url: wss://advanced-trade-ws-user.coinbase.com
+      rest_url: https://api.coinbase.com
+    kraken:
+      enabled: true
+      api_key_env: KRAKEN_FUTURES_API_KEY
+      api_secret_env: KRAKEN_FUTURES_API_SECRET
+      ws_url: wss://futures.kraken.com/ws/v1
+      rest_url: https://futures.kraken.com
