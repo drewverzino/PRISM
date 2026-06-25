@@ -614,3 +614,37 @@ class RegimeHMM:
         mu = X_ref.mean(axis=0)
         sig = X_ref.std(axis=0) + 1e-8
         return (X_new - mu) / sig
+
+
+def regime_scorecard(
+    states: pd.Series,
+    n_states: int = 3,
+    crisis_windows: list[tuple[str, str]] | None = None,
+    stress_state: int = 2,
+) -> dict:
+    """Robustness diagnostics for a fitted regime sequence.
+
+    Returns a dict with:
+      flip_count       — number of state changes between consecutive non-NaN days
+      flip_rate        — flip_count / (#transitions)
+      min_occupancy    — smallest fraction of days held by any state
+      occupancy        — per-state occupancy fractions
+      crisis_alignment — {"start:end": bool} whether STRESS appears in each window
+    """
+    s = states.dropna().astype(int)
+    arr = s.to_numpy()
+    flip_count = int(np.sum(arr[1:] != arr[:-1])) if len(arr) > 1 else 0
+    flip_rate = flip_count / max(len(arr) - 1, 1)
+    counts = np.bincount(arr, minlength=n_states)
+    occupancy = counts / max(len(arr), 1)
+    crisis = {}
+    for start, end in (crisis_windows or []):
+        window = s.loc[(s.index >= start) & (s.index <= end)]
+        crisis[f"{start}:{end}"] = bool((window == stress_state).any())
+    return {
+        "flip_count": flip_count,
+        "flip_rate": flip_rate,
+        "min_occupancy": float(occupancy.min()),
+        "occupancy": occupancy.tolist(),
+        "crisis_alignment": crisis,
+    }

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from src.regime.hmm import RegimeHMM
+from src.regime.hmm import RegimeHMM, regime_scorecard
 
 
 def test_regimehmm_stores_prior_params():
@@ -82,3 +82,15 @@ def test_stickiness_reduces_flips():
     sticky = RegimeHMM(n_states=3, n_restarts=8, sticky_kappa=25.0)._fit_single(X, None)
     assert loose is not None and sticky is not None
     assert _flip_count(sticky, X) <= _flip_count(loose, X)
+
+
+def test_regime_scorecard_metrics():
+    # states with a known flip count and occupancy
+    idx = pd.date_range("2022-01-01", periods=10, freq="D").astype(str)
+    states = pd.Series([0, 0, 0, 1, 1, 2, 2, 2, 0, 0], index=idx, dtype="Int64")
+    card = regime_scorecard(states, n_states=3, crisis_windows=[("2022-01-06", "2022-01-08")])
+    assert card["flip_count"] == 3            # 0->1, 1->2, 2->0
+    assert card["flip_rate"] == 3 / 9
+    assert card["min_occupancy"] == pytest.approx(2 / 10)  # state 1 appears twice
+    # stress (state 2) is present in the crisis window -> aligned
+    assert card["crisis_alignment"]["2022-01-06:2022-01-08"] is True
