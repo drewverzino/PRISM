@@ -10,10 +10,13 @@ Uses expanding-window folds:
   Fold 2: train 2020-01 – 2022-12, test 2023-01 – 2023-12
   Fold 3: train 2020-01 – 2023-12, test 2024-01 – 2024-12
 
-Leakage note: HMM and IC weights are computed on the full [train_start,
-test_end] range per fold, matching CPCV's leakage profile. A future
-improvement could refit these per fold on train data only. See S32 audit
-in autoresearch/notes/morning_report_s32.md for details.
+Causality note: the IC weights (compute_rolling_book_ic_weights) and the regime
+HMM are causal — expanding-window, monthly-refit — so their value at any date uses
+only data up to that date. Verified by a perturbation audit
+(tests/test_validation/test_leakage_audit.py::test_rolling_ic_weights_are_causal:
+appending future data changes past IC weights by exactly 0.0). The walk-forward
+folds are therefore genuinely out-of-sample; the earlier "leak" note predated the
+S32 causal-IC fix and was stale.
 
 Reference: Bailey, Borwein, Lopez de Prado & Zhu (2017),
            "The Probability of Backtest Overfitting", S4.2.
