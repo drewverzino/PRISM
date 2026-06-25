@@ -4,7 +4,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.macro.sleeves import compute_tf_signal
+from src.macro.sleeves import (
+    compute_equity_carry_signal,
+    compute_tf_signal,
+)
 
 
 def _daily(prices) -> pd.Series:
@@ -35,3 +38,21 @@ def test_tf_signal_values_are_in_blend_set():
     s = _daily(100 + rng.standard_normal(400).cumsum())
     vals = set(np.round(compute_tf_signal(s).dropna().unique(), 6))
     assert vals.issubset({-1.0, round(-1 / 3, 6), round(1 / 3, 6), 1.0})
+
+
+def test_equity_carry_bounded_and_finite_on_constant_spread():
+    idx = pd.date_range("2018-01-01", periods=200, freq="W-FRI")
+    div_yield = pd.Series(0.020, index=idx)  # 2% TTM dividend yield
+    tbill = pd.Series(0.005, index=idx)       # 0.5% T-bill
+    carry = compute_equity_carry_signal(div_yield, tbill, z_window_weeks=104)
+    assert carry.abs().max() <= 1.0
+    assert np.isfinite(carry.to_numpy()).all()
+
+
+def test_equity_carry_sign_tracks_widening_spread():
+    idx = pd.date_range("2018-01-01", periods=200, freq="W-FRI")
+    spread = pd.Series(np.linspace(-0.01, 0.03, 200), index=idx)  # widens over time
+    div_yield = spread + 0.005
+    tbill = pd.Series(0.005, index=idx)
+    carry = compute_equity_carry_signal(div_yield, tbill, z_window_weeks=104)
+    assert carry.dropna().iloc[-1] > 0
