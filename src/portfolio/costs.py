@@ -31,15 +31,20 @@ import pandas as pd
 
 # Round-trip transaction costs in decimal (not basis points).
 # These are NOT optimized parameters — they are market microstructure facts.
+#
+# Derived from src.config.COST_BPS (basis points) so the live cost path and the
+# documented per-asset table are a SINGLE source of truth. Previously this dict
+# enumerated only 5 assets and every other traded asset silently fell back to
+# _FALLBACK_COST (20 bps), under-costing the Phase-2 alts whose real round-trip
+# cost is 40–60 bps. Sourcing from config.COST_BPS fixes that. (bps -> decimal.)
+from src.config import COST_BPS as _CONFIG_COST_BPS  # noqa: E402
+
 DEFAULT_COST_BPS: dict[str, float] = {
-    "BTC": 0.0010,  # 10 bps round-trip (CFM maker + slippage)
-    "ETH": 0.0010,  # 10 bps
-    "SOL": 0.0025,  # 25 bps (offshore venue, wider spread)
-    "AVAX": 0.0025,  # 25 bps
-    "LINK": 0.0040,  # 40 bps (thinnest liquidity of universe)
+    sym: bps / 10_000.0 for sym, bps in _CONFIG_COST_BPS.items()
 }
 
-# Fallback cost for assets not in the dictionary.
+# Fallback cost for any asset not in the dictionary (rare now that all 18
+# traded assets are enumerated in config.COST_BPS).
 _FALLBACK_COST = 0.0020  # 20 bps
 
 

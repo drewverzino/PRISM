@@ -1,5 +1,5 @@
 # Paper Trading Forward Test
-**Type:** analysis  **Updated:** 2026-04-13  
+**Type:** analysis  **Updated:** 2026-06-10  
 **Tags:** #paper-trading #forward-test #live
 
 ## Summary

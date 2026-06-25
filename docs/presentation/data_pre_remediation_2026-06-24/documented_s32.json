@@ -1,0 +1,218 @@
+{
+ "_provenance": {
+  "description": "Transcription of the documented S32 final results from commit-dated repo artifacts. The original research machine (Windows, canonical data/prism.db) is no longer accessible; these numbers are the historical research record. Each block cites its source file.",
+  "transcribed": "2026-06-10",
+  "repo_commits": "S32 docs committed 2026-04-12/13 (b9ad60b, ca23ee5)"
+ },
+ "is_18asset_causal": {
+  "_source": "CLAUDE.md \u00a7Portfolio layer (S32) + wiki/experiments/sessions/session_32_walk_forward_cv.md",
+  "sharpe": 1.24,
+  "cagr": 0.243,
+  "max_drawdown": -0.08,
+  "calmar": 2.43,
+  "universe": 18,
+  "config": "combined_e2_bv26, causal expanding-window IC",
+  "costs_included": true
+ },
+ "validation_gates": {
+  "_source": "CLAUDE.md \u00a7Portfolio layer + \u00a7Research Knowledge Base (S32)",
+  "cpcv": {
+   "positive_paths": 15,
+   "total_paths": 15,
+   "mean_sharpe": 1.24
+  },
+  "pbo": {
+   "value": 0.375,
+   "conservative_threshold": 0.3,
+   "standard_threshold": 0.5,
+   "diagnosis": "structural floor: regime-calendar misalignment in CSCV sampling (S31, 27 experiments)"
+  },
+  "dsr": {
+   "p_value": 0.016,
+   "n_trials": 200,
+   "note": "passes at n=200; documented trial ledger ~147 at S31 end"
+  },
+  "bootstrap_weekly_ci": [
+   0.5,
+   1.95
+  ],
+  "bootstrap_daily_ci": [
+   0.41,
+   1.64
+  ],
+  "wfcv": {
+   "folds_positive": "3/3",
+   "mean_sharpe": 1.26,
+   "note": "2023/2024/2025 folds per CLAUDE.md; stored 2-fold artifact mean 1.18"
+  },
+  "holdout": "untouched"
+ },
+ "leak": {
+  "_source": "autoresearch/notes/morning_report_s32.md (10-asset universe)",
+  "is_sharpe_leaked": 1.6816,
+  "is_sharpe_causal": 1.0441,
+  "inflation_pct": -0.38,
+  "cpcv_leaked": 1.7551,
+  "cpcv_causal": 1.0959,
+  "pbo_leaked": 0.375,
+  "pbo_causal": 0.5,
+  "max_dd_unchanged": -0.08,
+  "corroboration_mac_2026_06": {
+   "leaked": 2.0657,
+   "causal": 1.4261,
+   "inflation_pct": 0.45,
+   "cpcv": "15/15 positive, mean 1.45",
+   "pbo": 0.5,
+   "bootstrap_ci": [
+    0.74,
+    2.12
+   ],
+   "note": "2026-06-10 run on the ->2025-12 window (leaked 2.0657 / causal 1.4261, CI [0.74, 2.12]). SUPERSEDED by the 2026-06-12 refresh through 2026-05-31: leaked 2.0014 / causal 1.3659 (-32%), CI [0.68, 2.08] \u2014 current values live in leak_ablation.json / validation_gates.json; this block is retained as the record of the first corroboration run. Original note: independently re-collected dataset (public APIs, 2026-06; options/OI/macro gaps documented), same code path \u2014 see docs/presentation/data/leak_ablation.json"
+  }
+ },
+ "wfcv_10asset_causal": {
+  "_source": "autoresearch/notes/morning_report_s32.md + session32_results/run_output_causal.txt",
+  "folds": [
+   {
+    "test_year": 2022,
+    "label": "bear",
+    "oos_sharpe": 0.9,
+    "sortino": 1.21,
+    "calmar": 1.9,
+    "cagr": 0.186,
+    "max_dd": -0.189,
+    "btc_bh_sharpe": -1.24,
+    "spy_bh_sharpe": -1.02,
+    "jensen_alpha_btc": 0.172,
+    "jensen_alpha_spy": 0.105,
+    "beta_btc": 0.0351,
+    "beta_spy": -0.177,
+    "up_capture_btc": 0.1577,
+    "down_capture_btc": -0.019,
+    "verdict": "BEAT BTC, BEAT SPY",
+    "hit_rate": 0.5283
+   },
+   {
+    "test_year": 2023,
+    "label": "recovery",
+    "oos_sharpe": 1.6,
+    "sortino": 2.47,
+    "calmar": 3.51,
+    "cagr": 0.257,
+    "max_dd": -0.092,
+    "btc_bh_sharpe": 2.48,
+    "spy_bh_sharpe": 1.53,
+    "jensen_alpha_btc": 0.218,
+    "jensen_alpha_spy": 0.203,
+    "beta_btc": -0.0271,
+    "beta_spy": -0.0678,
+    "up_capture_btc": 0.0528,
+    "down_capture_btc": -0.1647,
+    "verdict": "TRAIL BTC, BEAT SPY",
+    "hit_rate": 0.5849
+   },
+   {
+    "test_year": 2024,
+    "label": "bull",
+    "oos_sharpe": 1.01,
+    "sortino": 1.12,
+    "calmar": 2.24,
+    "cagr": 0.138,
+    "max_dd": -0.07,
+    "btc_bh_sharpe": 2.04,
+    "spy_bh_sharpe": 1.61,
+    "jensen_alpha_btc": 0.046,
+    "jensen_alpha_spy": 0.076,
+    "beta_btc": 0.0521,
+    "beta_spy": 0.0711,
+    "up_capture_btc": 0.0441,
+    "down_capture_btc": -0.0573,
+    "verdict": "TRAIL BTC, TRAIL SPY",
+    "hit_rate": 0.5472
+   }
+  ],
+  "aggregate": {
+   "sharpe": 1.14,
+   "sortino": 1.54,
+   "calmar": 1.96,
+   "cagr": 0.193,
+   "max_dd": -0.103,
+   "mean_fold_sharpe": 1.17,
+   "n_oos_weekly_obs": 159
+  },
+  "gates": {
+   "all_folds_positive": true,
+   "mean_above_050": true,
+   "beats_spy_majority": true,
+   "beats_btc_majority": false
+  },
+  "btc_2022_return": -0.647
+ },
+ "wfcv_18asset_stored": {
+  "_source": "autoresearch/notes/session32_results/walk_forward_results.json (18 assets, 2 folds)",
+  "folds": [
+   {
+    "test_year": 2023,
+    "oos_sharpe": 1.045,
+    "cagr": 0.322,
+    "max_dd": -0.151
+   },
+   {
+    "test_year": 2024,
+    "oos_sharpe": 1.323,
+    "cagr": 0.242,
+    "max_dd": -0.127
+   }
+  ],
+  "aggregate": {
+   "sharpe": 1.124,
+   "cagr": 0.282,
+   "max_dd": -0.129,
+   "mean_fold_sharpe": 1.184
+  }
+ },
+ "universe_expansion": {
+  "_source": "wiki/experiments/sessions/session_32_walk_forward_cv.md (progressive expansion)",
+  "sweep": [
+   {
+    "n_assets": 10,
+    "is_sharpe": 1.04
+   },
+   {
+    "n_assets": 13,
+    "is_sharpe": 0.25
+   },
+   {
+    "n_assets": 15,
+    "is_sharpe": 1.03
+   },
+   {
+    "n_assets": 18,
+    "is_sharpe": 1.24
+   },
+   {
+    "n_assets": 20,
+    "is_sharpe": 0.79
+   },
+   {
+    "n_assets": 25,
+    "is_sharpe": 0.54
+   }
+  ],
+  "note": "selective per-asset IC screening; blanket 25-asset expansion destroys edge via IC dilution"
+ },
+ "fundamental_law": {
+  "_source": "autoresearch/notes/morning_report_s32.md \u00a7Strategy characterization",
+  "ic": 0.065,
+  "breadth": 520,
+  "sharpe_ceiling": 1.48,
+  "pct_of_ceiling": 0.7
+ },
+ "trial_count": {
+  "_source": "CLAUDE.md \u00a7dsr.py + autoresearch/results.tsv",
+  "documented_trials_s31": 147,
+  "registry_rows": 183,
+  "registry_keeps": 77,
+  "sessions": 32
+ }
+}

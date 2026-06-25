@@ -182,10 +182,13 @@ class GateFetcher(BaseFetcher):
             if not page:
                 break
 
+            # Gate returns pages ASCENDING (oldest first) for large limits but
+            # DESCENDING (newest first) for small ones — filter every item
+            # rather than breaking on an assumed sort order.
             for item in page:
                 t = int(item["time"])
                 if t < start_ts:
-                    break
+                    continue
                 rows.append({
                     "ts": t,
                     "open_interest": float(item.get("open_interest", 0)),
@@ -194,7 +197,7 @@ class GateFetcher(BaseFetcher):
                     "short_liq_usd": float(item.get("short_liq_usd", 0)),
                 })
 
-            oldest_ts = int(page[-1]["time"])
+            oldest_ts = min(int(item["time"]) for item in page)
             if oldest_ts <= start_ts or len(page) < _PAGE_LIMIT:
                 break
 

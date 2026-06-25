@@ -64,7 +64,9 @@ YF_SYMBOL_MAP = {
     "OP":   "OP-USD",
     "SUI":  "SUI-USD",
     "TRX":  "TRX-USD",
-    "UNI":  "UNI-USD",
+    # UNI-USD on yfinance is NOT Uniswap (delisted ticker with pre-2020 history
+    # that predates Uniswap's Sep-2020 launch). Uniswap is UNI7083-USD.
+    "UNI":  "UNI7083-USD",
     "XRP":  "XRP-USD",
     # Phase 2 Gate 3 selections — Kraken listed 2022, large-cap alts
     "BCH":  "BCH-USD",

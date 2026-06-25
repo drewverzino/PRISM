@@ -1,0 +1,121 @@
+{
+  "metrics": {
+    "Sharpe Ratio": 0.699263,
+    "Sortino Ratio": 1.130268,
+    "Calmar Ratio": 1.104519,
+    "Max Drawdown": -0.184648,
+    "VaR 95% (weekly)": -0.044141,
+    "VaR 99% (weekly)": -0.060076,
+    "CVaR 95% (weekly)": -0.058093,
+    "CVaR 99% (weekly)": -0.081237,
+    "Skewness": 0.47464,
+    "Excess Kurtosis": 2.429991,
+    "Tail Ratio": 1.284079,
+    "Ulcer Index": 0.054582,
+    "CAGR": 0.203948,
+    "Ann Vol": 0.220157,
+    "% Positive Weeks": 0.560606,
+    "Omega Ratio": 1.438614
+  },
+  "drawdowns": {
+    "episode_count": 84,
+    "mean_depth": -0.0387,
+    "median_depth": -0.0225,
+    "worst5": [
+      {
+        "depth": -0.1846,
+        "start": "2021-05-24",
+        "trough": "2021-08-08",
+        "end": "2021-11-01",
+        "duration_days": 161,
+        "recovery_days": 85,
+        "recovered": true
+      },
+      {
+        "depth": -0.1599,
+        "start": "2020-12-30",
+        "trough": "2021-02-03",
+        "end": "2021-05-22",
+        "duration_days": 143,
+        "recovery_days": 108,
+        "recovered": true
+      },
+      {
+        "depth": -0.1548,
+        "start": "2020-11-25",
+        "trough": "2020-12-17",
+        "end": "2020-12-29",
+        "duration_days": 34,
+        "recovery_days": 12,
+        "recovered": true
+      },
+      {
+        "depth": -0.1407,
+        "start": "2023-01-11",
+        "trough": "2023-02-20",
+        "end": "2023-06-14",
+        "duration_days": 154,
+        "recovery_days": 114,
+        "recovered": true
+      },
+      {
+        "depth": -0.1399,
+        "start": "2024-07-08",
+        "trough": "2024-08-02",
+        "end": "2024-12-07",
+        "duration_days": 152,
+        "recovery_days": 127,
+        "recovered": true
+      }
+    ],
+    "mean_duration_days": 25.2,
+    "median_duration_days": 3.0,
+    "mean_recovery_days": 15.3,
+    "median_recovery_days": 2.0,
+    "open_episodes": 1
+  },
+  "cdar_95_daily": -0.1385,
+  "downside_deviation_ann": 0.2003,
+  "worst_weeks": {
+    "prism_own5_mean": -0.077,
+    "prism_own5_median": -0.0696,
+    "prism_own5_weeks": [
+      {
+        "date": "2020-07-05",
+        "return": -0.1071
+      },
+      {
+        "date": "2023-01-08",
+        "return": -0.0881
+      },
+      {
+        "date": "2023-02-12",
+        "return": -0.0696
+      },
+      {
+        "date": "2021-04-25",
+        "return": -0.0601
+      },
+      {
+        "date": "2024-12-29",
+        "return": -0.06
+      }
+    ],
+    "btc_worst5_mean_return": -0.2505,
+    "prism_return_during_btc_worst5_mean": -0.026,
+    "interpretation": "prism_return_during_btc_worst5_mean shows how PRISM behaves in BTC's worst crashes \u2014 negative but shallower than BTC indicates downside protection."
+  },
+  "summary": {
+    "sharpe": 0.699,
+    "max_drawdown": -0.1846,
+    "cdar_95_daily": -0.1385,
+    "downside_deviation_ann": 0.2003,
+    "sortino_crosscheck": 0.768,
+    "skewness": 0.475,
+    "excess_kurtosis": 2.43,
+    "ulcer_index": 0.05458,
+    "tail_ratio": 1.284,
+    "drawdown_episode_count": 84,
+    "note": "CDaR 95% is the mean of the worst 5% of daily drawdown values (Rockafellar & Uryasev 2002). Drawdown episodes detected from daily NAV with 0.5% threshold."
+  }
+}

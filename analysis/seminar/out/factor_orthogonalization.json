@@ -1,0 +1,94 @@
+{
+  "residualization": {
+    "n_weeks": 326,
+    "equity": {
+      "factor_cols": [
+        "Mkt_RF",
+        "SMB",
+        "HML",
+        "RMW",
+        "CMA",
+        "Mom"
+      ],
+      "sharpe_raw": 0.9196,
+      "sharpe_resid": 0.8037,
+      "vol_raw": 0.2208,
+      "vol_resid": 0.2202,
+      "vol_reduction_pct": 0.283,
+      "r2": 0.0062,
+      "alpha_ann": 0.177,
+      "resid_factor_corr": {
+        "Mkt_RF": -0.0,
+        "SMB": 0.0,
+        "HML": 0.0,
+        "RMW": 0.0,
+        "CMA": 0.0,
+        "Mom": -0.0
+      },
+      "max_abs_resid_corr": 0.0
+    },
+    "crypto": {
+      "factor_cols": [
+        "crypto_mkt",
+        "crypto_mom",
+        "crypto_carry"
+      ],
+      "sharpe_raw": 0.9196,
+      "sharpe_resid": 0.7221,
+      "vol_raw": 0.2208,
+      "vol_resid": 0.2184,
+      "vol_reduction_pct": 1.067,
+      "r2": 0.0218,
+      "alpha_ann": 0.1577,
+      "resid_factor_corr": {
+        "crypto_mkt": 0.0,
+        "crypto_mom": -0.0,
+        "crypto_carry": -0.0
+      },
+      "max_abs_resid_corr": 0.0
+    },
+    "combined": {
+      "factor_cols": [
+        "Mkt_RF",
+        "SMB",
+        "HML",
+        "RMW",
+        "CMA",
+        "Mom",
+        "crypto_mkt",
+        "crypto_mom",
+        "crypto_carry"
+      ],
+      "sharpe_raw": 0.9196,
+      "sharpe_resid": 0.7498,
+      "vol_raw": 0.2208,
+      "vol_resid": 0.218,
+      "vol_reduction_pct": 1.268,
+      "r2": 0.0257,
+      "alpha_ann": 0.1635,
+      "resid_factor_corr": {
+        "Mkt_RF": -0.0,
+        "SMB": 0.0,
+        "HML": 0.0,
+        "RMW": 0.0,
+        "CMA": 0.0,
+        "Mom": -0.0,
+        "crypto_mkt": -0.0,
+        "crypto_mom": -0.0,
+        "crypto_carry": -0.0
+      },
+      "max_abs_resid_corr": 0.0
+    }
+  },
+  "cvxpy_minvar": {
+    "n_assets": 18,
+    "carry_exposure_target": 3e-05,
+    "minvar_vol_ann": 1.7119,
+    "equalweight_vol_ann": 2.1885,
+    "vol_reduction_pct": 21.778,
+    "minvar_gross": 0.612,
+    "equalweight_gross": 1.0,
+    "note": "cvxpy min-variance solved (optimal). Matches the equal-weight carry sleeve's exposure (\u03a3|w|=1, dollar-neutral). N=18 limits covariance precision \u2014 illustrative only."
+  },
+  "summary": "Residualizing PRISM against equity/crypto/combined factor sets leaves Sharpe essentially unchanged (0.92 raw -> 0.75 combined-residual) with only 1.3% vol reduction \u2014 PRISM is a dollar-neutral L/S book with near-zero factor beta, so there is little factor variance to strip out (residual-to-factor corr ~0). A risk-model-aware min-variance carry construction cuts ex-ante vol 22% vs. equal-weight for the same unit of carry exposure (171% vs 219% ann). N=18 limits covariance precision; illustrative."
+}

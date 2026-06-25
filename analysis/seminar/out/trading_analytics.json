@@ -1,0 +1,63 @@
+{
+  "win_loss": {
+    "overall": {
+      "n_weeks": 330,
+      "win_rate": 0.5606,
+      "avg_win": 0.02355,
+      "avg_loss": -0.020886,
+      "payoff_ratio": 1.1276,
+      "profit_factor": 1.4386,
+      "expectancy": 0.004025
+    },
+    "by_regime": {
+      "trending": {
+        "n_weeks": 70,
+        "win_rate": 0.5714,
+        "avg_win": 0.032271,
+        "avg_loss": -0.026915,
+        "payoff_ratio": 1.199,
+        "profit_factor": 1.5986,
+        "expectancy": 0.006905
+      },
+      "choppy": {
+        "n_weeks": 239,
+        "win_rate": 0.569,
+        "avg_win": 0.020894,
+        "avg_loss": -0.01948,
+        "payoff_ratio": 1.0725,
+        "profit_factor": 1.4162,
+        "expectancy": 0.003494
+      },
+      "stress": {
+        "n_weeks": 21,
+        "win_rate": 0.4286,
+        "avg_win": 0.024939,
+        "avg_loss": -0.01788,
+        "payoff_ratio": 1.3948,
+        "profit_factor": 1.0461,
+        "expectancy": 0.000471
+      }
+    }
+  },
+  "turnover": {
+    "ann_two_way": 31.768,
+    "ann_one_way": 15.884,
+    "implied_hold_days": 23.0,
+    "implied_hold_weeks": 3.3,
+    "by_regime": {
+      "trending": {
+        "n_days": 478,
+        "ann_two_way": 55.404
+      },
+      "choppy": {
+        "n_days": 1677,
+        "ann_two_way": 33.901
+      },
+      "stress": {
+        "n_days": 162,
+        "ann_two_way": 29.652
+      }
+    }
+  },
+  "summary": "Overall win rate 56.1%, payoff ratio 1.128, profit factor 1.439, expectancy +0.00402/wk. Annualised two-way turnover 31.8\u00d7 \u2192 implied holding period 3.3 weeks."
+}

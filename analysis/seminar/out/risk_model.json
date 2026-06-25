@@ -1,0 +1,82 @@
+{
+  "pca": {
+    "n_obs": 346,
+    "n_assets": 18,
+    "variance_ratio": [
+      0.4805,
+      0.0707,
+      0.064,
+      0.0505,
+      0.0463,
+      0.0413,
+      0.0335,
+      0.0306,
+      0.0277,
+      0.0239,
+      0.0231,
+      0.0214,
+      0.0201,
+      0.0164,
+      0.016,
+      0.0145,
+      0.0111,
+      0.0083
+    ],
+    "pc1_share": 0.4805,
+    "absorption_top1": 0.4805,
+    "absorption_top2": 0.5513,
+    "absorption_top3": 0.6152,
+    "absorption_top5": 0.7121,
+    "rolling_absorption": {
+      "window_weeks": 52,
+      "n_top_pcs": 5,
+      "mean": 0.8202,
+      "min": 0.6594,
+      "max": 0.9076,
+      "latest": 0.8797,
+      "latest_date": "2026-06-14"
+    }
+  },
+  "variance_decomp": {
+    "n_weeks": 326,
+    "n_factors": 13,
+    "factor_cols": [
+      "crypto_mkt",
+      "crypto_mom",
+      "crypto_carry",
+      "Mkt_RF",
+      "SMB",
+      "HML",
+      "RMW",
+      "CMA",
+      "Mom",
+      "dxy",
+      "gold",
+      "vix_chg",
+      "rates_chg"
+    ],
+    "r2_factor": 0.0315,
+    "specific_share": 0.9685,
+    "per_factor_var_share": {
+      "crypto_mkt": 0.0085,
+      "crypto_mom": 0.013,
+      "crypto_carry": 0.0026,
+      "Mkt_RF": 0.0007,
+      "SMB": 0.0003,
+      "HML": 0.0003,
+      "RMW": 0.0001,
+      "CMA": 0.0025,
+      "Mom": 0.0037,
+      "dxy": 0.0013,
+      "gold": 0.005,
+      "vix_chg": 0.0,
+      "rates_chg": 0.0013
+    },
+    "factor_vol_ann": 0.0392,
+    "specific_vol_ann": 0.2174,
+    "total_vol_ann": 0.2209,
+    "alpha_ann": 0.1491,
+    "alpha_t": 1.98
+  },
+  "summary": "PCA: PC1 (crypto market) explains 48% of cross-asset variance; top-5 absorption 71% (rolling 52wk mean 82%, range 66%-91%, latest 88%). Variance decomposition: factors explain 3% of PRISM's weekly variance (4% ann factor vol) and 97% is specific/idiosyncratic (22% ann specific vol), with residual alpha +15% (t=1.98). N=18 assets limits deep-eigenvalue precision; descriptive only."
+}

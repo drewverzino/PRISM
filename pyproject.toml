@@ -36,6 +36,14 @@ dashboard = [
     "uvicorn[standard]>=0.30.0",
     "pydantic>=2.0",
 ]
+# Seminar statistical-analysis battery (analysis/seminar/). Read-only consumers of
+# run_v4_pipeline; statsmodels for OLS/diagnostics, cvxpy for factor-neutral/min-variance
+# optimization, pandas-datareader for Fama-French factors.
+analysis = [
+    "statsmodels>=0.14",
+    "cvxpy>=1.5",
+    "pandas-datareader>=0.10",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]

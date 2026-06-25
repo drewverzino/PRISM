@@ -1,0 +1,166 @@
+{
+  "per_book": {
+    "tf": {
+      "mean_ann_contrib": -0.014301,
+      "loo_sharpe": 1.0632,
+      "delta_vs_full": -0.1125
+    },
+    "ct": {
+      "mean_ann_contrib": 0.096211,
+      "loo_sharpe": 0.4591,
+      "delta_vs_full": 0.4916
+    },
+    "fc": {
+      "mean_ann_contrib": -0.071515,
+      "loo_sharpe": 1.1685,
+      "delta_vs_full": -0.2177
+    }
+  },
+  "full_sharpe": 0.9507,
+  "per_asset": {
+    "top5": [
+      [
+        "ADA",
+        0.665794
+      ],
+      [
+        "XRP",
+        0.606277
+      ],
+      [
+        "LTC",
+        0.44566
+      ],
+      [
+        "SOL",
+        0.427561
+      ],
+      [
+        "RUNE",
+        0.357514
+      ]
+    ],
+    "bottom5": [
+      [
+        "UNI",
+        -0.107125
+      ],
+      [
+        "AAVE",
+        -0.109343
+      ],
+      [
+        "LINK",
+        -0.116769
+      ],
+      [
+        "BTC",
+        -0.224549
+      ],
+      [
+        "FIL",
+        -0.287011
+      ]
+    ],
+    "concentration": {
+      "top1_ratio": 0.1672,
+      "top3_ratio": 0.4314,
+      "passed": true,
+      "top_assets": [
+        [
+          "ADA",
+          0.665794
+        ],
+        [
+          "XRP",
+          0.606277
+        ],
+        [
+          "LTC",
+          0.44566
+        ]
+      ]
+    },
+    "cumulative_pnl": {
+      "ADA": 0.665794,
+      "XRP": 0.606277,
+      "LTC": 0.44566,
+      "SOL": 0.427561,
+      "RUNE": 0.357514,
+      "ICP": 0.195358,
+      "INJ": 0.168217,
+      "NEAR": 0.120415,
+      "AVAX": 0.047827,
+      "DOT": 0.008075,
+      "ETH": 0.006458,
+      "BCH": -0.037789,
+      "DOGE": -0.049577,
+      "UNI": -0.107125,
+      "AAVE": -0.109343,
+      "LINK": -0.116769,
+      "BTC": -0.224549,
+      "FIL": -0.287011
+    }
+  },
+  "long_short": {
+    "long_sharpe": 1.2179,
+    "short_sharpe": -0.1303,
+    "long_cum": 2.35719,
+    "short_cum": -0.240197
+  },
+  "by_regime": {
+    "trending": {
+      "n_weeks": 70,
+      "mean_weekly": 0.006905,
+      "ann_sharpe": 1.2985
+    },
+    "choppy": {
+      "n_weeks": 239,
+      "mean_weekly": 0.003494,
+      "ann_sharpe": 0.8956
+    },
+    "stress": {
+      "n_weeks": 21,
+      "mean_weekly": 0.000471,
+      "ann_sharpe": 0.1204
+    }
+  },
+  "by_year": {
+    "2020": {
+      "n_weeks": 47,
+      "mean_weekly": 0.010722,
+      "ann_sharpe": 2.0925
+    },
+    "2021": {
+      "n_weeks": 52,
+      "mean_weekly": 0.000562,
+      "ann_sharpe": 0.1001
+    },
+    "2022": {
+      "n_weeks": 52,
+      "mean_weekly": 0.005522,
+      "ann_sharpe": 1.3028
+    },
+    "2023": {
+      "n_weeks": 53,
+      "mean_weekly": 0.003682,
+      "ann_sharpe": 0.889
+    },
+    "2024": {
+      "n_weeks": 52,
+      "mean_weekly": 0.00287,
+      "ann_sharpe": 0.8099
+    },
+    "2025": {
+      "n_weeks": 52,
+      "mean_weekly": 0.002517,
+      "ann_sharpe": 0.8809
+    },
+    "2026": {
+      "n_weeks": 22,
+      "mean_weekly": 0.001489,
+      "ann_sharpe": 0.5464
+    }
+  },
+  "summary": "Full 3-book Sharpe 0.951. Strongest finding: removing FC gives LOO Sharpe 1.169 (delta -0.218). PNL concentration: top-1 16.7%, top-3 43.1% (PASS). Long Sharpe 1.218, short Sharpe -0.130."
+}

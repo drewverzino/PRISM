@@ -1,0 +1,95 @@
+{
+  "config": "combined_e2_bv26 (causal IC, S32 default)",
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "AVAX",
+    "LINK",
+    "XRP",
+    "DOT",
+    "DOGE",
+    "LTC",
+    "ADA",
+    "BCH",
+    "UNI",
+    "NEAR",
+    "RUNE",
+    "ICP",
+    "AAVE",
+    "FIL",
+    "INJ"
+  ],
+  "grid": [
+    {
+      "bps": 0,
+      "sharpe": 1.6066487563606637,
+      "cagr": 0.40358947031972137,
+      "max_dd": -0.1872456582644867,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 5,
+      "sharpe": 1.5414598259121597,
+      "cagr": 0.3836702771253693,
+      "max_dd": -0.1872456582644867,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 10,
+      "sharpe": 1.47593363030022,
+      "cagr": 0.3640337693357627,
+      "max_dd": -0.1872456582644867,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 15,
+      "sharpe": 1.4100841949189444,
+      "cagr": 0.3446759351901201,
+      "max_dd": -0.1872456582644867,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 20,
+      "sharpe": 1.343925918734785,
+      "cagr": 0.3255928198610012,
+      "max_dd": -0.1872456582644867,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 25,
+      "sharpe": 1.277473560886896,
+      "cagr": 0.3067805246463309,
+      "max_dd": -0.1872456582644867,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 30,
+      "sharpe": 1.2107422263294074,
+      "cagr": 0.28823520617289033,
+      "max_dd": -0.18878350632366037,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 40,
+      "sharpe": 1.0765046833318523,
+      "cagr": 0.251930397901013,
+      "max_dd": -0.1965536080898781,
+      "n_weekly_obs": 330
+    },
+    {
+      "bps": 50,
+      "sharpe": 0.9413404423457287,
+      "cagr": 0.21664872507625144,
+      "max_dd": -0.20432370985609677,
+      "n_weekly_obs": 330
+    }
+  ],
+  "slope_sharpe_per_10bps": -0.13305296831297486,
+  "breakeven_bps": 120.90962556578009,
+  "note": "Flat round-trip cost applied uniformly to all assets via cost_bps_overrides. Run on Mac re-collected data; read slope/breakeven, not absolute level.",
+  "period": [
+    "2019-11-01",
+    "2026-06-13"
+  ]
+}

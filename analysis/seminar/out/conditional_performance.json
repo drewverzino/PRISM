@@ -1,0 +1,143 @@
+{
+  "vix_terciles": {
+    "low": {
+      "ann_ret": 0.1922,
+      "sharpe": 1.0,
+      "n": 110,
+      "low_confidence": false
+    },
+    "mid": {
+      "ann_ret": 0.1773,
+      "sharpe": 0.793,
+      "n": 110,
+      "low_confidence": false
+    },
+    "high": {
+      "ann_ret": 0.2433,
+      "sharpe": 1.08,
+      "n": 110,
+      "low_confidence": false
+    },
+    "thresholds": {
+      "t33": 16.55,
+      "t67": 21.68
+    }
+  },
+  "dxy_direction": {
+    "up": {
+      "ann_ret": 0.2435,
+      "sharpe": 1.13,
+      "n": 177,
+      "low_confidence": false
+    },
+    "down": {
+      "ann_ret": 0.1588,
+      "sharpe": 0.753,
+      "n": 152,
+      "low_confidence": false
+    }
+  },
+  "recession": {
+    "low": {
+      "ann_ret": 0.0709,
+      "sharpe": 0.404,
+      "n": 168,
+      "low_confidence": false
+    },
+    "high": {
+      "ann_ret": 0.3594,
+      "sharpe": 1.639,
+      "n": 162,
+      "low_confidence": false
+    },
+    "split_at_median": 0.42
+  },
+  "real_yield": {
+    "rising": {
+      "ann_ret": 0.1065,
+      "sharpe": 0.574,
+      "n": 148,
+      "low_confidence": false
+    },
+    "falling": {
+      "ann_ret": 0.2894,
+      "sharpe": 1.243,
+      "n": 181,
+      "low_confidence": false
+    }
+  },
+  "own_regime": {
+    "trending": {
+      "ann_ret": 0.5091,
+      "sharpe": 1.656,
+      "n": 67,
+      "low_confidence": false
+    },
+    "choppy": {
+      "ann_ret": 0.1407,
+      "sharpe": 0.737,
+      "n": 238,
+      "low_confidence": false
+    },
+    "stress": {
+      "ann_ret": 0.0987,
+      "sharpe": 0.58,
+      "n": 25,
+      "low_confidence": false
+    }
+  },
+  "summary": {
+    "vix": {
+      "best": {
+        "bucket": "high",
+        "sharpe": 1.08
+      },
+      "worst": {
+        "bucket": "mid",
+        "sharpe": 0.793
+      }
+    },
+    "dxy": {
+      "best": {
+        "bucket": "up",
+        "sharpe": 1.13
+      },
+      "worst": {
+        "bucket": "down",
+        "sharpe": 0.753
+      }
+    },
+    "recession": {
+      "best": {
+        "bucket": "high",
+        "sharpe": 1.639
+      },
+      "worst": {
+        "bucket": "low",
+        "sharpe": 0.404
+      }
+    },
+    "real_yield": {
+      "best": {
+        "bucket": "falling",
+        "sharpe": 1.243
+      },
+      "worst": {
+        "bucket": "rising",
+        "sharpe": 0.574
+      }
+    },
+    "own_regime": {
+      "best": {
+        "bucket": "trending",
+        "sharpe": 1.656
+      },
+      "worst": {
+        "bucket": "stress",
+        "sharpe": 0.58
+      }
+    },
+    "overall_sharpe": 0.951,
+    "note": "Buckets with n<15 are flagged low_confidence=True. Weekly macro state is last value in each W-SUN period, ffill. Regime is mode of daily dominant-regime within the week."
+  }
+}

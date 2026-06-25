@@ -4,6 +4,14 @@ Generates C(N, k) = C(6, 2) = 15 train-test combinations from contiguous
 time blocks, with purge and embargo windows to prevent lookahead leakage
 across the train/test boundary.
 
+⚠️ SCOPE CAVEAT (be honest about this): `run_cpcv` operates on an ALREADY-COMPUTED
+portfolio return series and computes a Sharpe on each test-block combination —
+the `train_idx` is built but NOT used (line 288), i.e. nothing is retrained per
+fold. So "15/15 positive" measures SUBSAMPLE STABILITY across time-block
+combinations (no third of the timeline carries the result), NOT out-of-sample
+generalization of a model refit on each train fold. For per-fold retraining, see
+walk_forward.py (WFCV), which re-runs the full pipeline per fold.
+
 Each CPCV path produces an OOS Sharpe ratio. The strategy passes if ≥60%
 of paths show positive Sharpe after costs.
 

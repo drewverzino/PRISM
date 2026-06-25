@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PRISM — Alpha Research Deck</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: "base",
+    themeVariables: {
+      fontFamily: "Helvetica Neue, Arial, sans-serif",
+      fontSize: "17px",
+      primaryColor: "#F9FAFB",
+      primaryBorderColor: "#1A56DB",
+      primaryTextColor: "#1F2937",
+      lineColor: "#6B7280",
+      clusterBkg: "#FFFFFF",
+      clusterBorder: "#E5E7EB",
+    },
+    // square corners + linear edges + heavier strokes: match the deck's card language
+    themeCSS: ".node rect { rx: 0; ry: 0; } .edgePaths path { stroke-width: 1.75px; }",
+    flowchart: { curve: "linear", nodeSpacing: 86, rankSpacing: 44, padding: 10 },
+  });
+  await mermaid.run({ querySelector: ".mermaid" });
+  window.__mermaidReady = true;
+</script>
+<style>
+  :root {
+    --ink: #1F2937; --accent: #1A56DB; --accent-light: #93B4F5; --muted: #6B7280;
+    --panel: #F9FAFB; --grid: #E5E7EB; --pos: #0E9F6E; --neg: #D03801;
+    --btc: #F7931A; --dark: #0E1733; --dark2: #16224A; --dark-edge: #2A3B6E;
+    --ice: #CADCFC; --ice2: #8FA3CC; --mint: #5EEAD4; --amber: #D97706;
+    --stress: #DC2626; /* regime-stress accent (matches figure REGIME_EDGE); --neg is reserved for fail/negative semantics */
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @page { size: 13.333in 7.5in; margin: 0; }
+  html, body { background: #555; }
+  body { font-family: "Helvetica Neue", -apple-system, Arial, sans-serif; color: var(--ink); }
+
+  .slide { width: 13.333in; height: 7.5in; background: #fff; position: relative;
+           padding: 0.5in 0.6in; overflow: hidden; page-break-after: always; break-after: page; }
+  .slide:last-of-type { page-break-after: auto; break-after: auto; }
+  .slide.dark { background: var(--dark); color: #fff; }
+  .dark h1.t { color: #fff; }
+  .dark .fig img { border: 1px solid var(--dark-edge); }
+
+  .kicker { font-size: 10pt; font-weight: 700; letter-spacing: 0.22em;
+            color: var(--accent); margin-bottom: 0.07in; }
+  .dark .kicker { color: var(--mint); }
+  h1.t { font-size: 23pt; font-weight: 700; line-height: 1.12; letter-spacing: -0.01em; }
+  .context { font-size: 10.5pt; color: var(--muted); margin-top: 0.08in; line-height: 1.4; }
+  .dark .context { color: var(--ice2); }
+  .hdr { margin-bottom: 0.22in; }
+  .footer { position: absolute; right: 0.6in; bottom: 0.12in; font-size: 8.5pt; color: var(--muted); }
+  .dark .footer { color: var(--ice2); }
+
+  .fig { display: flex; align-items: center; justify-content: center; }
+  .fig img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .fig.full { height: 5.45in; }
+
+  .cols { display: flex; gap: 0.38in; }
+  .col { flex: 1; min-width: 0; }
+
+  .card { background: var(--panel); border: 1px solid var(--grid);
+          border-left: 4px solid var(--accent); padding: 0.16in 0.2in; }
+  .card.neg { border-left-color: var(--neg); }
+  .card.amber { border-left-color: var(--amber); }
+  .card.pos { border-left-color: var(--pos); }
+  .card b { font-size: 11.5pt; }
+  .card .body { font-size: 10.8pt; line-height: 1.45; margin-top: 0.05in; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th { background: var(--accent); color: #fff; font-weight: 700; text-align: left;
+       padding: 0.07in 0.1in; font-size: 10.5pt; }
+  td { border: 1px solid var(--grid); padding: 0.09in 0.11in; font-size: 10.5pt;
+       vertical-align: middle; line-height: 1.35; }
+  tr:nth-child(even) td { background: var(--panel); }
+  td.num { text-align: center; font-variant-numeric: tabular-nums; }
+  th.num { text-align: center; }
+
+  .pill { display: inline-block; padding: 0.025in 0.11in; border-radius: 0.5em;
+          color: #fff; font-weight: 700; font-size: 9.5pt; white-space: nowrap; }
+  .pill.pass { background: var(--pos); } .pill.fail { background: var(--neg); }
+  .pill.sealed { background: var(--muted); }
+
+  .mathblock { background: var(--dark); padding: 0.16in 0.24in; margin-bottom: 0.16in; }
+  .mathblock .katex { color: var(--mint); font-size: 1.4em; }
+  .mathblock.compact .katex { font-size: 1.05em; }
+  .mathnote { font-size: 9.5pt; color: var(--ice2); margin-top: 0.07in; line-height: 1.4; }
+
+  .accent-row { border-left: 4px solid var(--accent); padding: 0.03in 0 0.03in 0.15in;
+                margin-bottom: 0.17in; }
+  .accent-row b { font-size: 11pt; }
+  .accent-row span { font-size: 10.4pt; color: var(--ink); line-height: 1.42; }
+
+  /* feature tables on book slides */
+  .feat td:nth-child(1) { font-weight: 700; width: 21%; }
+  .feat td:nth-child(2) { width: 33%; }
+  .feat td:nth-child(3) { color: var(--muted); }
+  .feat .katex { font-size: 0.98em; }
+
+  /* hero numbers (results) */
+  .hero { display: flex; align-items: baseline; gap: 0.2in; margin-bottom: 0.24in; }
+  .hero .v { font-size: 45pt; font-weight: 800; letter-spacing: -0.02em; min-width: 2.7in; }
+  .hero .d { font-size: 12.5pt; color: var(--muted); line-height: 1.45; }
+  .hero .v.blue { color: var(--accent); } .hero .v.green { color: var(--pos); }
+
+  .glossary { background: var(--panel); border: 1px solid var(--grid); padding: 0.09in 0.14in;
+              font-size: 9pt; color: var(--muted); line-height: 1.5; margin-top: 0.14in; }
+
+  /* citation footnote: source pointers for claims not backed by our own measured evidence */
+  .cite { font-size: 8pt; color: var(--muted); line-height: 1.42; margin-top: 0.12in;
+          padding-left: 0.02in; }
+  .cite b { font-weight: 700; color: var(--ink); }
+  .dark .cite { color: var(--ice2); }
+  .dark .cite b { color: #fff; }
+
+  /* takeaway band: the slide-closing callout — sibling of .glossary, at body size */
+  .rulebar { background: var(--panel); border: 1px solid var(--grid);
+             border-left: 4px solid var(--accent); padding: 0.1in 0.16in;
+             font-size: 10.5pt; line-height: 1.45; }
+
+  /* airy variants for the slimmed machine slides */
+  .airy-table td { padding: 0.21in 0.14in; font-size: 11.5pt; }
+  .airy-table th { padding: 0.12in 0.14in; font-size: 11.5pt; }
+  .books6 .card { padding: 0.3in 0.28in; }
+  .books6 .card .body { font-size: 11.8pt; line-height: 1.7; }
+  .states8 .card { padding: 0.3in 0.28in; }
+  .states8 .card .body { font-size: 11.8pt; line-height: 1.62; }
+  .roomy-rows.construction .accent-row { margin-bottom: 0.26in; padding: 0.06in 0 0.06in 0.18in; }
+  .roomy-rows.construction .accent-row b { font-size: 12pt; }
+  .roomy-rows.construction .accent-row span { font-size: 11.2pt; line-height: 1.5; }
+  .roomy-rows.construction .mathblock { margin-bottom: 0.34in; padding: 0.22in 0.28in; }
+
+  /* pipeline breadcrumb: where-are-we strip on the machine slides */
+  .crumb { position: absolute; top: 0.46in; right: 0.6in; display: flex; gap: 0.06in; }
+  .crumb span { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; color: var(--muted);
+                padding: 0.035in 0.085in; border: 1px solid var(--grid); background: var(--panel); }
+  .crumb span.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* agenda rows */
+  .agenda-row { display: flex; align-items: center; gap: 0.32in; background: var(--panel);
+                border: 1px solid var(--grid); border-left: 4px solid var(--accent);
+                padding: 0.17in 0.26in; margin-bottom: 0.2in; }
+  .agenda-row .n { font-size: 25pt; font-weight: 800; color: var(--accent); min-width: 0.75in; }
+  .agenda-row b { font-size: 13pt; letter-spacing: 0.05em; }
+  .agenda-row span { display: block; font-size: 11.5pt; color: var(--muted); margin-top: 0.045in; line-height: 1.4; }
+
+  /* sub-kicker: column mini-heading, derived from .kicker */
+  .subkick { font-size: 10pt; font-weight: 700; letter-spacing: 0.12em;
+             text-transform: uppercase; color: var(--accent); margin-bottom: 0.12in; }
+
+  .step { background: var(--dark2); border: 1px solid var(--dark-edge);
+          padding: 0.1in 0.15in; margin-bottom: 0.13in; }
+  .step b { color: var(--mint); font-size: 11pt; }
+  .step div { font-size: 9.5pt; color: var(--ice); margin-top: 0.03in; line-height: 1.4; }
+
+  .mermaid-wrap { display: flex; justify-content: center; align-items: center; height: 5.45in; }
+  .mermaid-wrap svg { max-width: none !important; width: 12.13in; height: auto; max-height: 5.45in; }
+
+  .title-name { font-size: 56pt; font-weight: 800; letter-spacing: 0.06em; }
+
+  /* roomy variants: fill vertical space on text-heavy slides */
+  .roomy td { padding: 0.115in 0.13in; font-size: 11pt; }
+  .roomy th { padding: 0.09in 0.13in; font-size: 11pt; }
+  .roomier td { padding: 0.15in 0.14in; font-size: 11.2pt; }
+  .roomier th { padding: 0.1in 0.14in; font-size: 11.2pt; }
+  .roomy-rows .accent-row { padding: 0.05in 0 0.05in 0.16in; margin-bottom: 0.27in; }
+  .roomy-rows .accent-row b { font-size: 12pt; }
+  .roomy-rows .accent-row span { font-size: 11.4pt; line-height: 1.52; }
+  .roomy-rows .mathblock { padding: 0.22in 0.28in; margin-bottom: 0.26in; }
+  .roomy-rows .mathblock .katex { font-size: 1.5em; }
+  .roomy-rows .mathnote { font-size: 10.5pt; }
+  .roomy-rows .card b { font-size: 12pt; }
+  .roomy-rows .card .body { font-size: 11.4pt; line-height: 1.5; }
+  /* slide 8: occupancy bar removed — let the remaining rows breathe to fill the page */
+  .regime8 .accent-row { margin-bottom: 0.58in; }
+  .regime8 .accent-row span { font-size: 11.6pt; line-height: 1.55; }
+
+  /* headline heroes: center each number with its description, distribute to fill the slide */
+  .headline12 .hero { margin-bottom: 0; align-items: center; }
+  .headline12 .hero .v { font-size: 46pt; min-width: 2.6in; }
+  .headline12 .hero .d { font-size: 12pt; line-height: 1.42; }
+
+  /* full-stack slide: larger cards + breathing room so the grid fills the page */
+  .fullstack .card { padding: 0.34in 0.26in; }
+  .fullstack .card b { font-size: 12.5pt; }
+  .fullstack .card .body { font-size: 12pt; line-height: 1.6; margin-top: 0.08in; }
+
+
+  /* book tables (slides 5-7): one type size; the roomy variants vary padding only */
+  .feat td, .feat th { font-size: 11pt; }
+
+  /* A9 per-cell regime-authority table: compact so 9 rows + two cards fit one page */
+  .a9tbl td { padding: 0.06in 0.11in; font-size: 10pt; }
+  .a9tbl th { padding: 0.07in 0.11in; }
+
+  /* literature-foundations table (claim -> source): compact source column */
+  .lit-table td { padding: 0.07in 0.11in; font-size: 10.3pt; }
+  .lit-table th { padding: 0.08in 0.11in; }
+  .lit-table td:nth-child(2) { font-size: 9.2pt; color: var(--muted); line-height: 1.4; }
+  /* references appendix: dense two-column author–year list */
+  .refs { columns: 2; column-gap: 0.4in; font-size: 8.4pt; color: var(--ink); line-height: 1.36; }
+  .refs .ref { break-inside: avoid; margin-bottom: 0.066in; }
+  .refs .ref b { color: var(--accent); }
+  .refs .grp { font-size: 8.2pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+               color: var(--muted); margin: 0.02in 0 0.05in; break-after: avoid; }
+  .refs .grp:first-child { margin-top: 0; }
+
+</style>
+</head>
+<body>
+
+<!-- ============================================================ 1 · TITLE -->
+<section class="slide dark">
+  <div style="margin-top: 1.9in;">
+    <div class="title-name">PRISM</div>
+    <div style="font-size: 20pt; color: var(--ice); margin-top: 0.22in;">
+      A regime-conditional, three-book crypto long-short strategy</div>
+    <div style="font-size: 13pt; color: var(--ice2); margin-top: 0.16in; font-style: italic;">
+      From behavioral thesis to live execution — with the statistics in between</div>
+    <div style="margin-top: 1.0in; font-size: 12.5pt; color: var(--ice);">
+      Drew Verzino &middot; Baruch MFE &middot; Fundamentals of Alpha Research</div>
+  </div>
+  <div class="footer">PRISM · 1</div>
+</section>
+<!-- =========================================================== 2 · AGENDA -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">AGENDA</div>
+    <h1 class="t">The argument in five steps</h1>
+    <div class="context">The order is deliberate: the idea, the machine that trades it, the evidence, the attempts to break it, and the platform built to run it</div>
+  </div>
+  <div class="agenda-row"><div class="n">01</div><div><b>STRATEGY</b><span>Three simple behavioral edges, and the machine that turns them into weekly positions.</span></div></div>
+  <div class="agenda-row"><div class="n">02</div><div><b>RESULTS</b><span>Does it make money out of sample — and are the statistics real or lucky?</span></div></div>
+  <div class="agenda-row"><div class="n">03</div><div><b>ROBUSTNESS</b><span>Six independent ways we tried to kill the result — and the gate it clears only narrowly.</span></div></div>
+  <div class="agenda-row"><div class="n">04</div><div><b>PM VIEW</b><span>What it adds to a portfolio you already run.</span></div></div>
+  <div class="agenda-row"><div class="n">05</div><div><b>CLOSE</b><span>The full trading platform — built and ready to run on paper, real execution machinery.</span></div></div>
+  <div class="footer">PRISM · 2</div>
+</section>
+<!-- =========================================================== 3 · THESIS -->
+<section class="slide roomy-rows">
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · THESIS</div>
+    <h1 class="t">Three books, three behavioral edges</h1>
+    <div class="context">People make three reliable mistakes in crypto markets — each book is built to profit from one of them</div>
+  </div>
+  <div class="cols" style="margin-bottom: 0.42in;">
+    <div class="col card" style="padding: 0.24in 0.26in;">
+      <b style="color: var(--accent);">TF — Trend</b>
+      <div class="body"><b>The mistake:</b> Under-reaction. News spreads slowly and investors herd, so moves keep going. Trend rides them — and bleeds when markets go sideways.</div>
+    </div>
+    <div class="col card amber" style="padding: 0.24in 0.26in;">
+      <b style="color: var(--amber);">CT — Contrarian</b>
+      <div class="body"><b>The mistake:</b> Over-reaction. Forced sellers dump at any price; euphoric buyers pay any price. Contrarian fades both — it earns exactly where trend bleeds.</div>
+    </div>
+    <div class="col card pos" style="padding: 0.24in 0.26in;">
+      <b style="color: var(--pos);">FC — Carry</b>
+      <div class="body"><b>The mistake:</b> Paying for optimism. Crypto longs pay a steady fee to hold leveraged bets. Carry collects that fee with no view on direction.</div>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 1.15;">
+      <div class="card" style="border-left-color: var(--pos); padding: 0.26in 0.28in;">
+        <b>How carry works (perpetual futures):</b>
+        <div class="body">A perpetual future stays glued to the spot price through <i>funding</i> — a recurring payment between longs and shorts (typically every 8 hours; hourly on Kraken). In crypto, longs pay shorts on ≈ 90% of days. The carry book takes whichever side of each contract <i>collects</i> that payment — usually short — and the portfolio's offsetting long and short legs keep net market direction near zero.</div>
+      </div>
+    </div>
+    <div class="col" style="display: flex; flex-direction: column; justify-content: center;">
+      <div class="mathblock compact" style="padding: 0.18in 0.22in; margin-bottom: 0;">
+        <div style="text-align:center; font-size: 13pt; font-weight: 700; color: var(--mint);">Net forecast&ensp;=&ensp;regime authority&ensp;×&ensp;demonstrated skill&ensp;×&ensp;book signal</div>
+        <div class="mathnote" style="margin-top: 0.12in;">One number per asset per day, between −1 and +1. Each book speaks only as loudly as the current regime allows and its own track record has earned. Full notation: appendix A6.</div>
+      </div>
+    </div>
+  </div>
+  <div class="rulebar" style="margin-top: 0.32in;"><b>Measured, not assumed:</b> The three books' signals are nearly uncorrelated — average pairwise correlation ≈ <b>0.10</b> — so they genuinely diversify each other.</div>
+  <div class="cite"><b>Grounded in:</b> Under-reaction → momentum — Jegadeesh &amp; Titman 1993; Hong &amp; Stein 1999; Moskowitz, Ooi &amp; Pedersen 2012; crypto: Liu, Tsyvinski &amp; Wu 2022. Over-reaction → reversal — De Bondt &amp; Thaler 1985; crypto: Dobrynskaya 2023. Carry premium — Koijen, Moskowitz, Pedersen &amp; Vrugt 2018.</div>
+  <div class="footer">PRISM · 3</div>
+</section>
+<!-- ================================== 12b · GROUNDED IN THE LITERATURE -->
+<section class="slide roomy-rows lit">
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · FOUNDATIONS</div>
+    <h1 class="t">Grounded in the literature, not invented</h1>
+    <div class="context">Every behavioral edge PRISM trades, and every method it is validated with, is a documented published result — the design stands on known findings, and the contribution is how they are combined</div>
+  </div>
+  <table class="lit-table">
+    <tr><th style="width:38%;">Design choice / claim</th><th>Grounded in — published research</th></tr>
+    <tr><td><b>Trends persist</b> — under-reaction to news</td><td>Jegadeesh &amp; Titman 1993 · Hong &amp; Stein 1999 · Moskowitz, Ooi &amp; Pedersen 2012 · crypto: Liu, Tsyvinski &amp; Wu 2022</td></tr>
+    <tr><td><b>Extremes reverse</b> — over-reaction at panic / euphoria</td><td>De Bondt &amp; Thaler 1985 · crypto: Dobrynskaya 2023</td></tr>
+    <tr><td><b>Crypto momentum is fast; short side is weaker</b></td><td>Dobrynskaya 2023 · Han, Kang &amp; Ryu 2024 · Israel &amp; Moskowitz 2013</td></tr>
+    <tr><td><b>Funding is a harvestable carry premium</b></td><td>Koijen, Moskowitz, Pedersen &amp; Vrugt 2018</td></tr>
+    <tr><td><b>Momentum is regime-dependent</b> — concentrated in up-trends</td><td>Kogan et al. 2024 · state-transition study 2025</td></tr>
+    <tr><td><b>Fixed regime templates, blended by probability</b></td><td>Nystrup et al. 2016 · Agakishiev et al. 2025 · changepoint: Adams &amp; MacKay 2007 · HMM: Hamilton 1989</td></tr>
+    <tr><td><b>Stress: correlations → 1; crypto is high-beta</b></td><td>Ang &amp; Chen 2002 · Conlon, Corbet &amp; McGee 2020</td></tr>
+    <tr><td><b>Open interest carries return information</b></td><td>Hong &amp; Yogo 2012</td></tr>
+    <tr><td><b>Weak signals × breadth → Sharpe</b> — the Fundamental Law</td><td>Grinold 1989 · Grinold &amp; Kahn 1999</td></tr>
+    <tr><td><b>Risk construction</b> — range vol, shrinkage, vol-target sizing</td><td>Parkinson 1980 · Ledoit &amp; Wolf 2004 · Carver 2015</td></tr>
+    <tr><td><b>Validation &amp; inference</b> — robust <i>t</i>, Sharpe statistics, overfitting controls</td><td>Newey &amp; West 1987 · Lo 2002 · Getmansky, Lo &amp; Makarov 2004 · Bailey &amp; López de Prado 2014 · Bailey et al. 2017 · López de Prado 2018 · Harvey, Liu &amp; Zhu 2016 · Politis &amp; Romano 1994</td></tr>
+  </table>
+  <div class="rulebar" style="margin-top: 0.2in;"><b>The point:</b> the edges are documented phenomena and the tests are the field's standard tools — PRISM's contribution is the regime-routed <i>combination</i>, not a claimed new anomaly. Full citations: appendix A8.</div>
+  <div class="footer">PRISM · 4</div>
+</section>
+<!-- ===================================================== 4 · SYSTEM MAP -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · SYSTEM MAP</div>
+    <h1 class="t">The system at a glance</h1>
+    <div class="context">From raw data to weekly target weights in five steps — and nothing downstream ever sees the future</div>
+  </div>
+  <div class="mermaid-wrap">
+  <pre class="mermaid">
+flowchart LR
+  D["<b>DATA</b><br/>11 sources · 5 families<br/>Point-in-time"]
+  TF["<b>TF</b> · Trend"]
+  CT["<b>CT</b> · Contrarian"]
+  FC["<b>FC</b> · Carry"]
+  R["<b>REGIME</b><br/>Rule gate + HMM<br/>Posterior π"]
+  X["<b>COMBINE</b><br/>Authority × skill × signal<br/>→ Net forecast f"]
+  P["<b>CONSTRUCT</b><br/>Vol target · caps<br/>Correlation-aware"]
+  K["<b>RISK</b><br/>CUSUM cadence<br/>Drawdown · kill switch"]
+  W(["Weekly target<br/>weights"])
+  D --> TF & CT & FC
+  D --> R
+  TF & CT & FC --> X
+  R -. "Authority Mπ" .-> X
+  X --> P --> K --> W
+  classDef data fill:#F3F4F6,stroke:#6B7280,stroke-width:2px;
+  classDef booktf fill:#DBEAFE,stroke:#1A56DB,stroke-width:2px;
+  classDef bookct fill:#FEF3C7,stroke:#D97706,stroke-width:2px;
+  classDef bookfc fill:#ECFDF5,stroke:#0E9F6E,stroke-width:2px;
+  classDef regime fill:#FEF3C7,stroke:#D97706,stroke-width:2px;
+  classDef comb fill:#F9FAFB,stroke:#1A56DB,stroke-width:2.5px;
+  classDef risk fill:#FEE2E2,stroke:#DC2626,stroke-width:2px;
+  classDef out fill:#ECFDF5,stroke:#0E9F6E,stroke-width:2.5px;
+  class D data; class TF booktf; class CT bookct; class FC bookfc; class R regime; class X,P comb; class K risk; class W out;
+  </pre>
+  </div>
+  <div class="footer">PRISM · 5</div>
+</section>
+<!-- ============================================================= 5 · DATA -->
+<section class="slide roomy-rows">
+  <div class="crumb"><span class="on">DATA</span><span>BOOKS</span><span>REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · DATA LAYER</div>
+    <h1 class="t">Five data families — and why each earns its place</h1>
+    <div class="context">Point-in-time universe, no survivorship · gaps excluded, never interpolated · every series must answer one question: does it help predict returns?</div>
+  </div>
+  <table class="airy-table">
+    <tr><th style="width:28%;">Family</th><th style="width:55%;">What it tells us</th><th>Feeds</th></tr>
+    <tr><td><b>Price &amp; volume</b> <span style="color:var(--muted); font-weight:400;">— yfinance, CCXT</span></td><td>Where momentum lives — plus the volatility estimate that sizes every position</td><td>TF · sizing</td></tr>
+    <tr><td><b>Derivatives positioning</b> <span style="color:var(--muted); font-weight:400;">— Gate.io, CME</span></td><td>Who is levered, how crowded they are, and when they are being forced out</td><td>FC · CT · TF</td></tr>
+    <tr><td><b>On-chain valuation</b> <span style="color:var(--muted); font-weight:400;">— Coin Metrics</span></td><td>Crypto's closest thing to book value: price vs what holders actually paid</td><td>CT</td></tr>
+    <tr><td><b>Options &amp; implied vol</b> <span style="color:var(--muted); font-weight:400;">— Deribit</span></td><td>The forward-looking price of risk — what the market pays for downside protection (DVOL active; skew and dealer gamma built, awaiting chain history)</td><td>CT · FC</td></tr>
+    <tr><td><b>Sentiment &amp; macro</b> <span style="color:var(--muted); font-weight:400;">— FRED, yfinance</span></td><td>At macro extremes crypto trades as one big risk asset (Fear &amp; Greed collected but retired — appendix A4)</td><td>CT · TF</td></tr>
+  </table>
+  <div class="glossary" style="margin-top: 0.3in;"><b>Honesty notes:</b> Binance/Bybit futures are geo-blocked for US accounts — Gate.io supplies positioning data, disclosed. The execution venue's perpetual contracts launched mid-2025; earlier short-leg funding uses a disclosed proxy series.</div>
+  <div class="cite"><b>Grounded in:</b> At macro extremes crypto trades as a high-beta risk asset, not a haven — Conlon, Corbet &amp; McGee 2020.</div>
+  <div class="footer">PRISM · 6</div>
+</section>
+<!-- ================================================= 6 · THE THREE BOOKS -->
+<section class="slide roomy-rows books6">
+  <div class="crumb"><span>DATA</span><span class="on">BOOKS</span><span>REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · THE THREE BOOKS</div>
+    <h1 class="t">What each book actually watches</h1>
+    <div class="context">Every signal is normalized to the same scale and must earn its place: measured predictive power, low correlation with everything already in the book</div>
+  </div>
+  <div class="cols">
+    <div class="col card">
+      <b style="color: var(--accent);">TF — Trend</b>
+      <div class="body"><b>The bet:</b> What's moving keeps moving — when the move is confirmed.<br><br>
+      · One-week and one-month price momentum<br>
+      · Rising open interest — new money behind the move<br>
+      · Market breadth, and bitcoin's lead on the alts<br><br><b>Trades:</b> All 18 assets, long-side weighted — crypto's short side mean-reverts.</div>
+    </div>
+    <div class="col card amber">
+      <b style="color: var(--amber);">CT — Contrarian</b>
+      <div class="body"><b>The bet:</b> Panic and euphoria overshoot — fade the extremes, once they start turning.<br><br>
+      · On-chain valuation stretched vs what holders paid<br>
+      · Funding at panic levels; liquidation cascades<br>
+      · Options-implied fear (DVOL) at extremes<br><br><b>Trades:</b> Concentrated in BTC and ETH, where on-chain and options data run deepest.</div>
+    </div>
+    <div class="col card pos">
+      <b style="color: var(--pos);">FC — Carry</b>
+      <div class="body"><b>The bet:</b> Collect the leverage fee where it is richest and steadiest.<br><br>
+      · Funding rich <i>relative to peers</i> — the core trade<br>
+      · Persistence and stability of the income stream<br>
+      · Variance risk premium — when carry is fragile<br><br><b>Trades:</b> Mostly short perpetuals where funding is richest; direction offsets at the portfolio level, not per asset.</div>
+    </div>
+  </div>
+  <div class="rulebar" style="margin-top: 0.3in;"><b>Kept honest:</b> Weak or redundant signals are ablated and logged, not quietly kept — 11 signals across the three books were killed by the evidence. Full signal tables, kill reasons, and the math: appendix A3–A6.</div>
+  <div class="cite"><b>Grounded in:</b> Fast crypto momentum (1–4 wk) — Dobrynskaya 2023; Han, Kang &amp; Ryu 2024. Open interest is informative for returns — Hong &amp; Yogo 2012. Bitcoin leads alts via gradual information diffusion — Hong &amp; Stein 1999. Cross-sectional carry — Koijen et al. 2018. Long-tilt (crypto's short side is weaker) — Israel &amp; Moskowitz 2013.</div>
+  <div class="footer">PRISM · 7</div>
+</section>
+<!-- =========================================================== 7 · REGIME -->
+<section class="slide roomy-rows regime8">
+  <div class="crumb"><span>DATA</span><span>BOOKS</span><span class="on">REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · REGIME LAYER</div>
+    <h1 class="t">The regime layer decides who holds the pen</h1>
+    <div class="context">Markets behave differently in different states — so the strategy first asks which state it is in. Two classifiers vote; neither ever sees the future</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 1.1;">
+      <div class="accent-row"><b>Rule-based gate</b><br><span>Trend strength + volatility ratio + breadth → a simple, auditable {trend/chop/stress} vote.</span></div>
+      <div class="accent-row"><b>Hidden Markov model</b><br><span>A 3-state statistical classifier on five market-wide features, refit monthly on rolling windows only.</span></div>
+      <div class="accent-row"><b>Changepoint alarm (BOCPD)</b><br><span>An early-warning probability that the current regime just broke.</span></div>
+      <div class="accent-row"><b>Blend</b><br><span>The statistical model leads; the simple rule is its safety net when they disagree.</span></div>
+    </div>
+    <div class="col">
+      <div style="text-align:center; margin-bottom: 0.3in; font-size: 11.5pt;">Authority = matrix × regime probabilities — a continuous blend, not a switch</div>
+      <table class="roomier">
+        <tr><th>Authority matrix</th><th class="num">Trending</th><th class="num">Choppy</th><th class="num">Stress</th></tr>
+        <tr><td><b>TF — Trend</b></td><td class="num" style="background:#DBEAFE;font-weight:700;">1.20</td><td class="num">0.50</td><td class="num">0.30</td></tr>
+        <tr><td><b>CT — Contrarian</b></td><td class="num">0.60</td><td class="num" style="background:#FEF3C7;font-weight:700;">1.10</td><td class="num" style="background:#FEE2E2;font-weight:700;">1.20</td></tr>
+        <tr><td><b>FC — Carry</b></td><td class="num">0.90</td><td class="num">1.00</td><td class="num">0.80</td></tr>
+      </table>
+      <div class="card" style="margin-top: 0.3in; padding: 0.2in 0.24in;">
+        <b>Locked by design — defensible four ways:</b>
+        <div class="body" style="font-size: 10.6pt; line-height: 1.42;">
+          <b>1</b> Set from first principles, never fit to returns — so it stays out of the trial count that overfitting corrections penalize.<br>
+          <b>2</b> The literature-recommended design at this scale: fixed templates blended by regime probability <span style="color:var(--muted);">(Nystrup et al. 2016; Agakishiev et al. 2025)</span>.<br>
+          <b>3</b> I tried tuning it — redistributing authority on IC-decay evidence doubled overfitting probability <span style="color:var(--muted);">(PBO 0.25 → 0.50)</span> and the cross-validation sub-intervals disagreed, so I reverted.<br>
+          <b>4</b> The data overrides the prior anyway: each cell is multiplied by the book's demonstrated skill (causal IC, floored at zero), so a wrong prior self-corrects per asset. Full rationale: appendix A7.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">PRISM · 8</div>
+</section>
+<!-- ======================================================= 8 · HMM STATES -->
+<section class="slide roomy-rows states8">
+  <div class="crumb"><span>DATA</span><span>BOOKS</span><span class="on">REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · REGIME LAYER</div>
+    <h1 class="t">What the three states actually are</h1>
+    <div class="context">The classifier sees only statistics — here is what each state means on the ground, and who gets the pen in each</div>
+  </div>
+  <div class="cols">
+    <div class="col card" style="border-left-color: var(--accent);">
+      <b style="color: var(--accent);">TRENDING — the orderly market</b>
+      <div class="body">
+        <b>Signature:</b> Lowest variance; moves persist — yesterday predicts today.<br><br>
+        <b>Looks like:</b> Risk-on, herding works. Think 2021, or the 2024 ETF rally.<br><br>
+        <b>Who holds the pen:</b> Trend ×1.20. Contrarian muted to ×0.60 — don't fade a healthy trend.
+      </div>
+    </div>
+    <div class="col card amber">
+      <b style="color: var(--amber);">CHOPPY — the two-way market</b>
+      <div class="body">
+        <b>Signature:</b> Mid variance; moves reverse instead of persisting.<br><br>
+        <b>Looks like:</b> Range-bound battles; breakouts fail. Think mid-2023.<br><br>
+        <b>Who holds the pen:</b> Contrarian ×1.10. Trend cut to ×0.50; carry collects its full income at ×1.00.
+      </div>
+    </div>
+    <div class="col card" style="border-left-color: var(--stress);">
+      <b style="color: var(--stress);">STRESS — the forced market</b>
+      <div class="body">
+        <b>Signature:</b> Highest variance; violent, mostly negative returns; correlations go to one.<br><br>
+        <b>Looks like:</b> Forced sellers, vanishing liquidity. Think March 2020, LUNA, FTX.<br><br>
+        <b>Who holds the pen:</b> Contrarian ×1.20 — capitulation is its best signal. Trend ×0.30; carry trimmed to ×0.80.
+      </div>
+    </div>
+  </div>
+  <div class="rulebar" style="margin-top: 0.3in;"><b>Tempo:</b> Stress also slows the trading cadence — the CUSUM change-detector's rebalance threshold widens from 0.06 to 0.08, so the book de-risks once and holds rather than churning through a crash.</div>
+  <div class="cite"><b>Grounded in:</b> Momentum concentrates in sustained up-regimes while moves reverse in choppy and stressed states — Kogan et al. 2024; state-transition study 2025. In stress, asset correlations rise toward one (downside correlations) — Ang &amp; Chen 2002.</div>
+  <div class="footer">PRISM · 9</div>
+</section>
+<!-- ====================================================== 9 · COMBINATION -->
+<section class="slide roomy-rows">
+  <div class="crumb"><span>DATA</span><span>BOOKS</span><span>REGIME</span><span class="on">COMBINE</span><span>SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · THE ENSEMBLE</div>
+    <h1 class="t">Three weak learners, one strong forecast</h1>
+    <div class="context">No single book is strong — each predicts only weakly. The design's contribution is the combination: three near-uncorrelated learners routed into one forecast by which has edge in the current regime and which has demonstrated skill on the asset</div>
+  </div>
+  <div class="mathblock">
+    <div style="text-align:center; font-size: 14pt; font-weight: 700; color: var(--mint);">Net forecast&ensp;=&ensp;regime authority&ensp;×&ensp;demonstrated skill&ensp;×&ensp;book signal</div>
+    <div class="mathnote" style="margin-top: 0.14in; font-size: 11pt; line-height: 1.55;"><b>Why it works — the Fundamental Law of Active Management:</b> Sharpe ≈ IC × √breadth. Three books each with an information coefficient near 0.05, spread across ≈ 936 weekly bets (18 assets × 52 weeks), reach a Sharpe ceiling near 1.5 — a height no single signal reaches alone.<br><br>Skill is each book's measured IC on that asset, computed only from data available at the time, refit monthly, floored at zero. In stress, a +0.8 trend signal at authority 0.30 and skill 0.05 contributes only +0.012 — the wrong book is muted before sizing sees it. Full notation: appendix A6.</div>
+  </div>
+  <div class="cols">
+    <div class="col">
+      <div class="accent-row"><b>Deliberately weak components</b><br><span>Each book is individually near-useless — an IC around 0.05. The edge is the architecture that combines them, not any single signal.</span></div>
+      <div class="accent-row"><b>Routed, not blended — the novelty</b><br><span>Most ensembles fix the combination weights. PRISM sets each book's authority by the current regime <i>and</i> by its demonstrated skill on each asset — both computed only from past data.</span></div>
+    </div>
+    <div class="col">
+      <div class="accent-row"><b>Not every learner gets a vote</b><br><span>A book whose measured skill on an asset stays below the floor (total IC &lt; 0.08) does not trade it — capital routes only where a book has actually predicted.</span></div>
+      <div class="accent-row"><b>And the skill estimate is audited</b><br><span>Estimating skill over the whole sample rather than causally was a lookahead leak I found in my own pipeline, and corrected (appendix A1).</span></div>
+    </div>
+  </div>
+  <div class="cite"><b>Grounded in:</b> The breadth argument — Sharpe ≈ IC × √breadth — is the Fundamental Law of Active Management: Grinold 1989; Grinold &amp; Kahn 1999.</div>
+  <div class="footer">PRISM · 10</div>
+</section>
+<!-- ===================================================== 10 · CONSTRUCTION -->
+<section class="slide roomy-rows construction">
+  <div class="crumb"><span>DATA</span><span>BOOKS</span><span>REGIME</span><span>COMBINE</span><span class="on">SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · PORTFOLIO CONSTRUCTION</div>
+    <h1 class="t">Size to risk, not to conviction alone</h1>
+    <div class="context">Every position is scaled so the whole portfolio targets a constant level of risk — conviction picks direction; risk decides the amount</div>
+  </div>
+  <div class="mathblock">
+    <div style="text-align:center; font-size: 13.5pt; font-weight: 700; color: var(--mint);">Position&ensp;=&ensp;forecast&ensp;×&ensp;conviction&ensp;×&ensp;risk budget&ensp;÷&ensp;asset volatility&ensp;(with a √N diversification credit)</div>
+    <div class="mathnote" style="margin-top: 0.14in;">Full formulas, including the range-based volatility estimator: appendix A6.</div>
+  </div>
+  <div class="cols">
+    <div class="col">
+      <div class="accent-row"><b>What √N assumes — and what corrects it</b><br><span>√N credits the positions for diversifying each other. Crypto crashes together, so correlation shrinkage (Ledoit–Wolf) claws the credit back when it isn't earned.</span></div>
+      <div class="accent-row"><b>Volatility from the whole day, not one print</b><br><span>Risk is measured from daily high–low ranges (Parkinson) — crypto never closes, and the range estimator is ≈ 5× more statistically efficient than close-to-close, so a short window already yields a stable, current risk read.</span></div>
+      <div class="accent-row"><b>Trade on events, not the calendar</b><br><span>Rebalances are weekly but gated by a statistical change detector (CUSUM): fewer pointless trades, lower costs.</span></div>
+    </div>
+    <div class="col">
+      <div class="accent-row"><b>Hard caps, not preferences</b><br><span>A 30% per-asset cap and a 2× gross-leverage ceiling are enforced on the finished weights — no single name, and no total exposure, can quietly dominate the book.</span></div>
+      <div class="accent-row"><b>Long/short by construction</b><br><span>Net crypto exposure hovers near zero (appendix A2): the long and short books offset, so returns come from selection and timing, not a hidden long bias.</span></div>
+      <div class="accent-row" style="border-left-color: var(--neg);"><b>Risk overlays on top</b><br><span>Drawdown-triggered de-risking and a −25% kill switch act on the realized book — the seatbelt is not part of the engine.</span></div>
+    </div>
+  </div>
+  <div class="cite"><b>Grounded in:</b> Range-based (Parkinson) volatility, ≈5× more efficient than close-to-close — Parkinson 1980. Covariance shrinkage — Ledoit &amp; Wolf 2004. Risk-targeted, forecast-scaled sizing — Carver 2015.</div>
+  <div class="footer">PRISM · 11</div>
+</section>
+<!-- ============================================================ 11 · COSTS -->
+<section class="slide">
+  <div class="crumb"><span>DATA</span><span>BOOKS</span><span>REGIME</span><span>COMBINE</span><span>SIZE</span><span class="on">COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · COSTS</div>
+    <h1 class="t">Costs are a design constraint, not an afterthought</h1>
+    <div class="context">Per-asset round-trip costs (10bps for BTC/ETH, up to 40bps for thin alts) plus funding on every short leg · every number in this deck is net of 1× costs</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 1.6;">
+      <div class="fig" style="height: 5.1in;"><img src="figures/f08_cost_sensitivity.png"></div>
+    </div>
+    <div class="col" style="display: flex; flex-direction: column; justify-content: center;">
+      <div class="accent-row"><b>What this chart says</b><br><span>Each point re-runs the full backtest with costs scaled by the multiplier.</span></div>
+      <div class="accent-row"><b>The drag we already pay</b><br><span>≈ 0.24 Sharpe from frictionless to 1× — already inside every headline number.</span></div>
+      <div class="accent-row"><b>The stress test</b><br><span>Even at 3× modeled costs the strategy stays clearly positive.</span></div>
+      <div class="accent-row"><b>The caveat</b><br><span>Slippage on thin alts is the weakest assumption — a live forward test would measure it for real.</span></div>
+    </div>
+  </div>
+  <div class="glossary"><b>Basis:</b> Each point re-runs the full backtest on data through May 2026; 1× Sharpe 1.37. Funding carry on the short legs is unaffected by the cost multiplier.</div>
+  <div class="footer">PRISM · 12</div>
+</section>
+<!-- ========================================================== 13 · RESULTS -->
+<section class="slide roomy-rows headline12">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · HEADLINE</div>
+    <h1 class="t">The headline: Sharpe 1.37, max drawdown −19%</h1>
+    <div class="context">2020–2026 daily backtest sampled weekly · 18 assets · causal IC routing · all costs included · 330 weekly observations through May 2026</div>
+  </div>
+  <div class="cols" style="height: 5.05in;">
+    <div class="col" style="flex: 1.15; display: flex; flex-direction: column; justify-content: space-between;">
+      <div class="hero"><div class="v blue">1.37</div><div class="d"><b>Annualized Sharpe</b> — return per unit of risk. Bitcoin buy-and-hold managed 0.56 over the same weeks (2020-02 → 2026-05, aligned).</div></div>
+      <div class="hero"><div class="v blue">33%</div><div class="d"><b>Compound annual growth</b> — at the configured risk budget. The level moves with leverage; the efficiency is the point.</div></div>
+      <div class="hero"><div class="v blue">−19%</div><div class="d"><b>Maximum drawdown</b> — the worst peak-to-trough loss of the backtest, through a −65% bitcoin bear market. Calmar (growth ÷ drawdown) 1.8.</div></div>
+    </div>
+    <div class="col" style="display: flex; flex-direction: column; justify-content: center;">
+      <div class="card">
+        <b>Read this number the way we do:</b>
+        <div class="body">It is <b>one in-sample path</b> of ≈ 330 weekly observations — at that sample size, a Sharpe below ≈ 1.0 isn't reliably detectable (power analysis at n ≈ 200). So the slides that follow do the real work — the realized equity curve and its bootstrap distribution, then out-of-sample tests, benchmark regressions, and the signal-level statistics underneath.</div>
+      </div>
+    </div>
+  </div>
+  <div class="cite"><b>Grounded in:</b> Sharpe-ratio sampling distribution and minimum detectable Sharpe at finite <i>n</i> — Lo 2002.</div>
+  <div class="footer">PRISM · 13</div>
+</section>
+<!-- ================================================= 22 · A2 EQUITY CURVE -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · EQUITY CURVE</div>
+    <h1 class="t">The equity curve, full sample</h1>
+    <div class="context">Daily mark-to-market NAV, 2020 → May 2026 · 18 assets · all costs included · the headline Sharpe 1.37 and −19% max drawdown are this curve sampled weekly</div>
+  </div>
+  <div class="fig" style="height: 4.5in;"><img src="figures/f01_equity_curve.png"></div>
+  <div class="glossary"><b>How to read it:</b> One realized path — the headline numbers are this curve's summary statistics, and the bootstrap on the next page turns this single path into a distribution. The flat-to-up stretch through 2022 is the strategy holding its own while bitcoin fell ~65%.</div>
+  <div class="footer">PRISM · 14</div>
+</section>
+<!-- ==================================================== 23 · A3 BOOTSTRAP -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · DISTRIBUTION</div>
+    <h1 class="t">The Sharpe as a distribution, not a number</h1>
+    <div class="context">10,000 block-bootstrap resamples (6-week blocks preserve autocorrelation) · full sample through May 2026 · 95% CI ≈ [0.66, 2.08] — the interval excludes zero, and we plan against the lower bound, not the center</div>
+  </div>
+  <div class="fig" style="height: 4.75in;"><img src="figures/f10_bootstrap.png"></div>
+  <div class="glossary"><b>How to read it:</b> The point estimate is one draw from this distribution, not a fact. The planning number is the 2.5th percentile — ≈ 0.66 here. Leverage, drawdown expectations, and the decision to deploy at all are set against the lower bound, never the center.</div>
+  <div class="footer">PRISM · 15</div>
+</section>
+<!-- ============================================================ 13 · WFCV -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · WALK-FORWARD</div>
+    <h1 class="t">Out of sample: positive in bear, recovery, and bull</h1>
+    <div class="context">Walk-forward = train on the past, trade next year blind, roll forward — 18-asset universe, full sample through May 2026. All five OOS folds positive across bear, recovery, and bull; 2022 stands out — BTC fell ~65%, the strategy made +32% OOS.</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 1;">
+      <div class="fig" style="height: 4.35in;"><img src="figures/f05_wfcv_folds.png"></div>
+    </div>
+    <div class="col" style="flex: 1.4;">
+      <table class="roomy">
+        <tr><th style="width: 27%;"></th><th class="num">2022</th><th class="num">2023</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026 YTD*</th></tr>
+        <tr><td><b>OOS Sharpe</b></td><td class="num"><b>+1.61</b></td><td class="num"><b>+2.04</b></td><td class="num"><b>+1.50</b></td><td class="num"><b>+1.19</b></td><td class="num"><b>+1.51</b></td></tr>
+        <tr><td>OOS CAGR</td><td class="num">+32.4%</td><td class="num">+60.9%</td><td class="num">+28.8%</td><td class="num">+17.7%</td><td class="num">+20.8%</td></tr>
+        <tr><td>Max drawdown</td><td class="num">−8.5%</td><td class="num">−10.0%</td><td class="num">−12.1%</td><td class="num">−10.3%</td><td class="num">−6.3%</td></tr>
+        <tr><td>Sortino</td><td class="num">+3.03</td><td class="num">+4.54</td><td class="num">+2.34</td><td class="num">+1.50</td><td class="num">+2.94</td></tr>
+        <tr><td>Calmar</td><td class="num">+5.08</td><td class="num">+7.60</td><td class="num">+2.60</td><td class="num">+2.23</td><td class="num">+4.05</td></tr>
+        <tr><td>Jensen α (BTC)</td><td class="num">+18%</td><td class="num">+60%</td><td class="num">+19%</td><td class="num">+12%</td><td class="num">+16%</td></tr>
+        <tr><td>Beta (BTC)</td><td class="num">−0.07</td><td class="num">−0.14</td><td class="num">+0.04</td><td class="num">−0.05</td><td class="num">+0.02</td></tr>
+        <tr><td>Hit rate</td><td class="num">62%</td><td class="num">53%</td><td class="num">60%</td><td class="num">60%</td><td class="num">50%</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="glossary" style="margin-top: 0.2in;"><b>Basis:</b> 18-asset walk-forward, full sample through May 2026 — expanding-window OOS, each fold trains only on prior years, costs included. All five folds positive. *2026 YTD: partial year, 24 weekly observations, train 2020–2025. <b>Method:</b> expanding-window walk-forward (López de Prado 2018).</div>
+  <div class="footer">PRISM · 16</div>
+</section>
+<!-- ======================================================= 14 · CHARACTER -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · CHARACTER</div>
+    <h1 class="t">A diversifier: alpha without the beta</h1>
+    <div class="context">Walk-forward, 18-asset universe, every fold 2022→2026 · alpha = return left after removing benchmark exposure · beta = sensitivity to the benchmark · capture = how much of the benchmark's moves it participates in</div>
+  </div>
+  <div class="fig" style="height: 4.68in;"><img src="figures/f09_alpha_character.png"></div>
+  <div class="glossary"><b>Why this matters:</b> Positive alpha against <i>both</i> BTC and the S&amp;P in all five folds, with <b>BTC beta near zero every year</b> (|β| ≤ 0.15) and negative down-capture — it largely sits out crypto crashes. <b>Honest caveats:</b> the 24-week 2026 stub (*) shows a higher, noisier S&amp;P beta (≈ 0.48) — flagged, not smoothed; and it sits out most of the up-moves too — a diversifier, not a bull-market vehicle. <b>Method:</b> Jensen's α — return after removing benchmark exposure — Jensen 1968.</div>
+  <div class="footer">PRISM · 17</div>
+</section>
+<!-- ===================================================== 15 · ALPHA STATS -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · STATISTICS</div>
+    <h1 class="t">The alpha is statistically real</h1>
+    <div class="context">Full sample 2020 → May 2026 · 330 weekly observations, costs included · all t-statistics are Newey–West (robust to autocorrelated, overlapping returns)</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 0.85;">
+      <div class="fig" style="height: 4.95in;"><img src="figures/f14_quintiles.png"></div>
+    </div>
+    <div class="col" style="flex: 1.3;">
+      <table>
+        <tr><th style="width: 34%;">Statistic</th><th style="width: 22%;">Value</th><th>Detail</th></tr>
+        <tr><td>Sharpe (ann., weekly)</td><td class="num"><b>1.37</b></td><td>\( t_{NW} = +3.81 \)</td></tr>
+        <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.97%</b></td><td>P(true Sharpe &gt; 1.0) = 81.9% · adjusts for skew, fat tails, sample length</td></tr>
+        <tr><td>Jensen \( \alpha \) vs BTC</td><td class="num"><b>+22%/yr</b></td><td>\( t_{NW} = +3.09 \) · \( \beta = 0.05 \) · \( R^2 = 0.02 \)</td></tr>
+        <tr><td>Jensen \( \alpha \) vs SPY</td><td class="num"><b>+23%/yr</b></td><td>\( t_{NW} = +3.18 \) · \( \beta = 0.05 \) · \( R^2 = 0.002 \)</td></tr>
+        <tr><td>Q5−Q1 forecast spread</td><td class="num"><b>+0.72%/7d</b></td><td>\( t_{NW} = +2.50 \) over 2,380 days</td></tr>
+        <tr><td>Skew / excess kurtosis</td><td class="num"><b>+0.11 / +2.5</b></td><td>Mildly right-tailed, clearly fat-tailed — not normal</td></tr>
+        <tr><td>Hit rate (weekly)</td><td class="num"><b>58.8%</b></td><td>Below the 60% red-flag line — short of the overfit zone, not suspiciously high</td></tr>
+        <tr><td>VaR / CVaR (95%, weekly)</td><td class="num"><b>−3.3% / −5.7%</b></td><td>One week in twenty loses more than 3.3%; those weeks average −5.7%</td></tr>
+        <tr><td>DSR @ 200 trials</td><td class="num"><b>p &lt; 0.001</b></td><td>Assessed at \( \sigma_{SR}=0.3 \); the test fails if trial dispersion reaches \( \sigma_{SR} \ge 0.5 \) — reported, not hidden</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="glossary"><b>Acronyms:</b> PSR / DSR — the odds the Sharpe is real after accounting for non-normal returns and for how many strategies were tried (Bailey &amp; López de Prado 2012, 2014). \(t_{NW}\) — Newey &amp; West 1987 autocorrelation-robust standard errors. \(R^2\) — how much of the strategy the benchmark explains: here, almost none.</div>
+  <div class="footer">PRISM · 18</div>
+</section>
+<!-- ===================================================== 16 · SIGNAL STATS -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · SIGNAL LEVEL</div>
+    <h1 class="t">At the signal level: small, honest IC, lifted by breadth</h1>
+    <div class="context">IC (information coefficient) = how well today's signal ranks tomorrow's returns. This is the measured proof behind the ensemble: the weak learners really are weak — average |IC| ≈ 0.05, worthless alone — and breadth (≈ 936 weekly bets) compounds them to the Sharpe ceiling near 1.5 that the Fundamental Law promises (appendix A6)</div>
+  </div>
+  <div class="fig full"><img src="figures/f13_signal_stats.png"></div>
+  <div class="footer">PRISM · 19</div>
+</section>
+<!-- ================================================= 17b · STABILITY -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">03 · ROBUSTNESS · STABILITY</div>
+    <h1 class="t">Broad-based — across regimes and across time</h1>
+    <div class="context">Two cuts the headline Sharpe hides: the result is net positive in every market state, and the rolling one-year Sharpe is positive in almost every window — it is not one regime, and not one period</div>
+  </div>
+  <div class="cols">
+    <div class="col"><div class="fig" style="height: 4.0in;"><img src="figures/f17_regime_perf.png"></div></div>
+    <div class="col"><div class="fig" style="height: 4.0in;"><img src="figures/f18_rolling_sharpe.png"></div></div>
+  </div>
+  <div class="glossary"><b>Read it:</b> the left panel is an in-sample decomposition of the same 1.37 aggregate — strongest in trending (the trend book leads), still net positive through stress (it de-risks; the contrarian book carries it). The right panel covers 279 overlapping one-year windows: 99% are positive, 90% above the 0.5 planning floor.</div>
+  <div class="footer">PRISM · 20</div>
+</section>
+<!-- ================================================= 17c · INTEGRITY -->
+<section class="slide roomy-rows">
+  <div class="hdr">
+    <div class="kicker">03 · ROBUSTNESS · INTEGRITY</div>
+    <h1 class="t">The diagnostics a desk actually checks</h1>
+    <div class="context">Beyond the headline: the signatures that separate a real edge from a fitted one, and the implementation realities of trading it</div>
+  </div>
+  <div class="cols" style="margin-top: 0.1in;">
+    <div class="col">
+      <div class="accent-row"><b>Out-of-sample ≥ in-sample</b><br><span>The walk-forward out-of-sample mean-fold Sharpe (1.57) is not lower than the full-sample figure (1.37) — the opposite of an overfitting signature, where out-of-sample decays.</span></div>
+      <div class="accent-row"><b>Honest marks</b><br><span>Weekly-return autocorrelation is ≈ 0 (−0.03): no smoothing or stale pricing is inflating the Sharpe. The returns are genuinely marked to market.</span></div>
+      <div class="accent-row"><b>Return quality</b><br><span>Profit factor 1.78, 71% of months positive; mildly right-skewed but genuinely fat-tailed (excess kurtosis 2.5) — reported, not assumed normal.</span></div>
+    </div>
+    <div class="col">
+      <div class="accent-row"><b>Market-neutral, conservatively levered</b><br><span>Net crypto exposure averages ±0.17; gross averages 0.53× and never breaches the 2× cap — returns come from selection, not a hidden long.</span></div>
+      <div class="accent-row"><b>Honest about the pain</b><br><span>Maximum drawdown −19%, with one stretch roughly 42 weeks underwater. Shallow for crypto, but shown plainly.</span></div>
+      <div class="accent-row" style="border-left-color: var(--pos);"><b>It trades actively — and pays for it</b><br><span>Turnover is high; every number is already net of cost, and the result stays clearly positive at 3× modeled cost (slide 12).</span></div>
+    </div>
+  </div>
+  <div class="rulebar" style="margin-top: 0.22in;"><b>Bottom line:</b> these are the unglamorous checks that separate a real edge from a fitted one — present here in full, with the cost of trading it already inside every number you have seen.</div>
+  <div class="cite"><b>Grounded in:</b> Serial correlation / stale marks inflate the Sharpe (here ≈ 0, so they do not) — Getmansky, Lo &amp; Makarov 2004; Lo 2002. Out-of-sample decay as the overfitting signature — López de Prado 2018; Bailey et al. 2017.</div>
+  <div class="footer">PRISM · 21</div>
+</section>
+<!-- ======================================================= 17 · VALIDATION -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">03 · ROBUSTNESS · VALIDATION</div>
+    <h1 class="t">How we tried to kill it</h1>
+    <div class="context">Each method attacks a different way a backtest can lie — on data through May 2026 the strategy clears all six, and we show where each one would break</div>
+  </div>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.24in;">
+    <div class="card"><b>Combinatorial purged CV (CPCV) <span class="pill pass">15/15</span></b>
+      <div class="body">Slice the sample into 6 blocks; train on 4, test on 2, with purge and embargo so nothing leaks across. All 15 combinations profitable out-of-sample — mean OOS Sharpe 1.36, essentially the in-sample headline.</div></div>
+    <div class="card"><b>Walk-forward <span class="pill pass">5/5 years</span></b>
+      <div class="body">Fit only on the past, trade the next year blind, roll forward. Five folds 2022→2026, every one positive — mean fold Sharpe 1.57 (slide 16).</div></div>
+    <div class="card"><b>Block bootstrap <span class="pill pass">CI &gt; 0</span></b>
+      <div class="body">Resample the weekly returns 10,000 times to get a full Sharpe distribution. The 95% interval is [0.66, 2.08] — and 0.66 is the number we actually plan around.</div></div>
+    <div class="card"><b>Deflated Sharpe (DSR) <span class="pill pass">p &lt; 0.001</span></b>
+      <div class="body">Try enough configurations and the best looks good by luck alone — DSR corrects for that. Assessed at 200 trials (above the 183 logged) and a trial-dispersion assumption σ = 0.3; passes at p &lt; 0.001, but fails if dispersion reaches σ ≥ 0.5 — reported, not hidden.</div></div>
+    <div class="card"><b>Overfitting probability (PBO) <span class="pill pass">0.25</span></b>
+      <div class="body">How often the in-sample winner flops out-of-sample. Ours is 0.25, inside our strict 0.30 bar (common threshold 0.50) — but it is the tightest of the six gates, sensitive to bull-vs-bear period composition rather than parameter tuning, so we flag it as the weakest link.</div></div>
+    <div class="card"><b>Live forward test <span class="pill sealed">UNSEEN</span></b>
+      <div class="body">The one read that can't be curve-fit after the fact: the strategy is built to trade unseen weeks in a live brokerage setup (zero capital). A clean live-vs-model tracking record is the gate before any real capital — see slide 25.</div></div>
+  </div>
+  <div class="rulebar" style="margin-top: 0.16in;"><b>Bottom line:</b> Six independent stress tests on data through May 2026 — the strategy clears all six, PBO by the narrowest margin. Each test's breaking point is shown, not hidden (slide 15).</div>
+  <div class="cite"><b>Grounded in:</b> CPCV with purge &amp; embargo — López de Prado 2018 · PBO via CSCV — Bailey et al. 2017 · deflated Sharpe — Bailey &amp; López de Prado 2014 · block bootstrap — Politis &amp; Romano 1994. Full forms: appendix A8.</div>
+  <div class="footer">PRISM · 22</div>
+</section>
+<!-- ================================================ 18 · PM ALLOCATION -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">04 · PM VIEW · ALLOCATION</div>
+    <h1 class="t">What it adds to a book you already run</h1>
+    <div class="context">Sleeve percentages are risk-budget arithmetic, not a capacity claim — read the <i>levels</i> as illustrative. The robust finding is the <i>diversification mechanics</i>: corr +0.16 to BTC, +0.05 to SPY, −0.02 to bonds (AGG)</div>
+  </div>
+  <div class="fig" style="height: 4.5in;"><img src="figures/f16_pm_blend.png"></div>
+  <div class="glossary"><b>Method:</b> Weekly-rebalanced blends, frictionless at the blend layer (PRISM input is already net of costs; benchmarks are plain price series). All Sharpes on log weekly returns (mean/std·√52, no rf) — one convention with the rest of the deck (PRISM 1.37, BTC 0.56). <b>Tail honesty:</b> PRISM's median in BTC's six worst weeks was −1.6%, its worst −4.2%. The +0.2% mean is carried by one +9.6% week. The claim: <i>shallow, roughly uncorrelated losses in crashes</i> — not profits in crashes.</div>
+  <div class="footer">PRISM · 23</div>
+</section>
+<!-- ================================================= 19b · THE BUILD -->
+<section class="slide fullstack">
+  <div class="hdr">
+    <div class="kicker">05 · CLOSE · THE FULL STACK</div>
+    <h1 class="t">From idea to live execution — I built every layer</h1>
+    <div class="context">This is not a notebook backtest. The same project spans data ingestion through a live trading platform — the research and the infrastructure to run it</div>
+  </div>
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.34in; margin-top: 0.6in;">
+    <div class="card"><b>1 · Data layer</b><div class="body">11 sources ingested asynchronously; point-in-time universe; gap, volume, and staleness integrity checks.</div></div>
+    <div class="card"><b>2 · Signal library</b><div class="body">Three books, roughly 30 signals designed; each normalized and gated on orthogonality and information coefficient.</div></div>
+    <div class="card"><b>3 · Regime model</b><div class="body">Rule gate plus a three-state HMM and a Bayesian changepoint detector; monthly causal refit.</div></div>
+    <div class="card"><b>4 · Construction</b><div class="body">Volatility targeting, Ledoit–Wolf shrinkage, range-based vol, hard caps, change-detector cadence.</div></div>
+    <div class="card"><b>5 · Validation</b><div class="body">CPCV, walk-forward, PBO, deflated Sharpe, bootstrap — built once as a reusable framework.</div></div>
+    <div class="card pos"><b>6 · Live platform</b><div class="body">TWAP execution, exchange reconciliation with a kill switch, hourly monitoring, a streaming dashboard.</div></div>
+  </div>
+  <div class="rulebar" style="margin-top: 0.5in;"><b>The point:</b> I can take an idea from raw data to live execution — Python, with performance-critical pieces in C++ — not just produce a backtest. The dashboard on the next slide is the real interface, not a mockup.</div>
+  <div class="footer">PRISM · 24</div>
+</section>
+<!-- =============================================== 19 · PLATFORM + CLOSE -->
+<section class="slide dark">
+  <div class="hdr">
+    <div class="kicker">05 · CLOSE · THE PLATFORM</div>
+    <h1 class="t">Then I built the platform to trade it</h1>
+    <div class="context">Built into my own brokerage setup for paper capital — zero real dollars at risk, and ready to run whenever I choose. Every part of the stack is real: execution, risk controls, monitoring, and a streaming dashboard</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 2.0;">
+      <div class="fig" style="height: 4.95in;"><img src="figures/dashboard_live.png"></div>
+      <div class="context" style="font-style: italic; margin-top: 0.08in; max-width: 6.4in; margin-left: auto; margin-right: auto; text-align: center;">Captured June 10, 2026 from a live paper run — mark-to-market NAV from streaming exchange prices · regime: Choppy · gross 72% · short BTC/ETH against a long book of quality alts</div>
+    </div>
+    <div class="col">
+      <div class="step"><b>Execution engine</b><div>TWAP order slicing with retry logic — target weights become exchange orders</div></div>
+      <div class="step"><b>Risk controls</b><div>Reconciliation against the exchange, a −25% hard kill switch, drawdown de-risking</div></div>
+      <div class="step"><b>Monitoring</b><div>Daily data QC and health checks — the strategy can page me before it can hurt me</div></div>
+      <div class="step"><b>Live dashboard</b><div>Streaming prices, real-time P&amp;L, regime and risk state — the screenshot is the real interface, not a mockup</div></div>
+      <div style="margin-top: 0.18in; font-size: 10.5pt; line-height: 1.45; color: var(--ice);">
+        <b style="color:#fff;">Why paper first:</b> The gate is four-plus clean weeks of live-vs-model tracking — in practice a full quarter. A paper forward test is the unbiased read, and the next step from here. Only a clean tracking record would let real capital follow.</div>
+      <div style="margin-top: 0.16in; font-size: 9.5pt; color: var(--ice2);">
+        Drew Verzino · drew.verzino@gmail.com</div>
+    </div>
+  </div>
+  <div class="footer">PRISM · 25</div>
+</section>
+<!-- ========================================================== 20 · APPENDIX -->
+<section class="slide dark">
+  <div style="margin-top: 1.9in;">
+    <div class="kicker">PRISM · APPENDIX</div>
+    <div class="title-name" style="margin-top: 0.12in;">Appendix</div>
+    <div style="font-size: 14pt; color: var(--ice); margin-top: 0.3in;">
+      Research process — the documented search<br>A1 The lookahead audit · A2 Exposure mechanics · A3–A5 The books in full<br>A6 The math · A7 How the regime weights are set · A8 References</div>
+  </div>
+  <div class="footer">PRISM · 26</div>
+</section>
+<!-- ================================================ 12 · RESEARCH PROCESS -->
+<section class="slide roomy-rows">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · RESEARCH PROCESS</div>
+    <h1 class="t">The design was earned, not guessed</h1>
+    <div class="context">The final configuration is one survivor of a logged search — most of what I tried did not survive — and every signal in it cleared the same vetting gates before earning a place</div>
+  </div>
+  <div class="fig" style="height: 3.85in;"><img src="figures/f07_iteration_funnel.png"></div>
+  <div class="cols" style="margin-top: 0.16in;">
+    <div class="col"><div class="accent-row"><b>Three vetting gates</b><br><span>Every candidate signal must clear an orthogonality check — under 0.70 rolling-IC correlation with everything already in its book — a per-asset information-coefficient screen, and an ablation test.</span></div></div>
+    <div class="col"><div class="accent-row"><b>11 signals cut by the evidence</b><br><span>Across the three books, 11 candidate signals were built, tested, and removed — each with a logged rationale (appendix A3–A5). The funnel above counts configurations; this counts signals.</span></div></div>
+    <div class="col"><div class="accent-row" style="border-left-color: var(--pos);"><b>Negatives logged, not hidden</b><br><span>Discarded experiments stay in the registry — and that count feeds the deflated-Sharpe trial correction directly, so breadth of search is paid for, not ignored.</span></div></div>
+  </div>
+  <div class="footer">PRISM · 27</div>
+</section>
+<!-- ======================================================== 21 · A1 LEAK -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A1</div>
+    <h1 class="t">The lookahead audit — finding our own bias</h1>
+    <div class="context">While building walk-forward validation, we audited every pipeline component for causality: does it ever use information from after time \(t\)?</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 0.85;">
+      <div class="fig" style="height: 5.2in;"><img src="figures/f04_bars.png"></div>
+    </div>
+    <div class="col" style="flex: 1.15;">
+      <ul style="list-style: none;">
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; border-bottom:1px solid var(--grid); font-size:10.5pt;">FeatureStore (z-scores, vol) <span class="pill pass">CAUSAL</span></li>
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; border-bottom:1px solid var(--grid); font-size:10.5pt;">Book signals (TF / CT / FC) <span class="pill pass">CAUSAL</span></li>
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; border-bottom:1px solid var(--grid); font-size:10.5pt;">HMM regime classifier <span class="pill pass">CAUSAL</span></li>
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; border-bottom:1px solid var(--grid); font-size:10.5pt;">BOCPD changepoint detector <span class="pill pass">CAUSAL</span></li>
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; border-bottom:1px solid var(--grid); font-size:10.5pt;">CUSUM event filter <span class="pill pass">CAUSAL</span></li>
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; border-bottom:1px solid var(--grid); font-size:10.5pt;">Ledoit–Wolf correlation <span class="pill pass">CAUSAL</span></li>
+        <li style="display:flex; justify-content:space-between; padding:0.085in 0; font-size:10.5pt;">IC book weights (static, full-period) <span class="pill fail">LEAKS</span></li>
+      </ul>
+      <div class="card neg" style="margin-top: 0.25in;">
+        <div class="body">The IC weights were computed over the <i>entire</i> sample — an oracle that knew on day one which books would work by year four. Replacing them with expanding-window, monthly-refit estimates cost <b>32% of the Sharpe</b> (2.00 → 1.37) — and 1.37 is the honest number every other slide reports. 956 unit tests stayed green throughout; only sequential out-of-sample validation exposed it.</div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">PRISM · 28</div>
+</section>
+<!-- ===================================================== 24 · A4 EXPOSURE -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A2</div>
+    <h1 class="t">Exposure mechanics: leverage breathes with the regime</h1>
+    <div class="context">Gross leverage (blue) and net exposure (dark) through time, regime shaded behind · full sample through May 2026. The 2× cap never binds (peak gross 1.94×). The system de-risks into stress without being told to</div>
+  </div>
+  <div class="fig" style="height: 4.62in;"><img src="figures/f11_exposure.png"></div>
+  <div class="glossary"><b>Vol-targeting doing its job:</b> When realized volatility spikes (stress, red), position sizes shrink mechanically; when trends are orderly (blue), the book extends. Net exposure hovering near zero confirms the long/short construction — the strategy's return does not come from being net long crypto.</div>
+  <div class="footer">PRISM · 29</div>
+</section>
+<!-- ===================================================== 25 · A5 TREND BOOK -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A3 · TREND BOOK</div>
+    <h1 class="t">Trend: ride herding, demand confirmation</h1>
+    <div class="context">8 features active (plus two 0.05-weight macro tilts added S32) · signals in \([-1,1]\) via \( s=\tanh(z/2) \) · long-side weighted 2× (crypto's short side mean-reverts) · IC horizon 14 days</div>
+  </div>
+  <table class="feat">
+    <tr><th>Feature</th><th>Definition</th><th>Plain English</th></tr>
+    <tr><td>TSMOM — fast</td><td>\( z\!\left(\ln P_t / P_{t-7}\right) \), 2× prior</td><td>One-week momentum: the knee-jerk move</td></tr>
+    <tr><td>TSMOM — medium</td><td>\( z\!\left(\ln P_t / P_{t-21}\right) \), 2× prior</td><td>One-month momentum: the developing trend</td></tr>
+    <tr><td>OI momentum</td><td>\( z\!\left(\Delta_{14d}\, OI\right) \), 2× prior</td><td>Rising open interest = new money entering; a trend with fuel behind it</td></tr>
+    <tr><td>BTC lead–lag</td><td>BTC 7d return, applied to alts</td><td>Bitcoin moves first; altcoins follow with a delay</td></tr>
+    <tr><td>Breadth × sign</td><td>Share of universe above 50d MA, signed by own trend</td><td>A trend confirmed by the whole market is more trustworthy than a lonely one</td></tr>
+    <tr><td>Vol dispersion</td><td>\( (\sigma_i / \bar{\sigma}) \cdot \mathrm{sign}(\text{tsmom}_{7d}) \)</td><td>Trends in unusually volatile names carry more information</td></tr>
+    <tr><td>Dealer gamma (GEX)</td><td>\( -z(\text{net dealer gamma}) \) — BTC/ETH</td><td>Short-gamma dealers amplify moves · wired, awaiting options-chain history</td></tr>
+    <tr><td>Call/put volume</td><td>\( z(\text{5d call} - \text{put volume ratio}) \) — BTC/ETH</td><td>Options order flow tilt · wired, awaiting options-chain history</td></tr>
+    <tr><td>Copper/gold ratio</td><td>12-wk momentum, \(z\)-scored — 0.05 tilt</td><td>Industrial-vs-haven metal ratio as a macro risk-appetite proxy (S32 macro tilt)</td></tr>
+    <tr><td>Credit spread</td><td>HY OAS composite, inverted — 0.05 tilt</td><td>Tightening credit = risk-on tailwind (S32 macro tilt)</td></tr>
+  </table>
+  <div class="glossary"><b>Killed by the gates</b> (weight set to zero, kept in code as evidence): <b>TSMOM-slow 63d</b> overlaps the contrarian cycle signals. <b>XSMOM 21d</b> added cross-book correlation without IC. (A GARCH vol-regime feature remains a never-activated model stub, as in the carry book.) The ablation registry is part of the audit trail, not a delete key. <b>Grounded in:</b> credit spreads forecast risk appetite and activity — Gilchrist &amp; Zakrajšek 2012.</div>
+  <div class="footer">PRISM · 30</div>
+</section>
+<!-- ============================================== 26 · A6 CONTRARIAN BOOK -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A4 · CONTRARIAN BOOK</div>
+    <h1 class="t">Contrarian: fade capitulation and euphoria</h1>
+    <div class="context">8 features active · IC horizon 21 days · the cycle anchor is transition-gated: it fires when a stretched valuation starts <i>turning</i>, not on level alone. No single reading gets to call a bottom</div>
+  </div>
+  <table class="feat roomy">
+    <tr><th>Feature</th><th>Definition</th><th>Plain English</th></tr>
+    <tr><td>MVRV stretch</td><td>\( z(\text{MVRV}) \), frac-diff 504d, transition-gated — BTC/ETH</td><td>Price vs what holders actually paid on-chain — fires only when the stretch starts turning</td></tr>
+    <tr><td>Funding extreme</td><td>\( -z\!\left(\overline{\text{funding}}_{14d}\right) \), 2× prior</td><td>When longs pay extreme funding, the crowd is levered long — fade it</td></tr>
+    <tr><td>DVOL fear</td><td>\( -z(\text{DVOL}) \), 2× prior — BTC/ETH</td><td>Expensive options = panic being paid for; fear marks bottoms</td></tr>
+    <tr><td>Liquidation cascade</td><td>\( z(\text{liq}_{long} - \text{liq}_{short}) \), 2× prior</td><td>Forced sellers are price-insensitive; after the cascade, the rebound</td></tr>
+    <tr><td>Funding divergence</td><td>\( \mathrm{xs}\big(-\overline{\text{funding}}_{14d}\big) \) cross-sectional</td><td>The asset whose funding is most negative vs peers is the most washed-out</td></tr>
+    <tr><td>Macro-stress momentum</td><td>\( -z\big((\text{VIX}_z + \text{DXY mom}_z)/2\big) \), market-wide</td><td>Dollar strength plus equity fear washes into crypto indiscriminately — lean long after the wave</td></tr>
+    <tr><td>25Δ IV skew</td><td>\( z(\text{25}\Delta\text{ put IV} - \text{call IV}) \) — BTC/ETH</td><td>Puts pricier than calls = crash protection in demand · wired, awaiting options-chain history</td></tr>
+    <tr><td>Put/call OI</td><td>\( z(\text{put OI} / \text{call OI}) \) — BTC/ETH</td><td>Put-heavy open interest = hedged panic · wired, awaiting options-chain history</td></tr>
+  </table>
+  <div class="glossary"><b>Killed by the gates:</b> <b>Fear &amp; Greed</b> had IC −0.11 at 21d; DVOL captures the same fear better. <b>OI percentile</b> was anti-predictive in bull markets (rank keeps rising). Of <b>three v2-addendum signals</b>, one fell to the suspicious-IC overfit flag, one to cross-book correlation with trend, and one to a net-negative composite. The <b>variance ratio</b> was a suspicious-IC auto-reject. Every kill is logged with its reason.</div>
+  <div class="footer">PRISM · 31</div>
+</section>
+<!-- =================================================== 27 · A7 CARRY BOOK -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A5 · CARRY BOOK</div>
+    <h1 class="t">Carry: get paid to hold the unpopular side</h1>
+    <div class="context">6 of 10 features active (three killed by the ablation gates, one model stub never activated) · IC horizon 7 days · no directional view: it selects <i>which</i> funding streams to collect and sizes positions around their fragility</div>
+  </div>
+  <table class="feat roomier">
+    <tr><th>Feature</th><th>Definition</th><th>Plain English</th></tr>
+    <tr><td>Relative funding</td><td>Cross-sectional rank of \( -\text{funding} \)</td><td>The core trade: collect from the richest streams <i>relative to peers</i>. Absolute funding belongs to the contrarian book</td></tr>
+    <tr><td>Funding persistence</td><td>\( z(\text{frac. of days same sign}) \)</td><td>A funding stream that flips daily isn't income, it's noise</td></tr>
+    <tr><td>Funding momentum</td><td>Cross-sectional rank of \( \Delta_{4w}\,\text{funding} \)</td><td>Whether the income stream is improving or decaying</td></tr>
+    <tr><td>Funding stability</td><td>\( z\!\left(1/\sigma_{\text{funding}}\right) \)</td><td>Prefer steady payers over erratic ones</td></tr>
+    <tr><td>Variance risk premium</td><td>\( z(\text{DVOL} - \text{realized vol}) \) — BTC/ETH</td><td>Implied minus realized: how much insurance premium the market pays</td></tr>
+    <tr><td>IV term structure</td><td>\( -z(\text{near IV} - \text{far IV}) \) — BTC/ETH</td><td>Inverted vol curves mark stress · wired, awaiting options-chain history</td></tr>
+  </table>
+  <div class="glossary"><b>Killed by the gates:</b> <b>absolute funding carry</b> had IC −0.04 at 7d and was redundant with the contrarian book's funding-extreme (cross-book drag). <b>OI-carry pressure</b> was anti-predictive at the 7-day horizon. <b>CME basis</b> had negative IC on weekday-only data. The book that sounds simplest lost its most obvious trade to the evidence.</div>
+  <div class="footer">PRISM · 32</div>
+</section>
+<!-- ========================================================= 28 · A8 MATH -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A6</div>
+    <h1 class="t">The math, in full</h1>
+    <div class="context">The formulas the main deck states in words — for readers who want the notation</div>
+  </div>
+  <div class="mathblock">
+    $$ f_{i,t} \;=\; \sum_{b \in \{TF,\,CT,\,FC\}} \underbrace{[M\pi_t]_b}_{\text{regime authority}} \cdot \underbrace{\omega_{b,i,t}}_{\text{realized-skill weight}} \cdot \underbrace{s_{b,i,t}}_{\text{book signal}}
+       \qquad\quad
+       \omega_{b,i,t} \;=\; \mathrm{IC}^{+}_{b,i}\big(\text{data} \le t\big) $$
+    <div class="mathnote">\( s_{b,i,t} \in [-1,1] \): book \(b\)'s signal on asset \(i\); \( [M\pi_t]_b \): regime authority from the fixed matrix \(M\) and posterior \(\pi_t\); \( \omega \): the book's information coefficient on that asset, computed on an expanding window, refit monthly, clipped at zero.</div>
+  </div>
+  <div class="mathblock">
+    $$ w_i \;=\; \frac{f_i \cdot c_i \cdot \sigma^{*}}{\hat{\sigma}_i\,\sqrt{N}}
+       \qquad c_i = v_i^{1/5} \qquad
+       \hat{\sigma}_{P}^2 \;=\; \frac{1}{4\ln 2}\,\Big(\ln \frac{H_t}{L_t}\Big)^{\!2} $$
+    <div class="mathnote">\( \sigma^{*} \): the portfolio volatility budget; \( \hat\sigma_i \): asset volatility from daily high–low ranges (Parkinson); \( \sqrt{N} \): the diversification credit, corrected by Ledoit–Wolf shrinkage. Conviction \(c_i\) is vol-stability only — an earlier \( |f|^{1/2} \) term was removed because forecast strength already enters sizing linearly.</div>
+  </div>
+  <div class="mathblock" style="margin-bottom: 0;">
+    $$ s \;=\; \tanh(z/2) \qquad\qquad \text{Sharpe ceiling} \;\approx\; IC\sqrt{BR} $$
+    <div class="mathnote">All signals are z-scored then squashed to \([-1,1]\). The Fundamental Law sets the ceiling: IC 0.05 × √936 (18-asset universe) ≈ 1.5.</div>
+  </div>
+  <div class="footer">PRISM · 33</div>
+</section>
+<!-- ============================================ A9 · REGIME AUTHORITY -->
+<section class="slide roomy-rows">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A7 · REGIME AUTHORITY</div>
+    <h1 class="t">How the regime weights are set</h1>
+    <div class="context">The nine numbers in the authority matrix, cell by cell — each is a market-structure prior derived from first principles, never a fitted parameter. The depth behind slide 8</div>
+  </div>
+  <table class="a9tbl">
+    <tr><th style="width:19%;">Cell</th><th class="num" style="width:9%;">Value</th><th>Why this number — the market-structure rationale</th></tr>
+    <tr><td><b>TF</b> · Trending</td><td class="num"><b>1.20</b></td><td>Trends persist most in sustained up-regimes — give trend the pen (Kogan et al. 2024)</td></tr>
+    <tr><td><b>TF</b> · Choppy</td><td class="num">0.50</td><td>Trend signals whipsaw when moves reverse — cut by more than half (Dobrynskaya 2023)</td></tr>
+    <tr><td><b>TF</b> · Stress</td><td class="num">0.30</td><td>Trend-following suffers most through violent reversals — muted hardest of any cell</td></tr>
+    <tr><td><b>CT</b> · Trending</td><td class="num">0.60</td><td>Do not fade a healthy trend — contrarian held well below parity</td></tr>
+    <tr><td><b>CT</b> · Choppy</td><td class="num"><b>1.10</b></td><td>Mean reversion dominates two-way markets — contrarian leads (De Bondt &amp; Thaler 1985)</td></tr>
+    <tr><td><b>CT</b> · Stress</td><td class="num"><b>1.20</b></td><td>Capitulation is the contrarian's best signal — top authority (De Bondt &amp; Thaler 1985; Dobrynskaya 2023)</td></tr>
+    <tr><td><b>FC</b> · Trending</td><td class="num">0.90</td><td>Carry slightly trimmed where directional pricing dominates</td></tr>
+    <tr><td><b>FC</b> · Choppy</td><td class="num">1.00</td><td>Carry collects its full income in range-bound markets (Koijen et al. 2018)</td></tr>
+    <tr><td><b>FC</b> · Stress</td><td class="num">0.80</td><td>Carry trimmed where funding is fragile and prone to gapping</td></tr>
+  </table>
+  <div class="cols" style="margin-top: 0.18in;">
+    <div class="col card neg" style="padding: 0.16in 0.2in;">
+      <b>Why these are not free parameters</b>
+      <div class="body" style="font-size: 10pt; line-height: 1.4;">A logged attempt to redistribute authority (TF → CT) on IC-decay evidence <b>doubled the overfitting probability — PBO 0.250 → 0.500</b> — and the cross-validation sub-intervals disagreed on direction. Reverted to the first-principles values; <code>templates.py</code> documents this verbatim.</div>
+    </div>
+    <div class="col card pos" style="padding: 0.16in 0.2in;">
+      <b>The data still overrides the prior</b>
+      <div class="body" style="font-size: 10pt; line-height: 1.4;">Each cell only sets a <i>ceiling</i>: authority is multiplied by the book's demonstrated causal IC, floored at zero (\(\phi = M\pi\)). A wrong prior on any asset self-corrects as soon as measured skill says so — the matrix never forces a trade the evidence rejects.</div>
+    </div>
+  </div>
+  <div class="footer">PRISM · 34</div>
+</section>
+<!-- ================================================= A10 · REFERENCES -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">APPENDIX · A8 · REFERENCES</div>
+    <h1 class="t">References</h1>
+    <div class="context">Every market-behavior and methodology claim in this deck that is not one of our own measured results traces to one of these published sources</div>
+  </div>
+  <div class="refs">
+    <div class="grp">Momentum, reversal &amp; carry</div>
+    <div class="ref">Jegadeesh, N. &amp; Titman, S. (1993). Returns to buying winners and selling losers. <i>Journal of Finance</i>.</div>
+    <div class="ref">Hong, H. &amp; Stein, J. C. (1999). A unified theory of underreaction, momentum trading and overreaction in asset markets. <i>Journal of Finance</i>.</div>
+    <div class="ref">Moskowitz, T. J., Ooi, Y. H. &amp; Pedersen, L. H. (2012). Time series momentum. <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">De Bondt, W. F. M. &amp; Thaler, R. (1985). Does the stock market overreact? <i>Journal of Finance</i>.</div>
+    <div class="ref">Liu, Y., Tsyvinski, A. &amp; Wu, X. (2022). Common risk factors in cryptocurrency. <i>Journal of Finance</i>.</div>
+    <div class="ref">Dobrynskaya, V. (2023). Cryptocurrency momentum and reversal. <i>Journal of Alternative Investments</i>.</div>
+    <div class="ref">Han, Y., Kang, J. &amp; Ryu, D. (2024). Time-series and cross-sectional momentum in the cryptocurrency market. <i>SSRN 4675565</i>.</div>
+    <div class="ref">Israel, R. &amp; Moskowitz, T. J. (2013). The role of shorting, firm size, and time on market anomalies. <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">Koijen, R. S. J., Moskowitz, T. J., Pedersen, L. H. &amp; Vrugt, E. B. (2018). Carry. <i>Journal of Financial Economics</i>.</div>
+    <div class="grp">Regime &amp; market state</div>
+    <div class="ref">Hamilton, J. D. (1989). A new approach to the economic analysis of nonstationary time series and the business cycle. <i>Econometrica</i>.</div>
+    <div class="ref">Nystrup, P., Hansen, B. W., Madsen, H. &amp; Lindström, E. (2016). Detecting change points in VIX and S&amp;P 500. <i>Journal of Asset Management</i>.</div>
+    <div class="ref">Agakishiev, I., Härdle, W. K., Becker, D. et al. (2025). Regime switching forecasting for cryptocurrencies. <i>Digital Finance</i>.</div>
+    <div class="ref">Adams, R. P. &amp; MacKay, D. J. C. (2007). Bayesian online changepoint detection. <i>arXiv:0710.3742</i>.</div>
+    <div class="ref">Kogan, S., Makarov, I., Niessner, M. &amp; Schoar, A. (2024). Are cryptos different? Evidence from retail trading. <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">State transitions and momentum effect in the cryptocurrency market (2025). <i>Finance Research Letters</i>.</div>
+    <div class="ref">Ang, A. &amp; Chen, J. (2002). Asymmetric correlations of equity portfolios. <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">Conlon, T., Corbet, S. &amp; McGee, R. J. (2020). Are cryptocurrencies a safe haven for equity markets? <i>Research in International Business and Finance</i>.</div>
+    <div class="ref">Hong, H. &amp; Yogo, M. (2012). What does futures market interest tell us about the macroeconomy and asset prices? <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">Gilchrist, S. &amp; Zakrajšek, E. (2012). Credit spreads and business cycle fluctuations. <i>American Economic Review</i>.</div>
+    <div class="grp">Portfolio construction &amp; sizing</div>
+    <div class="ref">Grinold, R. C. (1989). The fundamental law of active management. <i>Journal of Portfolio Management</i>.</div>
+    <div class="ref">Grinold, R. C. &amp; Kahn, R. N. (1999). <i>Active Portfolio Management</i> (2nd ed.). McGraw-Hill.</div>
+    <div class="ref">Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. <i>Journal of Business</i>.</div>
+    <div class="ref">Ledoit, O. &amp; Wolf, M. (2004). Honey, I shrunk the sample covariance matrix. <i>Journal of Portfolio Management</i>.</div>
+    <div class="ref">Carver, R. (2015). <i>Systematic Trading</i>. Harriman House.</div>
+    <div class="grp">Inference &amp; validation</div>
+    <div class="ref">Newey, W. K. &amp; West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. <i>Econometrica</i>.</div>
+    <div class="ref">Lo, A. W. (2002). The statistics of Sharpe ratios. <i>Financial Analysts Journal</i>.</div>
+    <div class="ref">Getmansky, M., Lo, A. W. &amp; Makarov, I. (2004). An econometric model of serial correlation and illiquidity in hedge fund returns. <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">Bailey, D. H. &amp; López de Prado, M. (2012). The Sharpe ratio efficient frontier. <i>Journal of Risk</i>.</div>
+    <div class="ref">Bailey, D. H. &amp; López de Prado, M. (2014). The deflated Sharpe ratio. <i>Journal of Portfolio Management</i>.</div>
+    <div class="ref">Bailey, D. H., Borwein, J. M., López de Prado, M. &amp; Zhu, Q. J. (2017). The probability of backtest overfitting. <i>Journal of Computational Finance</i>.</div>
+    <div class="ref">López de Prado, M. (2018). <i>Advances in Financial Machine Learning</i>. Wiley.</div>
+    <div class="ref">Harvey, C. R., Liu, Y. &amp; Zhu, H. (2016). … and the cross-section of expected returns. <i>Review of Financial Studies</i>.</div>
+    <div class="ref">Politis, D. N. &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association</i>.</div>
+  </div>
+  <div class="footer">PRISM · 35</div>
+</section>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "\\(", right: "\\)", display: false },
+      ],
+      throwOnError: false,
+    });
+    window.__mathReady = true;
+  });
+</script>
+</body>
+</html>

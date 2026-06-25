@@ -133,11 +133,13 @@ def compute_rolling_book_ic_weights(
         shrunk[b] = (1 - lambda) * normed[b] + lambda * (1/n_books)
 
     where ``normed[b]`` is the raw IC weight normalized to sum to 1 across
-    books.  At ``lambda=0.0`` behaviour is identical to no shrinkage (default
-    prior to S32).  At ``lambda=1.0`` all IC routing is discarded and uniform
-    weights are returned everywhere.  ``lambda=0.20`` is the production
-    default — it provides moderate stabilisation without materially reducing
-    the IC routing signal.
+    books.  At ``lambda=0.0`` behaviour is identical to no shrinkage.  At
+    ``lambda=1.0`` all IC routing is discarded and uniform weights are returned
+    everywhere.  **The production default is ``lambda=0.0`` (off):** the S32
+    ablation found that ANY shrinkage > 0 destroys edge because the per-asset
+    IC routing IS the alpha — shrinking it toward uniform averages the books
+    together and collapses the regime-conditional signal (Sharpe 1.24 -> 0.24
+    at lambda=0.05). Do not enable shrinkage on this routing layer.
 
     Parameters
     ----------
@@ -158,7 +160,7 @@ def compute_rolling_book_ic_weights(
         James-Stein shrinkage intensity toward uniform (1/n_books).
         0.0 = no shrinkage (bit-exact with pre-S32 behaviour).
         1.0 = full shrinkage → uniform weights everywhere.
-        Default 0.20 (production default).
+        Default 0.0 (off) — S32 ablation showed any value > 0 destroys edge.
 
     Returns
     -------
@@ -630,7 +632,13 @@ def compute_net_forecast_v4(
     total = raw_w.sum(axis=2, keepdims=True)         # (T, S, 1)
 
     uniform_fallback = np.full((1, n_symbols, n_books), 1.0 / n_books)
-    final_weights = np.where(total > 1e-12, raw_w / total, uniform_fallback)
+    # Safe divide: where total <= 1e-12 (every book has <=0 IC for that asset/date)
+    # fall back to uniform book weights. Compute raw_w / total only where total is
+    # nonzero so the masked path never triggers a divide-by-zero RuntimeWarning.
+    # Bit-exact with the prior np.where(total > 1e-12, raw_w / total, uniform): the
+    # selected branch is identical; only the suppressed-NaN branch differs.
+    safe_total = np.where(total > 1e-12, total, 1.0)
+    final_weights = np.where(total > 1e-12, raw_w / safe_total, uniform_fallback)
 
     score_matrix = np.stack(
         [aligned[b].values for b in V4_BOOKS], axis=2

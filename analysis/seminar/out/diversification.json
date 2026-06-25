@@ -1,0 +1,44 @@
+{
+  "cross_book_corr": {
+    "n_weeks": 345,
+    "matrix": {
+      "tf": {
+        "tf": 1.0,
+        "ct": -0.1111,
+        "fc": 0.0988
+      },
+      "ct": {
+        "tf": -0.1111,
+        "ct": 1.0,
+        "fc": -0.1112
+      },
+      "fc": {
+        "tf": 0.0988,
+        "ct": -0.1112,
+        "fc": 1.0
+      }
+    },
+    "max_abs": 0.1112,
+    "all_below_0p7": true,
+    "flagged_pairs": []
+  },
+  "idm": 1.4936,
+  "effective_n": {
+    "naive": 15.2798,
+    "corr_adjusted": 2.2832,
+    "note": "from PRISM average |daily weight| profile (normalized)"
+  },
+  "constructor_divisor": {
+    "avg_corr_static_panel": 0.4158,
+    "avg_corr_rolling_lw": 0.5312,
+    "div_mult": 1.3396,
+    "naive_sqrtN": 4.2426,
+    "div_mult_uses": "rolling LW avg_corr"
+  },
+  "fdm": {
+    "n_books": 3,
+    "fdm": 1.8081,
+    "avg_book_corr": -0.0412
+  },
+  "summary": "Cross-book standalone L/S returns are well-separated: max pairwise |corr| 0.11 < 0.70 gate (PASS). IDM=1.49 across 18 assets (vs naive sqrt(N)=4.24); the realized avg pairwise corr is 0.53 (rolling LW), giving a correlation-adjusted sizing divisor 1.34 \u2014 well below the naive sqrt(N), i.e. crypto's high cross-correlation sharply limits the diversification benefit. PRISM's effective N is 15.3 (naive) / 2.3 (corr-adjusted). FDM=1.81 across the 3 books (avg book corr -0.04). N=18/3 is small; descriptive only."
+}

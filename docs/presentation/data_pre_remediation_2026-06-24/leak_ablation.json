@@ -1,0 +1,24 @@
+{
+  "causal": {
+    "sharpe_weekly_ann": 1.3659226506470779,
+    "cagr": 0.33189603102059184,
+    "realized_vol_ann": 0.20982411716113333,
+    "n_weekly_obs": 330,
+    "period_start": "2020-02-09",
+    "period_end": "2026-05-31",
+    "max_drawdown": -0.1872456582644867,
+    "calmar": 1.7725165651199495
+  },
+  "leaked": {
+    "sharpe_weekly_ann": 2.0013934163541993,
+    "cagr": 0.4355922838364845,
+    "realized_vol_ann": 0.1806628833952254,
+    "n_weekly_obs": 330,
+    "period_start": "2020-02-09",
+    "period_end": "2026-05-31",
+    "max_drawdown": -0.12562867055696741,
+    "calmar": 3.467299955538106
+  },
+  "sharpe_inflation_pct": 0.4652318822051016,
+  "note": "'leaked' uses compute_book_ic_weights over the full sample \u2014 the pre-S32 default that knew at t=0 which books would work. 'causal' is the S32 fix: expanding-window IC, monthly refit."
+}

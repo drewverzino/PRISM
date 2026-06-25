@@ -1,9 +1,17 @@
 """Probability of Backtest Overfitting (PBO).
 
-Uses the CSCV (Combinatorially Symmetric Cross-Validation) method from
-Bailey & López de Prado (2014). Partitions the CPCV path Sharpes into
-S submatrices and measures how often the best in-sample configuration
-underperforms out-of-sample.
+⚠️ IMPLEMENTATION CAVEAT (be honest about this): this is a SIMPLIFIED
+APPROXIMATION of CSCV, NOT canonical Bailey-López de Prado CSCV. Canonical CSCV
+requires an N-configurations × T-periods performance matrix and measures how
+often the best IS *configuration* underperforms OOS — i.e. overfitting from
+*selection across competing strategies*. This routine instead takes the 15 CPCV
+path-Sharpes of a SINGLE configuration, randomly bisects them S times, and maps
+"best IS" to OOS by shared ordinal position (compute_pbo lines 48-70). With one
+config there is nothing to select among, and the position-index mapping does not
+correspond to a real config identity, so the resulting number is a rough
+diagnostic of the path-Sharpe distribution's symmetry, not a true PBO. Treat it
+as indicative only; a faithful PBO would log the performance matrix across every
+configuration tried in autoresearch and run canonical CSCV on that.
 
 Pass threshold: PBO < 0.30 (conservative; standard in literature is 0.50).
 

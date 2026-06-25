@@ -16,7 +16,7 @@ const fmtUsd = (n: number) =>
   `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
 
 const fmtPnl = (n: number) =>
-  `${n >= 0 ? '+' : ''}$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  `${n >= 0 ? '+' : '-'}$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
 
 const fmtPrice = (n: number) =>
   `$${n >= 100

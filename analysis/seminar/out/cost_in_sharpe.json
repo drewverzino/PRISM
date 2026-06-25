@@ -1,0 +1,144 @@
+{
+  "gross_net": {
+    "gross_sharpe": 1.4821,
+    "net_sharpe": 0.9507,
+    "cost_drag_sr": 0.5313,
+    "cost_pct_of_gross": 0.3585,
+    "carver_limit_note": "WITHIN speed limit (35.8% of gross SR, between 33\u201350% Carver range)",
+    "log_convention": {
+      "gross": 1.3886,
+      "net": 0.8515
+    }
+  },
+  "per_instrument": {
+    "assets_not_paying": [
+      "BTC",
+      "ETH",
+      "LINK",
+      "DOT",
+      "DOGE",
+      "BCH",
+      "UNI",
+      "AAVE",
+      "FIL"
+    ],
+    "table": {
+      "AAVE": {
+        "ann_gross_pnl": -0.01723,
+        "ann_cost": 0.008178,
+        "net_ann_pnl": -0.025408,
+        "pays_for_itself": false
+      },
+      "ADA": {
+        "ann_gross_pnl": 0.104913,
+        "ann_cost": 0.01072,
+        "net_ann_pnl": 0.094193,
+        "pays_for_itself": true
+      },
+      "AVAX": {
+        "ann_gross_pnl": 0.007536,
+        "ann_cost": 0.004379,
+        "net_ann_pnl": 0.003157,
+        "pays_for_itself": true
+      },
+      "BCH": {
+        "ann_gross_pnl": -0.005955,
+        "ann_cost": 0.003125,
+        "net_ann_pnl": -0.009079,
+        "pays_for_itself": false
+      },
+      "BTC": {
+        "ann_gross_pnl": -0.035383,
+        "ann_cost": 0.003248,
+        "net_ann_pnl": -0.038632,
+        "pays_for_itself": false
+      },
+      "DOGE": {
+        "ann_gross_pnl": -0.007812,
+        "ann_cost": 0.007945,
+        "net_ann_pnl": -0.015757,
+        "pays_for_itself": false
+      },
+      "DOT": {
+        "ann_gross_pnl": 0.001272,
+        "ann_cost": 0.001942,
+        "net_ann_pnl": -0.00067,
+        "pays_for_itself": false
+      },
+      "ETH": {
+        "ann_gross_pnl": 0.001018,
+        "ann_cost": 0.002496,
+        "net_ann_pnl": -0.001479,
+        "pays_for_itself": false
+      },
+      "FIL": {
+        "ann_gross_pnl": -0.045226,
+        "ann_cost": 0.010965,
+        "net_ann_pnl": -0.056191,
+        "pays_for_itself": false
+      },
+      "ICP": {
+        "ann_gross_pnl": 0.030784,
+        "ann_cost": 0.007323,
+        "net_ann_pnl": 0.023461,
+        "pays_for_itself": true
+      },
+      "INJ": {
+        "ann_gross_pnl": 0.026507,
+        "ann_cost": 0.007613,
+        "net_ann_pnl": 0.018894,
+        "pays_for_itself": true
+      },
+      "LINK": {
+        "ann_gross_pnl": -0.0184,
+        "ann_cost": 0.003897,
+        "net_ann_pnl": -0.022297,
+        "pays_for_itself": false
+      },
+      "LTC": {
+        "ann_gross_pnl": 0.070225,
+        "ann_cost": 0.002995,
+        "net_ann_pnl": 0.06723,
+        "pays_for_itself": true
+      },
+      "NEAR": {
+        "ann_gross_pnl": 0.018975,
+        "ann_cost": 0.006678,
+        "net_ann_pnl": 0.012297,
+        "pays_for_itself": true
+      },
+      "RUNE": {
+        "ann_gross_pnl": 0.056336,
+        "ann_cost": 0.010552,
+        "net_ann_pnl": 0.045784,
+        "pays_for_itself": true
+      },
+      "SOL": {
+        "ann_gross_pnl": 0.067373,
+        "ann_cost": 0.004654,
+        "net_ann_pnl": 0.062719,
+        "pays_for_itself": true
+      },
+      "UNI": {
+        "ann_gross_pnl": -0.01688,
+        "ann_cost": 0.01031,
+        "net_ann_pnl": -0.027191,
+        "pays_for_itself": false
+      },
+      "XRP": {
+        "ann_gross_pnl": 0.095535,
+        "ann_cost": 0.011484,
+        "net_ann_pnl": 0.084051,
+        "pays_for_itself": true
+      }
+    }
+  },
+  "cost_multiplier": {
+    "0x": 1.4821,
+    "1x": 0.9507,
+    "2x": 0.4114,
+    "3x": -0.128,
+    "breakeven": "~2.76\u00d7 cost multiple (linear interpolation)"
+  },
+  "summary": "Gross SR 1.482 vs net SR 0.951; cost drag +0.531 SR (35.8% of gross). WITHIN speed limit (35.8% of gross SR, between 33\u201350% Carver range). Assets not paying their costs: ['BTC', 'ETH', 'LINK', 'DOT', 'DOGE', 'BCH', 'UNI', 'AAVE', 'FIL']. Breakeven: ~2.76\u00d7 cost multiple (linear interpolation). LOG convention: gross 1.389 / net 0.852."
+}

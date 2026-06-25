@@ -537,7 +537,15 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   - **Macro signals (S32):** Copper/gold ratio and credit spread wired into TF
     book at 0.05 prior weight. Ablation showed neutral impact.
 
-  **Current IS metrics (18-asset, causal IC, S32):**
+  **⚠️ SUPERSEDED — see `docs/presentation/audit_interview_prep.md` (2026-06-24 audit + remediation).**
+  The S32 metrics below are lost-canonical-data figures AND were inflated by a universe selection
+  lookahead (IC curation used end-of-sample IC) + alt undercosting. Both were fixed 2026-06-24
+  (causal point-in-time curation in `pipeline_v4._run_daily_mode`; `costs.DEFAULT_COST_BPS` sourced
+  from `config.COST_BPS`). Honest post-remediation numbers on current data: **IS Sharpe ~0.85 arith /
+  0.70 geo, CAGR 20.5%, MaxDD -20.6%, CPCV 15/15 positive, PBO 0.25 PASS, bootstrap lower 0.275 FAIL,
+  DSR FAIL, WFCV-18 4/4 positive, WFCV-10 1/3.** The documented 1.24 was ~2× inflated (leak ablation +108%).
+
+  **Original S32 metrics (HISTORICAL, do not cite as current):**
   - IS Sharpe: 1.24, CAGR 24.3%, Max DD -8.0%, Calmar 2.43
   - CPCV: 15/15 positive (100%), mean Sharpe 1.24
   - PBO: 0.375 (FAIL vs 0.30 threshold, but structural — see S31/S32)
@@ -566,16 +574,17 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   daily mode default since S32**). `compute_net_forecast_v4` handles both
   `dict[str, Series]` (static) and `dict[str, DataFrame]` (rolling) IC weight types
   via its `isinstance` dispatch.
-- `absorption.py` — Wave 1 infrastructure (built, not active): `compute_absorption_ratio()`
-  (rolling 30d corr, eigvalsh, first eigenvalue / trace), `apply_absorption_scaling()`
-  (piecewise linear: ar_z > 1.5 → 0.3× portfolio scalar; ar_z < -0.5 → 1.3×). Not wired
-  into live pipeline — ablation showed neutral impact; retry as scaler in autoresearch.
+- `absorption.py` — **DOES NOT EXIST in the repo** (no PCA/eigvalsh module is present).
+  Previously documented as Wave 1 infrastructure (`compute_absorption_ratio()`,
+  `apply_absorption_scaling()`) but the file was never committed/was removed. PRISM has no
+  PCA/absorption-ratio component, active or dormant. Do not cite it.
 - `cusum.py` — `symmetric_cusum_filter(threshold=0.05)` fires ~15-25 events/year on BTC
   daily returns. Now ACTIVE in the v5 default (via `enable_cusum_gating=True`) for
   global rebalance-cadence gating. `adaptive_cusum_filter(k=2.5, ewm_span=63)` remains
   Wave 1 infrastructure (NOT active) — tried and reverted; needs autoresearch calibration.
-- `conviction.py` — Conviction scorer: |net_forecast|^0.5 × vol_stability^0.2.
-  Scales position sizes (not signal direction).
+- `conviction.py` — Conviction scorer: **`vol_stability^0.2` only** (`conviction.py:112`).
+  The `|net_forecast|^0.5` magnitude term was deliberately removed (it created a `weight ∝ f^1.5`
+  quadratic penalty that crushed positions). Scales position sizes (not signal direction).
 - `constructor.py` — Vol targeting, Kelly sizing, Ledoit-Wolf correlation adjustment,
   granularity filter ($50 minimum position, held at `nav_start` in v5 for bit-exactness
   with weekly mode). Portfolio vol target: 15% annualized.
@@ -1010,7 +1019,22 @@ uv run python -m src wiki ingest --source experiments
 # Open wiki/index.md and navigate to the relevant page.
 ```
 
-**Current validation status (as of S31, 2026-04-12):**
+**⚠️ SUPERSEDED by the 2026-06-24 audit + remediation** (`docs/presentation/audit_interview_prep.md`).
+The S31 table below is lost-canonical-data AND pre-dates the universe-lookahead + cost fixes. Honest
+status on current data after remediation (causal curation + proper costs):
+
+| Gate | Status | Notes (current data, remediated) |
+|------|--------|-------|
+| CPCV % positive | ✅ PASS | 15/15 (subsample stability — no per-fold retrain) |
+| PBO < 0.30 | ✅ PASS | 0.25 (but approx, not canonical CSCV) |
+| WFCV-18 | ✅ PASS | 4/4 folds positive (2025 fold only 0.07) |
+| Bootstrap CI lower > 0.4 | ❌ FAIL | ~0.28 (was 0.77 pre-fix) |
+| DSR (n=147, sharpe_std=cpcv_std) | ❌ FAIL | p≈1.0 (cpcv_std≈0.45 too high) |
+| WFCV-10 | ❌ FAIL | 1/3 folds positive |
+
+Honest IS Sharpe ≈ 0.85 arith / 0.70 geo. The edge is real but marginal.
+
+**Original S31 table (HISTORICAL, do not cite as current):**
 
 | Gate | Status | Notes |
 |------|--------|-------|

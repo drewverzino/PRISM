@@ -1,0 +1,65 @@
+{
+  "base_costs_bps": {
+    "BTC": 10.0,
+    "ETH": 10.0,
+    "SOL": 25.0,
+    "AVAX": 25.0,
+    "LINK": 40.0,
+    "XRP": 20.0,
+    "DOT": 20.0,
+    "DOGE": 20.0,
+    "LTC": 20.0,
+    "ADA": 20.0,
+    "BCH": 20.0,
+    "UNI": 20.0,
+    "NEAR": 20.0,
+    "RUNE": 20.0,
+    "ICP": 20.0,
+    "AAVE": 20.0,
+    "FIL": 20.0,
+    "INJ": 20.0
+  },
+  "sweep": {
+    "1.0x": {
+      "sharpe_weekly_ann": 1.3659226506470779,
+      "cagr": 0.33189603102059184,
+      "realized_vol_ann": 0.20982411716113333,
+      "n_weekly_obs": 330,
+      "period_start": "2020-02-09",
+      "period_end": "2026-05-31",
+      "max_drawdown": -0.1872456582644867,
+      "calmar": 1.7725165651199495
+    },
+    "0.0x": {
+      "sharpe_weekly_ann": 1.6066487563606637,
+      "cagr": 0.40358947031972137,
+      "realized_vol_ann": 0.21101865696966454,
+      "n_weekly_obs": 330,
+      "period_start": "2020-02-09",
+      "period_end": "2026-05-31",
+      "max_drawdown": -0.1872456582644867,
+      "calmar": 2.1554009532741554
+    },
+    "2.0x": {
+      "sharpe_weekly_ann": 1.1211722232857673,
+      "cagr": 0.2638645949975107,
+      "realized_vol_ann": 0.20886547214784196,
+      "n_weekly_obs": 330,
+      "period_start": "2020-02-09",
+      "period_end": "2026-05-31",
+      "max_drawdown": -0.19495950081051688,
+      "calmar": 1.3534328611867106
+    },
+    "3.0x": {
+      "sharpe_weekly_ann": 0.8731603470774018,
+      "cagr": 0.1993081121085838,
+      "realized_vol_ann": 0.20814598129331427,
+      "n_weekly_obs": 330,
+      "period_start": "2020-02-09",
+      "period_end": "2026-05-31",
+      "max_drawdown": -0.20970265070327276,
+      "calmar": 0.9504320114227018
+    }
+  },
+  "note": "multiplier on per-asset round-trip cost (incl. fallback 20bps); funding carry on short legs unaffected by the multiplier"
+}

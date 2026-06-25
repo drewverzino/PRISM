@@ -78,3 +78,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[user/feedback]] — *(Populated from memory migration)*
 - [[user/profile]] — *(Migrated from memory system)*
 
+## Other
+- [[SCHEMA 2]] — One paragraph. Current state of knowledge.
+- [[index 2]] — *(no summary)*
+- [[log 2]] — *(no summary)*

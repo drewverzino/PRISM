@@ -27,3 +27,12 @@ autoresearch/notes/session32_results/wfcv_18asset.txt
 src/dashboard/web/node_modules/
 src/dashboard/web/dist/
 .superpowers/
+
+# macOS + deck render/QA artifacts
+.DS_Store
+docs/presentation/node_modules/
+docs/presentation/slide-*.jpg
+docs/presentation/chk*.jpg
+docs/presentation/*.pptx
+analysis/seminar/out/*.pkl
+logs/
