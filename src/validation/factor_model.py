@@ -18,7 +18,7 @@ import pandas as pd
 import statsmodels.api as sm
 from sklearn.decomposition import PCA
 
-_PPY = 365.0
+_PPY = 365.0  # assumes DAILY returns; do not pass weekly series (would annualize by sqrt(365), not sqrt(52))
 _REGIMES = {0: "trending", 1: "choppy", 2: "stress"}
 
 
@@ -83,6 +83,8 @@ def factor_attribution(target_returns: pd.Series, factors: pd.DataFrame | pd.Ser
     df = pd.concat([target_returns.rename("y"), F], axis=1).dropna()
     if len(df) < 30:
         return {"n": int(len(df)), "error": "insufficient observations"}
+    if df[F.columns].std(ddof=1).min() < 1e-12:
+        return {"n": int(len(df)), "error": "degenerate factor (zero variance)"}
     y = df["y"].values
     X = sm.add_constant(df[F.columns].values)
     res = sm.OLS(y, X).fit(cov_type="HAC", cov_kwds={"maxlags": hac_lags})
@@ -91,6 +93,7 @@ def factor_attribution(target_returns: pd.Series, factors: pd.DataFrame | pd.Ser
     tstats = {name: float(t) for name, t in zip(F.columns, res.tvalues[1:])}
     return {"n": int(res.nobs), "alpha_daily": float(res.params[0]), "betas": betas,
             "beta_tstats_nw": tstats, "factor_r2": float(res.rsquared),
+            # idiosyncratic return = alpha + residual; mean(resid)≈0 by OLS, so this ≈ alpha / std(resid) * sqrt(365)
             "idio_sharpe": _ann_sharpe(resid + res.params[0]), "total_sharpe": _ann_sharpe(df["y"]),
             "idio_mean_daily": float(resid.mean() + res.params[0])}
 
@@ -114,7 +117,11 @@ def attribution_by_regime(target_returns: pd.Series, market: pd.Series,
 def residualize_panel(returns_panel: pd.DataFrame, factors: pd.DataFrame,
                       min_obs: int = 30) -> pd.DataFrame:
     """Regress each asset's returns on the factor panel; return the residual (idiosyncratic)
-    return panel. Used to recompute cross-sectional IC on idiosyncratic returns."""
+    return panel. Used to recompute cross-sectional IC on idiosyncratic returns.
+
+    Assets with fewer than ``min_obs`` overlapping dates appear as all-NaN columns in the
+    output; downstream callers must use NaN-aware rank/correlation routines.
+    """
     out = {}
     for asset in returns_panel.columns:
         df = pd.concat([returns_panel[asset].rename("y"), factors], axis=1).dropna()
