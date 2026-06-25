@@ -75,6 +75,11 @@ YF_SYMBOL_MAP = {
     "INJ":  "INJ-USD",
     "RUNE": "RUNE-USD",
     "ICP":  "ICP-USD",
+    # Expansion causal-test candidates (2026-06-25) — established liquid alts, a-priori (not IC) selected
+    "XLM":  "XLM-USD",
+    "HBAR": "HBAR-USD",
+    "ALGO": "ALGO-USD",
+    "XTZ":  "XTZ-USD",
 }
 
 # --- Gate.io symbol mapping ---
@@ -109,6 +114,11 @@ GATE_SYMBOL_MAP = {
     "INJ":  "INJ_USDT",
     "RUNE": "RUNE_USDT",
     "ICP":  "ICP_USDT",
+    # Expansion causal-test candidates (2026-06-25)
+    "XLM":  "XLM_USDT",
+    "HBAR": "HBAR_USDT",
+    "ALGO": "ALGO_USDT",
+    "XTZ":  "XTZ_USDT",
 }
 
 # --- Coin Metrics symbol mapping ---

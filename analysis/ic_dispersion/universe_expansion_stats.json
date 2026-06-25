@@ -1,0 +1,97 @@
+{
+  "new_candidates": [
+    "ATOM",
+    "TRX",
+    "XLM",
+    "ETC",
+    "HBAR",
+    "ALGO",
+    "XTZ"
+  ],
+  "new_kept_by_causal_curation": [
+    "ATOM",
+    "TRX",
+    "XLM",
+    "ETC",
+    "HBAR",
+    "ALGO",
+    "XTZ"
+  ],
+  "baseline": {
+    "n_universe": 18,
+    "n_traded": 18,
+    "trading_symbols": [
+      "AAVE",
+      "ADA",
+      "AVAX",
+      "BCH",
+      "BTC",
+      "DOGE",
+      "DOT",
+      "ETH",
+      "FIL",
+      "ICP",
+      "INJ",
+      "LINK",
+      "LTC",
+      "NEAR",
+      "RUNE",
+      "SOL",
+      "UNI",
+      "XRP"
+    ],
+    "gates": {
+      "sharpe": 0.9521876481476557,
+      "cpcv_mean": 0.9626905313208164,
+      "cpcv_std": 0.49123347450680743,
+      "cpcv_pos": "15/15",
+      "pbo": 0.25,
+      "boot_lower": 0.36596016201659004,
+      "boot_upper": 1.5414036513203584,
+      "dsr_p": 1.0,
+      "dsr_pass": false
+    }
+  },
+  "expanded": {
+    "n_universe": 25,
+    "n_traded": 25,
+    "trading_symbols": [
+      "AAVE",
+      "ADA",
+      "ALGO",
+      "ATOM",
+      "AVAX",
+      "BCH",
+      "BTC",
+      "DOGE",
+      "DOT",
+      "ETC",
+      "ETH",
+      "FIL",
+      "HBAR",
+      "ICP",
+      "INJ",
+      "LINK",
+      "LTC",
+      "NEAR",
+      "RUNE",
+      "SOL",
+      "TRX",
+      "UNI",
+      "XLM",
+      "XRP",
+      "XTZ"
+    ],
+    "gates": {
+      "sharpe": 0.883760101109886,
+      "cpcv_mean": 0.8253034030342147,
+      "cpcv_std": 0.42936107443243987,
+      "cpcv_pos": "15/15",
+      "pbo": 0.125,
+      "boot_lower": 0.2516448484256132,
+      "boot_upper": 1.426526715153499,
+      "dsr_p": 0.9999976273746032,
+      "dsr_pass": false
+    }
+  }
+}
