@@ -86,14 +86,23 @@ class TFBook(BaseBook):
 
     name: str = "tf"
 
-    def compute(self, fs: FeatureStore) -> pd.DataFrame:
-        """Compute TF book scores for all symbols in *fs*.
+    def compute_panels(self, fs: FeatureStore) -> dict[str, pd.DataFrame]:
+        """Build the per-feature signal panels without combining them.
 
         Returns
         -------
-        pd.DataFrame
-            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
-            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        dict[str, pd.DataFrame]
+            Keys are the same feature names as ``TF_PRIOR_WEIGHTS``.
+            Each value is a DataFrame of shape ``(dates × symbols)`` with
+            standardized (pre-tanh) signal values.  This is the input consumed
+            by ``weighted_composite`` inside :meth:`compute`.
+
+        Notes
+        -----
+        Extracted from :meth:`compute` so that the weight-learning harness
+        (``signal_weight_opt.evaluate_learned_weights``) can access individual
+        panels without re-running the full pipeline.  :meth:`compute` calls
+        this method and is byte-for-byte identical in output.
         """
         symbols = fs._symbols
 
@@ -256,10 +265,22 @@ class TFBook(BaseBook):
             feature_frames["vol_dispersion"][sym] = vol_dispersion_panel[sym]
 
         # ── Convert to DataFrames ──────────────────────────────────────────
-        panels: dict[str, pd.DataFrame] = {
+        return {
             fname: pd.DataFrame(sym_dict)
             for fname, sym_dict in feature_frames.items()
         }
+
+    def compute(self, fs: FeatureStore) -> pd.DataFrame:
+        """Compute TF book scores for all symbols in *fs*.
+
+        Returns
+        -------
+        pd.DataFrame
+            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
+            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        """
+        panels = self.compute_panels(fs)
+        symbols = fs._symbols
 
         # ── Weighted composite with NaN-aware renormalization ──────────────
         composite = weighted_composite(panels, TF_PRIOR_WEIGHTS)
