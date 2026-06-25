@@ -62,15 +62,21 @@ def main() -> None:
     rule_states = res.rule_states.copy(); rule_states.index = pd.to_datetime(rule_states.index)
     net_forecast = _norm(res.net_forecast)
     daily_weights = _norm(res.daily_weights) if res.daily_weights is not None else pd.DataFrame()
-    daily_returns = (res.daily_returns if res.daily_returns is not None else res.weekly_returns).copy()
-    daily_returns.index = pd.to_datetime(daily_returns.index)
-    weekly = res.weekly_returns.dropna()
+    # The pipeline accrues LOG returns. Convert to SIMPLE returns (exp(log)-1) for all return-LEVEL
+    # metrics (Sharpe, PnL, MCTR, OLS battery), matching the deck's arithmetic convention and Alexei's
+    # roi = P_t/P_{t-1} - 1. IC/ICIR is rank-invariant (exp is monotonic) and stays on the log panel.
+    simple_panel = np.exp(returns_panel) - 1.0
+    _daily_log = (res.daily_returns if res.daily_returns is not None else res.weekly_returns).copy()
+    _daily_log.index = pd.to_datetime(_daily_log.index)
+    daily_returns = np.exp(_daily_log) - 1.0
+    weekly = np.exp(res.weekly_returns.dropna()) - 1.0
 
     stats: dict = {"config": "combined_e2_bv26", "period": [START, END],
-                   "trading_symbols": list(res.trading_symbols),
+                   "return_convention": "simple (exp(log)-1) for level metrics; IC rank-invariant",
+                   "trading_symbols": list(res.trading_symbols), "n_assets": len(res.trading_symbols),
                    "realized_arith_sharpe": float(_annualized_sharpe(weekly.values))}
 
-    log.info("signal-level IC battery...")
+    log.info("signal-level IC battery (log panel; rank-invariant to return convention)...")
     battery = icd.book_ic_battery(book_scores, returns_panel, rule_states)
     stats["book_ic"] = {b: {"icir": v["icir"],
                             "by_regime": v["by_regime"].to_dict(orient="index"),
@@ -86,9 +92,9 @@ def main() -> None:
 
     if not daily_weights.empty:
         last_w = daily_weights.iloc[-1].dropna()
-        assets = [a for a in last_w.index if a in returns_panel.columns]
+        assets = [a for a in last_w.index if a in simple_panel.columns]
         if len(assets) >= 2:
-            cov = disp._ledoit_wolf_cov(returns_panel, assets, lookback=63)
+            cov = disp._ledoit_wolf_cov(simple_panel, assets, lookback=63)
             stats["mctr_latest"] = disp.risk_contributions(last_w[assets], cov).to_dict(orient="index")
 
     log.info("path-Sharpe regime decomposition...")
@@ -96,7 +102,7 @@ def main() -> None:
     log.info("PnL decomposition...")
     stats["pnl"] = disp.pnl_decomposition(daily_returns, daily_weights, rule_states)
     log.info("forecast->return OLS battery...")
-    stats["forecast_regression"] = disp.forecast_return_regression(net_forecast, returns_panel, horizon=7)
+    stats["forecast_regression"] = disp.forecast_return_regression(net_forecast, simple_panel, horizon=7)
 
     (OUTDIR / "stats.json").write_text(json.dumps(stats, indent=2, default=str))
     _render_figures(battery, stats)
@@ -138,8 +144,11 @@ def _write_report(stats: dict) -> None:
     L = []
     L.append("# PRISM — IC / ICIR + Dispersion Report (Pass 1)\n")
     L.append(f"Config `{stats['config']}`, window {stats['period'][0]}..{stats['period'][1]}, "
-             f"{len(stats['trading_symbols'])} traded assets; realized arith Sharpe "
+             f"{stats.get('n_assets', len(stats['trading_symbols']))} traded assets; realized arith Sharpe "
              f"{stats['realized_arith_sharpe']:.3f}.\n")
+    L.append(f"> Return convention: {stats.get('return_convention', 'simple')}. "
+             "All return-level metrics (Sharpe, PnL, MCTR, OLS battery, path-Sharpe) use SIMPLE returns; "
+             "IC/ICIR is rank-invariant. Universe: all 18 assets.\n")
     L.append("> All statistics are DESCRIPTIVE. Any selection/pruning decision they motivate "
              "must be re-validated causally before it affects trading.\n")
 

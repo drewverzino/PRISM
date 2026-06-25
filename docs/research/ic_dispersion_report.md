@@ -1,6 +1,8 @@
 # PRISM — IC / ICIR + Dispersion Report (Pass 1)
 
-Config `combined_e2_bv26`, window 2019-11-01..2026-06-13, 18 traded assets; realized arith Sharpe 0.850.
+Config `combined_e2_bv26`, window 2019-11-01..2026-06-13, 18 traded assets; realized arith Sharpe 0.952.
+
+> Return convention: simple (exp(log)-1) for level metrics; IC rank-invariant. All return-level metrics (Sharpe, PnL, MCTR, OLS battery, path-Sharpe) use SIMPLE returns; IC/ICIR is rank-invariant. Universe: all 18 assets.
 
 > All statistics are DESCRIPTIVE. Any selection/pruning decision they motivate must be re-validated causally before it affects trading.
 
@@ -52,30 +54,30 @@ Config `combined_e2_bv26`, window 2019-11-01..2026-06-13, 18 traded assets; real
 
 ## 4. Path-Sharpe variance vs regime composition
 
-- path-Sharpe mean 0.861, std 0.511 over 15 paths
-- regime-mix R^2 = 0.800 (trending coef 6.44, stress coef 1.45)
+- path-Sharpe mean 0.963, std 0.508 over 15 paths
+- regime-mix R^2 = 0.817 (trending coef 6.47, stress coef 1.50)
 
 ## 5. Transfer coefficient (signal vs construction)
 
-combined IC 0.0144, realized IR 0.850
+combined IC 0.0144, realized IR 0.952
 
 | avg corr | breadth | theoretical IR | transfer coef |
 |---|---|---|---|
-| rho=0.0 | 936 | 0.440 | 1.933 |
-| rho=0.3 | 153 | 0.178 | 4.774 |
-| rho=0.5 | 99 | 0.143 | 5.958 |
+| rho=0.0 | 936 | 0.440 | 2.166 |
+| rho=0.3 | 153 | 0.178 | 5.350 |
+| rho=0.5 | 99 | 0.143 | 6.676 |
 
 ## 6. OLS forecast->return battery (Alexei)
 
-- R^2 0.0029, beta 0.0183 (NW t 8.45), n 40684
-- rolling-beta std 0.0192 (coefficient stability)
-- Jarque-Bera p 0 (normality); Breusch-Pagan p 0.00264 (homoscedasticity); Ljung-Box p 0, Durbin-Watson 0.94 (serial corr)
+- R^2 0.0002, beta 0.0176 (NW t 6.35), n 40684
+- rolling-beta std 0.0204 (coefficient stability)
+- Jarque-Bera p 0 (normality); Breusch-Pagan p 0.768 (homoscedasticity); Ljung-Box p 3.25e-98, Durbin-Watson 1.92 (serial corr)
 
 ## 7. PnL decomposition
 
-- win rate 0.505, avg win 0.0081, avg loss -0.0073, profit factor 1.14
+- win rate 0.505, avg win 0.0082, avg loss -0.0072, profit factor 1.16
 - annualized turnover 31.77, implied hold 11d
-- per regime: trending: Sharpe 1.64 (n=478), choppy: Sharpe 0.65 (n=1677), stress: Sharpe -0.58 (n=162)
+- per regime: trending: Sharpe 1.77 (n=478), choppy: Sharpe 0.75 (n=1677), stress: Sharpe -0.48 (n=162)
 
 ## Figures
 
@@ -85,6 +87,4 @@ combined IC 0.0144, realized IR 0.850
 
 ## Implied next intervention
 
-The dispersion is **regime-driven and concentrated in stress** (per-regime Sharpe +1.64 / +0.65 / −0.58; path-Sharpe R²=0.80), where **TF has significantly negative IC** (−0.109, NW t=−2.20). The transfer coefficient >1 says the at-risk exposure is **directional/beta, not cross-sectional selection**. Lever: **Pass 2 factor decomposition** to test whether the stress damage is a time-varying market beta (if so, factor-neutralize in stress to strip the dispersion while keeping the idiosyncratic edge); secondarily, stress de-risking via the existing off-by-default risk machinery evaluated against the dispersion objective — **not** via re-optimizing the locked template weights.
-
-See `docs/research/ic_dispersion_pass1_summary.md` for the full interpretation, caveats, and presentation call.
+Dispersion is **regime-driven and concentrated in stress** (per-regime Sharpe +1.77 / +0.75 / −0.48; path-Sharpe R²=0.82), where **TF has significantly negative IC** (−0.109, NW t=−2.20). Transfer coefficient >1 ⇒ the at-risk exposure is **directional/beta, not cross-sectional selection**. Lever: **Pass 2 factor decomposition → a causal market-beta hedge** (Pass 2 shows the stress loss is a residual short-market tilt; hedging compresses the regime dispersion). See `docs/research/ic_dispersion_pass1_summary.md` and `..._pass2_summary.md`.

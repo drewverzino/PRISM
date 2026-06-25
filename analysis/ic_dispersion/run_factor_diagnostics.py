@@ -58,14 +58,20 @@ def main() -> None:
     book_scores_raw = _compute_books_parallel(fs)
     res = run_v4_pipeline(fs, DEFAULT_SYMBOLS, book_scores_override=book_scores_raw, **COMBINED_E2_BV26)
 
-    returns_panel = pd.DataFrame({s: fs.log_returns(s, 1) for s in DEFAULT_SYMBOLS})
-    returns_panel.index = pd.to_datetime(returns_panel.index)
+    # Pipeline accrues LOG returns; convert to SIMPLE (exp(log)-1) for all factor/level metrics
+    # (deck arithmetic convention). Cross-sectional IC is rank-invariant to this choice.
+    log_panel = pd.DataFrame({s: fs.log_returns(s, 1) for s in DEFAULT_SYMBOLS})
+    log_panel.index = pd.to_datetime(log_panel.index)
+    returns_panel = np.exp(log_panel) - 1.0
     book_scores = {b: _norm(s) for b, s in res.book_scores.items()}
     rule_states = res.rule_states.copy(); rule_states.index = pd.to_datetime(rule_states.index)
-    daily_returns = (res.daily_returns if res.daily_returns is not None else res.weekly_returns).copy()
-    daily_returns.index = pd.to_datetime(daily_returns.index)
+    _daily_log = (res.daily_returns if res.daily_returns is not None else res.weekly_returns).copy()
+    _daily_log.index = pd.to_datetime(_daily_log.index)
+    daily_returns = np.exp(_daily_log) - 1.0
 
-    stats: dict = {"config": "combined_e2_bv26", "period": [START, END]}
+    stats: dict = {"config": "combined_e2_bv26", "period": [START, END],
+                   "return_convention": "simple (exp(log)-1); IC rank-invariant",
+                   "n_assets": len(DEFAULT_SYMBOLS)}
 
     # --- factor model (PCA, descriptive structure) ---
     log.info("building PCA factor model...")
@@ -86,13 +92,16 @@ def main() -> None:
     stats["by_regime"] = fmod.attribution_by_regime(daily_returns, market, rule_states)
 
     # --- idiosyncratic IC: book cross-sectional IC on market-residualized returns ---
-    log.info("idiosyncratic cross-sectional IC...")
-    resid_panel = fmod.residualize_panel(returns_panel, market.to_frame())
+    # IC is rank-based: use the LOG panel so forward_returns' sum == cumulative log return (correct),
+    # matching Pass 1. (Summing simple daily returns would be the wrong cumulative measure.)
+    log.info("idiosyncratic cross-sectional IC (log panel; cumulative-correct)...")
+    log_market = fmod.market_factor(log_panel)
+    resid_log = fmod.residualize_panel(log_panel, log_market.to_frame())
     idio_ic = {}
     for book, scores in book_scores.items():
         h = icd.BOOK_HORIZONS[book]
-        raw = icd.cross_sectional_ic(scores, icd.forward_returns(returns_panel, h))
-        ido = icd.cross_sectional_ic(scores, icd.forward_returns(resid_panel, h))
+        raw = icd.cross_sectional_ic(scores, icd.forward_returns(log_panel, h))
+        ido = icd.cross_sectional_ic(scores, icd.forward_returns(resid_log, h))
         idio_ic[book] = {"raw_mean_ic": float(raw.mean()), "idio_mean_ic": float(ido.mean()),
                          "delta": float(ido.mean() - raw.mean())}
     stats["idiosyncratic_ic"] = idio_ic
@@ -116,8 +125,10 @@ def _figures(stats: dict) -> None:
 
 def _report(stats: dict) -> None:
     L = ["# PRISM — Factor / Idiosyncratic Decomposition (Pass 2)\n"]
-    L.append(f"Config `{stats['config']}`, window {stats['period'][0]}..{stats['period'][1]}.\n")
-    L.append("> DESCRIPTIVE / in-sample. The PCA model uses the common-history window "
+    L.append(f"Config `{stats['config']}`, window {stats['period'][0]}..{stats['period'][1]}, "
+             f"{stats.get('n_assets', 18)} assets, SIMPLE returns.\n")
+    L.append("> DESCRIPTIVE / in-sample. Return-level metrics use simple returns (exp(log)-1); "
+             "cross-sectional IC is rank-invariant. The PCA model uses the common-history window "
              f"{stats['pca']['window']}; the market-beta attribution uses the full-period "
              "equal-weight market factor.\n")
 
