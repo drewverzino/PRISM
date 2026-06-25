@@ -174,6 +174,18 @@ class RegimeHMM:
         Training window length in calendar days. Default 504 (~2 years).
     refit_freq:
         How often (in calendar days) to refit the model. Default 21 (~monthly).
+    covars_prior:
+        Inverse-Gamma scale parameter for the emission covariance prior. Floors
+        variance above zero, preventing singular covariances. Default 0.5 (MAP on).
+    covars_weight:
+        Strength (pseudo-count) of the covariance prior. Default 2.0 (MAP on).
+    means_prior:
+        Prior mean for emission means. Appropriate for standardized features. Default 0.0.
+    means_weight:
+        Strength of the means prior. Kept weak (1e-3) so the data dominates. Default 1e-3.
+    sticky_kappa:
+        Extra Dirichlet pseudo-counts added to self-transition entries, encouraging
+        state persistence. Default 10.0.
     """
 
     def __init__(
@@ -185,6 +197,12 @@ class RegimeHMM:
         refit_freq: int = 21,
         thin_factor: int = 5,
         n_iter: int = 1000,
+        # --- MAP priors (robustness): defaults turn MAP on. ---
+        covars_prior: float = 0.5,    # Inverse-Gamma scale; floors emission variance > 0
+        covars_weight: float = 2.0,   # prior strength on covariance
+        means_prior: float = 0.0,     # standardized features -> 0 mean prior
+        means_weight: float = 1e-3,   # weak prior on means (don't over-shrink)
+        sticky_kappa: float = 10.0,   # extra Dirichlet pseudo-counts on self-transitions
     ) -> None:
         self.n_states = n_states
         self.n_restarts = n_restarts
@@ -193,6 +211,11 @@ class RegimeHMM:
         self.refit_freq = refit_freq
         self.thin_factor = thin_factor
         self.n_iter = n_iter
+        self.covars_prior = covars_prior
+        self.covars_weight = covars_weight
+        self.means_prior = means_prior
+        self.means_weight = means_weight
+        self.sticky_kappa = sticky_kappa
         self._last_params: dict | None = None
 
     # ------------------------------------------------------------------
