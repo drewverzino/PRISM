@@ -35,3 +35,17 @@ def test_learner_burn_in_returns_prior():
                                 ic_horizon=1, min_obs=500)
     assert w["good"] == pytest.approx(0.5)
     assert w["noise"] == pytest.approx(0.5)
+
+
+from src.signals.signal_weight_opt import rolling_signal_weights
+
+
+def test_rolling_weights_shape_and_causality():
+    panels, returns, prior, dates = _toy(n_dates=400)
+    W = rolling_signal_weights(panels, returns, prior, ic_horizon=1, refit_freq=30,
+                               shrinkage_lambda=0.0, min_obs=100)
+    assert list(W.columns) == ["good", "noise"]
+    assert W.index.equals(dates)
+    assert np.allclose(W.sum(axis=1).dropna(), 1.0)
+    assert W.iloc[0]["good"] == pytest.approx(0.5)        # burn-in prior
+    assert W.iloc[-1]["good"] > W.iloc[-1]["noise"]        # learner tilts to predictive signal

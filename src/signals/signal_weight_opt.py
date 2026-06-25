@@ -75,3 +75,35 @@ def learn_signal_weights_at(
     w = (1.0 - shrinkage_lambda) * w_learned + shrinkage_lambda * prior_norm
     w = _normalize(w, prior_norm)
     return dict(zip(feats, w))
+
+
+def rolling_signal_weights(
+    panels: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    prior_weights: dict[str, float],
+    ic_horizon: int = 14,
+    refit_freq: int = 21,
+    shrinkage_lambda: float = 0.3,
+    ridge_alpha: float = 1.0,
+    min_obs: int = 200,
+) -> pd.DataFrame:
+    """Time-varying feature weights, expanding window refit every ``refit_freq`` days.
+
+    Returns a DataFrame (index = panel dates, columns = feature names). Weights are
+    forward-filled between refits; the pre-min_obs period uses the prior. Causal by
+    construction (each refit calls ``learn_signal_weights_at`` with that cutoff).
+    """
+    feats = list(prior_weights.keys())
+    ref = next(iter(panels.values()))
+    dates = ref.index
+    W = pd.DataFrame(np.nan, index=dates, columns=feats)
+
+    for i in range(0, len(dates), refit_freq):
+        cutoff = dates[i]
+        w = learn_signal_weights_at(
+            panels, returns_panel, prior_weights, cutoff,
+            ic_horizon=ic_horizon, shrinkage_lambda=shrinkage_lambda,
+            ridge_alpha=ridge_alpha, min_obs=min_obs,
+        )
+        W.iloc[i] = [w[f] for f in feats]
+    return W.ffill().bfill()
