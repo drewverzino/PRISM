@@ -38,6 +38,9 @@ from src.data.store import DataStore  # noqa: E402
 from src.data.features import FeatureStore  # noqa: E402
 from src.portfolio.pipeline_v4 import run_v4_pipeline, _compute_books_parallel  # noqa: E402
 from src.validation.dsr import deflated_sharpe_ratio  # noqa: E402
+from src.validation.ic_diagnostics import (  # noqa: E402
+    cross_sectional_ic, forward_returns, nw_tstat,
+)
 from src.validation.walk_forward import _fetch_spy_weekly_returns  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s",
@@ -56,35 +59,6 @@ COMBINED_E2_BV26 = dict(
     max_rebal_interval_days=14, enable_cusum_gating=True,
     enable_daily_mode=True, enable_risk_manager=False,
 )
-
-
-def forward_returns(returns_panel: pd.DataFrame, h: int) -> pd.DataFrame:
-    """Forward h-day log return measured from t (uses t+1..t+h) — no overlap with signal at t."""
-    return returns_panel.rolling(h).sum().shift(-h)
-
-
-def nw_tstat(series: np.ndarray, lags: int) -> float:
-    """Newey-West t-stat of the mean of a (possibly autocorrelated) series."""
-    series = series[~np.isnan(series)]
-    if len(series) < 10:
-        return float("nan")
-    X = np.ones((len(series), 1))
-    res = sm.OLS(series, X).fit(cov_type="HAC", cov_kwds={"maxlags": max(lags, 1)})
-    return float(res.tvalues[0])
-
-
-def cross_sectional_ic(scores: pd.DataFrame, fwd: pd.DataFrame, min_assets: int = 6) -> pd.Series:
-    """Per-date Spearman IC across assets."""
-    common_idx = scores.index.intersection(fwd.index)
-    common_cols = scores.columns.intersection(fwd.columns)
-    s, f = scores.loc[common_idx, common_cols], fwd.loc[common_idx, common_cols]
-    out = {}
-    for dt in common_idx:
-        a, b = s.loc[dt].values.astype(float), f.loc[dt].values.astype(float)
-        mask = ~(np.isnan(a) | np.isnan(b))
-        if mask.sum() >= min_assets and np.std(a[mask]) > 1e-12 and np.std(b[mask]) > 1e-12:
-            out[dt] = sps.spearmanr(a[mask], b[mask]).statistic
-    return pd.Series(out).sort_index()
 
 
 def capm_hac(strategy_weekly: pd.Series, bench_weekly: pd.Series, rf_annual: float = 0.05,
