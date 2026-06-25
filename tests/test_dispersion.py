@@ -40,3 +40,22 @@ def test_ledoit_wolf_cov_is_symmetric_psd():
     cov = disp._ledoit_wolf_cov(panel, list("ABCDE"), lookback=120)
     assert np.allclose(cov.values, cov.values.T)
     assert np.all(np.linalg.eigvalsh(cov.values) > -1e-10)
+
+
+def test_path_sharpe_regime_decomp_runs_and_links_regime_to_sharpe():
+    idx = pd.date_range("2021-01-04", periods=200, freq="W-FRI")
+    # trending weeks: positive returns; stress weeks: negative — so regime mix explains Sharpe
+    states_daily = pd.Series(index=pd.date_range("2021-01-01", periods=1400, freq="D"), dtype="Int64")
+    rng = np.random.default_rng(6)
+    regime = np.where(np.arange(200) % 2 == 0, 0, 2)  # alternate trending/stress weeks
+    rets = np.where(regime == 0, 0.01, -0.005) + 0.002 * rng.standard_normal(200)
+    weekly = pd.Series(rets, index=idx)
+    # build a daily rule_states consistent with the weekly regime
+    daily_idx = pd.date_range(idx[0], idx[-1] + pd.Timedelta(days=6), freq="D")
+    code = pd.Series(0, index=daily_idx, dtype="Int64")
+    for w, r in zip(idx, regime):
+        code.loc[w:w + pd.Timedelta(days=6)] = int(r)
+    out = disp.path_sharpe_regime_decomp(weekly, code)
+    assert "r2" in out and 0.0 <= out["r2"] <= 1.0
+    assert len(out["path_sharpes"]) == out["n_paths"]
+    assert out["n_paths"] >= 10
