@@ -65,3 +65,27 @@ def compute_equity_carry_signal(
     z = (raw - mean) / std.where(std > 1e-8)
     z = z.replace([np.inf, -np.inf], np.nan).fillna(0.0)
     return np.tanh(z).rename("carry_signal")
+
+
+def to_weekly_close(daily_close: pd.Series, rule: str = "W-FRI") -> pd.Series:
+    """Last close of each Friday-anchored weekly bucket."""
+    return daily_close.sort_index().resample(rule).last().dropna()
+
+
+def build_sleeve_weekly_returns(
+    weekly_close: pd.Series, weekly_signal: pd.Series, cost_bps: float
+) -> pd.Series:
+    """Weekly net sleeve return = position(t-1) * simple_return(t) - turnover_cost(t).
+
+    ``position`` is the signal in [-1, 1] lagged one week (causal: the signal known at the
+    end of week t-1 sets the position held through week t). Turnover cost is charged on the
+    *position* delta when the trade executes, ``|pos_t - pos_{t-1}| * cost_bps/1e4``; the
+    single initial entry is treated as free (one ramp-in trade, immaterial over the backtest).
+    """
+    weekly_close = weekly_close.sort_index()
+    sig = weekly_signal.reindex(weekly_close.index).ffill().fillna(0.0)
+    inst_ret = weekly_close.pct_change()
+    pos = sig.shift(1)
+    turnover = (pos - pos.shift(1)).abs().fillna(0.0)
+    cost = turnover * (cost_bps / 1e4)
+    return (pos * inst_ret - cost).rename("sleeve_return")

@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from src.macro.sleeves import (
+    build_sleeve_weekly_returns,
     compute_equity_carry_signal,
     compute_tf_signal,
 )
@@ -56,3 +57,21 @@ def test_equity_carry_sign_tracks_widening_spread():
     tbill = pd.Series(0.005, index=idx)
     carry = compute_equity_carry_signal(div_yield, tbill, z_window_weeks=104)
     assert carry.dropna().iloc[-1] > 0
+
+
+def test_sleeve_return_applies_lagged_signal_no_turnover_cost():
+    widx = pd.date_range("2020-01-03", periods=6, freq="W-FRI")
+    weekly_close = pd.Series([100, 110, 121, 121, 133.1, 146.41], index=widx)
+    signal = pd.Series(1.0, index=widx)  # constant long
+    out = build_sleeve_weekly_returns(weekly_close, signal, cost_bps=5.0)
+    # week 2: lagged signal (=1) * (110/100 - 1) = 0.10, no turnover after first entry
+    assert abs(out.loc[widx[1]] - 0.10) < 1e-9
+
+
+def test_sleeve_return_charges_turnover_on_flip():
+    widx = pd.date_range("2020-01-03", periods=4, freq="W-FRI")
+    weekly_close = pd.Series([100.0, 100.0, 100.0, 100.0], index=widx)  # flat price
+    signal = pd.Series([1.0, -1.0, -1.0, -1.0], index=widx)  # flip after week 1
+    out = build_sleeve_weekly_returns(weekly_close, signal, cost_bps=5.0)
+    # flat price => week 3 return is purely -turnover (|Δpos|=2 * 5bps = 10bps)
+    assert abs(out.loc[widx[2]] - (-0.0010)) < 1e-9
