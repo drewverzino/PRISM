@@ -35,4 +35,15 @@ Config `combined_e2_bv26`, window 2019-11-01..2026-06-13.
 
 ## Interpretation
 
-_Filled by the researcher: is the stress loss a conditional market beta (→ factor-neutralize in stress), or idiosyncratic (→ different lever)? Does stripping the market change the books' cross-sectional IC?_
+The stress loss is **NOT** bad idiosyncratic bets and **NOT** a long-into-crashes beta. Idiosyncratic alpha
+is **positive in every regime** (stress idio Sharpe +0.42). The stress loss is the strategy's roughly-constant
+**short-market tilt** (β=−0.08, a designed consequence of the regime templates) losing money because the
+high-vol stress regime is net market-**up** in this sample; the same tilt *helps* in choppy. Beta-hedged vs
+raw Sharpe by regime: {1.58, 0.51, +0.42} vs {1.64, 0.65, −0.58} — a market hedge **roughly halves the
+cross-regime dispersion (range 2.22→1.16) at a slightly higher overall Sharpe (0.82→0.87).** Stripping the
+market barely changes the books' cross-sectional IC (it doesn't mask the cross-sectional signal).
+
+**Lever:** build a *causal* market-beta-hedge overlay (rolling/lagged β, not full-sample) and re-run DSR /
+bootstrap-lower / WFCV-10. This is Paleologo factor-neutralization as an overlay — Rule-6 compliant (no
+template-weight change). **Caveat:** IS / descriptive; stress n=162; the beta-hedged Sharpes use a full-sample
+beta and are an upper bound. See `docs/research/ic_dispersion_pass2_summary.md`.
