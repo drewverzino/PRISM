@@ -94,3 +94,29 @@ def test_regime_scorecard_metrics():
     assert card["min_occupancy"] == pytest.approx(2 / 10)  # state 1 appears twice
     # stress (state 2) is present in the crisis window -> aligned
     assert card["crisis_alignment"]["2022-01-06:2022-01-08"] is True
+
+
+@pytest.mark.slow
+def test_real_hmm_zero_degenerate_refits(caplog):
+    import logging
+    from src.config import DB_PATH, DEFAULT_SYMBOLS
+    from src.data.store import DataStore
+    from src.data.features import FeatureStore
+    from src.regime.hmm import build_hmm_features, RegimeHMM, regime_scorecard
+
+    store = DataStore(DB_PATH)
+    fs = FeatureStore(store=store, symbols=DEFAULT_SYMBOLS, start="2019-11-01", end="2026-06-13")
+    feats = build_hmm_features(fs)
+    with caplog.at_level(logging.WARNING, logger="src.regime.hmm"):
+        states, _post, _trans = RegimeHMM().fit_predict(feats)
+    store.close()
+
+    degenerate = sum("sanity FAIL" in r.message for r in caplog.records)
+    assert degenerate == 0, f"{degenerate} degenerate refits (target 0)"
+
+    card = regime_scorecard(
+        states, crisis_windows=[("2022-05-09", "2022-05-20"),   # LUNA
+                                ("2022-11-08", "2022-11-21")],  # FTX
+    )
+    assert card["min_occupancy"] > 0.02
+    assert any(card["crisis_alignment"].values()), "stress never lit up in a known crisis"

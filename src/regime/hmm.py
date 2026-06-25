@@ -176,9 +176,9 @@ class RegimeHMM:
         How often (in calendar days) to refit the model. Default 21 (~monthly).
     covars_prior:
         Inverse-Gamma scale parameter for the emission covariance prior. Floors
-        variance above zero, preventing singular covariances. Default 0.5 (MAP on).
+        variance above zero, preventing singular covariances. Default 2.0 (MAP on).
     covars_weight:
-        Strength (pseudo-count) of the covariance prior. Default 2.0 (MAP on).
+        Strength (pseudo-count) of the covariance prior. Default 6.0 (MAP on).
     means_prior:
         Prior mean for emission means. Appropriate for standardized features. Default 0.0.
     means_weight:
@@ -198,8 +198,8 @@ class RegimeHMM:
         thin_factor: int = 5,
         n_iter: int = 1000,
         # --- MAP priors (robustness): defaults turn MAP on. ---
-        covars_prior: float = 0.5,    # Inverse-Gamma scale; floors emission variance > 0
-        covars_weight: float = 2.0,   # prior strength on covariance
+        covars_prior: float = 2.0,    # Inverse-Gamma scale; floors emission variance > 0
+        covars_weight: float = 6.0,   # prior strength on covariance
         means_prior: float = 0.0,     # standardized features -> 0 mean prior
         means_weight: float = 1e-3,   # weak prior on means (don't over-shrink)
         sticky_kappa: float = 10.0,   # extra Dirichlet pseudo-counts on self-transitions
@@ -357,12 +357,39 @@ class RegimeHMM:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _kmeans_init_means(X: np.ndarray, n_states: int, seed: int) -> np.ndarray:
+        """K-means++ initialization to generate well-spread emission means.
+
+        Returns an (n_states, n_features) array of initial means chosen by the
+        k-means++ seeding algorithm.  This distributes starting means away from
+        each other, preventing EM from collapsing all states to the data centroid
+        in the first iteration — the primary cause of 1-sample degenerate states.
+
+        K-means++ guarantee: expected initialization cost ≤ O(log k) × OPT,
+        so the starting means are much better spread than uniformly random.
+
+        Reference: Arthur & Vassilvitskii (2007), "k-means++: The Advantages of
+        Careful Seeding", SODA '07.
+        """
+        rng = np.random.default_rng(seed)
+        n = len(X)
+        # Pick first center uniformly at random.
+        centers = [X[rng.integers(n)]]
+        for _ in range(n_states - 1):
+            # Squared distance from each point to nearest existing center.
+            dists = np.array([min(np.sum((x - c) ** 2) for c in centers) for x in X])
+            probs = dists / (dists.sum() + 1e-12)
+            idx = rng.choice(n, p=probs)
+            centers.append(X[idx])
+        return np.array(centers)
+
     def _fit_single(
         self,
         X: np.ndarray,
         feature_names: list[str] | None = None,
     ) -> GaussianHMM | None:
-        """Fit with n_restarts random seeds + optional warm-start; pick best.
+        """Fit with n_restarts random seeds + k-means++ inits + optional warm-start; pick best.
 
         Parameters
         ----------
@@ -382,20 +409,45 @@ class RegimeHMM:
             else self.n_restarts
         )
 
-        # Random restarts
+        # Random restarts + k-means++ seeded restarts (alternating every other seed).
+        # K-means++ initialization distributes initial means across the data manifold,
+        # preventing the 1-sample degenerate local optima that random init falls into
+        # when one state "steals" a single outlier point and collapses there.
         for seed in range(_n_restarts):
-            model = GaussianHMM(
-                n_components=self.n_states,
-                covariance_type="diag",
-                n_iter=self.n_iter,
-                random_state=seed,
-                tol=1e-4,
-                covars_prior=self.covars_prior,
-                covars_weight=self.covars_weight,
-                means_prior=self.means_prior,
-                means_weight=self.means_weight,
-                transmat_prior=self._sticky_transmat_prior(),
-            )
+            # Alternate: even seeds use hmmlearn's built-in random init;
+            # odd seeds inject k-means++ means to provide well-spread starting points.
+            use_kmeans = (seed % 2 == 1)
+            if use_kmeans:
+                model = GaussianHMM(
+                    n_components=self.n_states,
+                    covariance_type="diag",
+                    n_iter=self.n_iter,
+                    init_params="stc",   # skip means ("m") — we inject them below
+                    random_state=seed,
+                    tol=1e-4,
+                    covars_prior=self.covars_prior,
+                    covars_weight=self.covars_weight,
+                    means_prior=self.means_prior,
+                    means_weight=self.means_weight,
+                    transmat_prior=self._sticky_transmat_prior(),
+                )
+                try:
+                    model.means_ = self._kmeans_init_means(X, self.n_states, seed)
+                except Exception:
+                    use_kmeans = False  # fall through to plain random init below
+            if not use_kmeans:
+                model = GaussianHMM(
+                    n_components=self.n_states,
+                    covariance_type="diag",
+                    n_iter=self.n_iter,
+                    random_state=seed,
+                    tol=1e-4,
+                    covars_prior=self.covars_prior,
+                    covars_weight=self.covars_weight,
+                    means_prior=self.means_prior,
+                    means_weight=self.means_weight,
+                    transmat_prior=self._sticky_transmat_prior(),
+                )
             try:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
@@ -602,18 +654,38 @@ class RegimeHMM:
         return True
 
     @staticmethod
-    def _standardize(X: np.ndarray) -> np.ndarray:
-        """Zero-mean, unit-variance standardization of a 2-D array (per column)."""
+    def _standardize(X: np.ndarray, clip_sigma: float = 5.0) -> np.ndarray:
+        """Zero-mean, unit-variance standardization with outlier clipping.
+
+        After z-scoring, values are clipped to ±``clip_sigma`` standard deviations.
+        This prevents a single extreme observation (e.g. a one-day liquidation cascade
+        driving ``xs_dispersion`` to 18σ) from dominating one HMM state and causing
+        the EM to collapse that state to 1 sample.  Clipping at ±5σ retains the
+        ordinal information (the event was a large outlier) while preventing the
+        Gaussian log-likelihood from being overwhelmed by the squared deviation.
+
+        Parameters
+        ----------
+        X:
+            Raw 2-D feature array, shape (n_obs, n_features).
+        clip_sigma:
+            Symmetric clip bound in standardized units.  Default 5.0.
+        """
         mu = X.mean(axis=0)
         sig = X.std(axis=0) + 1e-8
-        return (X - mu) / sig
+        return np.clip((X - mu) / sig, -clip_sigma, clip_sigma)
 
     @staticmethod
-    def _standardize_with(X_new: np.ndarray, X_ref: np.ndarray) -> np.ndarray:
-        """Standardize X_new using statistics from X_ref (no data leakage)."""
+    def _standardize_with(
+        X_new: np.ndarray, X_ref: np.ndarray, clip_sigma: float = 5.0
+    ) -> np.ndarray:
+        """Standardize X_new using statistics from X_ref (no data leakage).
+
+        Clips to ±``clip_sigma`` to match :meth:`_standardize`.
+        """
         mu = X_ref.mean(axis=0)
         sig = X_ref.std(axis=0) + 1e-8
-        return (X_new - mu) / sig
+        return np.clip((X_new - mu) / sig, -clip_sigma, clip_sigma)
 
 
 def regime_scorecard(
