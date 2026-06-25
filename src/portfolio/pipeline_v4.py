@@ -290,6 +290,14 @@ def _run_weekly_mode(
 
     rule_states = RuleBasedClassifier().compute(fs)
     features = build_hmm_features(fs)
+    # DEPRECATED legacy weekly path. These throttled HMM settings (5/2 restarts,
+    # 500 iters) are pinned by the golden regression test
+    # (tests/test_portfolio/test_pipeline_v4.py GOLDEN_SHARPE) and are intentionally
+    # NOT changed. The canonical daily path (_run_daily_mode) uses the robust
+    # RegimeHMM(20, 8) / n_iter=1000 settings, which the health probe
+    # (scripts/diagnostic_hmm_health.py) confirms are non-degenerate
+    # (2/91 stale refits, balanced occupancy). Do not "fix" the HMM here — see
+    # the 2026-06 HMM-health finding. Changing these re-pins the golden test.
     _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5, n_restarts_subsequent=2, n_iter=500).fit_predict(features)
 
     blended_posterior = RegimeBlender().blend_v4(

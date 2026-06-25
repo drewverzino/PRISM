@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import logging
 import warnings
+from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
@@ -52,6 +53,28 @@ from hmmlearn.hmm import GaussianHMM
 from src.regime.templates import CHOPPY, STRESS, TRENDING
 
 log = logging.getLogger(__name__)
+
+
+@contextmanager
+def _quiet_hmmlearn():
+    """Silence hmmlearn's internal ConvergenceMonitor logging during fitting.
+
+    hmmlearn logs "Model is not converging" via the ``hmmlearn`` logger on tiny
+    *negative* EM log-likelihood deltas. With MAP priors the EM monotonicity
+    guarantee is no longer exact, so these fire benignly on most of the ~20
+    random restarts × ~90 monthly refits (≈1,800 fits → hundreds of messages).
+    They are cosmetic: ``_fit_single`` selects the best-of-N model by score, so a
+    single non-converged restart is discarded. This suppresses ONLY the
+    ``hmmlearn`` logger; our own degeneracy diagnostics (occupancy sanity check,
+    logged via ``src.regime.hmm``) remain visible. Numerically inert.
+    """
+    lg = logging.getLogger("hmmlearn")
+    prev = lg.level
+    lg.setLevel(logging.ERROR)
+    try:
+        yield
+    finally:
+        lg.setLevel(prev)
 
 
 # ---------------------------------------------------------------------------
@@ -449,7 +472,7 @@ class RegimeHMM:
                     transmat_prior=self._sticky_transmat_prior(),
                 )
             try:
-                with warnings.catch_warnings():
+                with warnings.catch_warnings(), _quiet_hmmlearn():
                     warnings.simplefilter("ignore")
                     model.fit(X)
                     score = model.score(X)
@@ -479,7 +502,7 @@ class RegimeHMM:
                 model_w.transmat_ = p["transmat_"]
                 model_w.means_ = p["means_"]
                 model_w.covars_ = p["covars_"]
-                with warnings.catch_warnings():
+                with warnings.catch_warnings(), _quiet_hmmlearn():
                     warnings.simplefilter("ignore")
                     model_w.fit(X)
                     score_w = model_w.score(X)
