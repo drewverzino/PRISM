@@ -23,3 +23,19 @@ def test_regimehmm_prior_defaults_are_robust():
     assert m.covars_prior > 0.0
     assert m.covars_weight >= 1.0
     assert m.sticky_kappa > 0.0
+
+
+def test_sticky_transmat_prior_shape_and_diagonal():
+    m = RegimeHMM(n_states=3, sticky_kappa=10.0)
+    prior = m._sticky_transmat_prior()
+    assert prior.shape == (3, 3)
+    # Off-diagonal pseudo-counts are 1.0; diagonal is 1 + kappa.
+    assert np.allclose(np.diag(prior), 1.0 + 10.0)
+    off = prior[~np.eye(3, dtype=bool)]
+    assert np.allclose(off, 1.0)
+
+
+def test_sticky_kappa_zero_is_uniform_prior():
+    m = RegimeHMM(n_states=3, sticky_kappa=0.0)
+    prior = m._sticky_transmat_prior()
+    assert np.allclose(prior, 1.0)  # uniform Dirichlet == hmmlearn default

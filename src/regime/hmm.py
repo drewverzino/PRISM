@@ -219,6 +219,19 @@ class RegimeHMM:
         self._last_params: dict | None = None
 
     # ------------------------------------------------------------------
+    def _sticky_transmat_prior(self) -> np.ndarray:
+        """Dirichlet prior for the transition matrix with sticky self-transitions.
+
+        hmmlearn's M-step uses (transmat_prior - 1) as pseudo-counts. A uniform
+        prior of 1.0 adds nothing; boosting the diagonal by ``sticky_kappa`` adds
+        self-transition pseudo-counts so regimes persist and the rare state is not
+        starved by rapid switching.
+        """
+        prior = np.ones((self.n_states, self.n_states), dtype=float)
+        prior += self.sticky_kappa * np.eye(self.n_states)
+        return prior
+
+    # ------------------------------------------------------------------
     def fit_predict(
         self, features: pd.DataFrame
     ) -> tuple[pd.Series, pd.DataFrame, pd.DataFrame]:
