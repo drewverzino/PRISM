@@ -111,6 +111,9 @@ def run_v4_pipeline(
     stop_loss_sigma: float = 3.0,
     base_vol_target: float = 0.26,
     ic_curation_threshold: float = 0.08,
+    min_active_assets: int = 1,  # WS0 graceful-degradation: hold cash if fewer
+    #   than this many assets carry a position (no-op at 1; raise to ~3 to protect
+    #   the sparse early-history era from trading on thin signal).
     # v5+S30 defaults: daily-iteration mode with regime-conditional CUSUM
     # cadence (stress threshold raised to 0.08 for FTX-style damping) and
     # base_vol_target=0.26 (Track 3: reduces over-leverage into noise, giving
@@ -172,6 +175,7 @@ def run_v4_pipeline(
             stop_loss_sigma=stop_loss_sigma,
             base_vol_target=base_vol_target,
             ic_curation_threshold=ic_curation_threshold,
+            min_active_assets=min_active_assets,
             enable_risk_manager=enable_risk_manager,
             enable_cusum_gating=enable_cusum_gating,
             hhi_penalty_weight=hhi_penalty_weight,
@@ -638,6 +642,7 @@ def _run_daily_mode(
     stop_loss_sigma: float,
     base_vol_target: float,
     ic_curation_threshold: float,
+    min_active_assets: int,
     enable_risk_manager: bool,
     enable_cusum_gating: bool,
     hhi_penalty_weight: float = 0.0,
@@ -861,6 +866,7 @@ def _run_daily_mode(
     _count_rebal_points = 0
     _gran_killed_slots = 0
     _gran_total_slots = 0
+    _cash_held_rebals = 0  # WS0 activity guard: rebals forced to cash (too few active)
 
     # === Main daily loop ===
     _daily_loop_t0 = time.perf_counter()
@@ -993,6 +999,16 @@ def _run_daily_mode(
             post_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
             _gran_killed_slots += max(0, pre_gran_nonzero - post_gran_nonzero)
             _gran_total_slots += pre_gran_nonzero
+
+            # --- WS0 graceful-degradation activity guard ---
+            # Hold cash when too few assets carry a meaningful position. Protects
+            # the sparse early-history era (e.g. 2015-2018: only TF momentum + CT
+            # on-chain, on 2-3 assets) from trading on thin, noisy signal. With the
+            # default min_active_assets=1 this is a strict no-op; raise it (~3) to
+            # enable. Cash is the right default when the strategy has no breadth.
+            if post_gran_nonzero < min_active_assets:
+                target_weights = target_weights * 0.0
+                _cash_held_rebals += 1
 
             # Sizing chain accumulators
             _sum_abs_forecast += float(forecasts_t.abs().sum())
@@ -1142,6 +1158,7 @@ def _run_daily_mode(
         "pct_granularity_killed": (
             _gran_killed_slots / _gran_total_slots if _gran_total_slots > 0 else 0.0
         ),
+        "cash_held_rebals": _cash_held_rebals,
     }
 
     # Normalize cusum_events to DatetimeIndex for external consumers
