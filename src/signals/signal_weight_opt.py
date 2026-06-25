@@ -41,13 +41,13 @@ def learn_signal_weights_at(
     ref = next(iter(panels.values()))
     dates = ref.index
     # returns_panel uses period-END dating convention: returns_panel[t] = return
-    # realized at bar t (i.e. the return over (t-ic_horizon, t]).  Shifting by
-    # +ic_horizon aligns it to the period-START convention so that fwd[t] is
-    # the ic_horizon-bar forward return whose signal is available at t.
+    # realized at bar t (the return over (t-1, t]).  The forward return over
+    # (t, t+ic_horizon] is the rolling ic_horizon-bar sum of returns shifted
+    # -ic_horizon so that fwd[t] looks ic_horizon bars AHEAD of t.
     # Causality: at cutoff index cut_pos, only dates d <= cut_pos - ic_horizon
     # have their full forward-return window realized (returns_panel[d+ic_horizon]
     # is observable at cutoff).
-    fwd = returns_panel.shift(ic_horizon)
+    fwd = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
 
     pos = dates.get_indexer([cutoff])
     cut_pos = int(pos[0]) if pos[0] != -1 else len(dates) - 1

@@ -10,8 +10,10 @@ def _toy(n_dates=400, n_assets=6, seed=0):
     cols = [f"A{i}" for i in range(n_assets)]
     good = pd.DataFrame(rng.normal(size=(n_dates, n_assets)), index=dates, columns=cols)
     noise = pd.DataFrame(rng.normal(size=(n_dates, n_assets)), index=dates, columns=cols)
-    fwd_driver = 0.5 * good + rng.normal(scale=1.0, size=(n_dates, n_assets))
-    returns = fwd_driver.shift(-1)  # good_t predicts return over (t, t+1]
+    # The return realized at t is driven by good_{t-1}; equivalently good_t predicts
+    # the return realized at t+1 = the forward return over (t, t+1]. This is causal.
+    eps = pd.DataFrame(rng.normal(scale=1.0, size=(n_dates, n_assets)), index=dates, columns=cols)
+    returns = (0.5 * good).shift(1) + eps
     panels = {"good": good, "noise": noise}
     prior = {"good": 1.0, "noise": 1.0}
     return panels, returns, prior, dates
