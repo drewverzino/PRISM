@@ -1,0 +1,35 @@
+import numpy as np
+import pandas as pd
+import pytest
+from src.signals.signal_weight_opt import learn_signal_weights_at
+
+
+def _toy(n_dates=400, n_assets=6, seed=0):
+    rng = np.random.default_rng(seed)
+    dates = pd.date_range("2018-01-01", periods=n_dates, freq="D")
+    cols = [f"A{i}" for i in range(n_assets)]
+    good = pd.DataFrame(rng.normal(size=(n_dates, n_assets)), index=dates, columns=cols)
+    noise = pd.DataFrame(rng.normal(size=(n_dates, n_assets)), index=dates, columns=cols)
+    fwd_driver = 0.5 * good + rng.normal(scale=1.0, size=(n_dates, n_assets))
+    returns = fwd_driver.shift(-1)  # good_t predicts return over (t, t+1]
+    panels = {"good": good, "noise": noise}
+    prior = {"good": 1.0, "noise": 1.0}
+    return panels, returns, prior, dates
+
+
+def test_learner_upweights_predictive_signal():
+    panels, returns, prior, dates = _toy()
+    w = learn_signal_weights_at(panels, returns, prior, cutoff=dates[-1],
+                                ic_horizon=1, shrinkage_lambda=0.0, ridge_alpha=1.0)
+    assert set(w) == {"good", "noise"}
+    assert abs(sum(w.values()) - 1.0) < 1e-9
+    assert w["good"] > w["noise"]
+    assert all(v >= 0 for v in w.values())
+
+
+def test_learner_burn_in_returns_prior():
+    panels, returns, prior, dates = _toy(n_dates=20)
+    w = learn_signal_weights_at(panels, returns, prior, cutoff=dates[5],
+                                ic_horizon=1, min_obs=500)
+    assert w["good"] == pytest.approx(0.5)
+    assert w["noise"] == pytest.approx(0.5)
