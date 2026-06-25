@@ -731,14 +731,14 @@ flowchart LR
   <div class="hdr">
     <div class="kicker">03 · ROBUSTNESS · FACTOR DECOMPOSITION</div>
     <h1 class="t">Not a repackaged risk premium</h1>
-    <div class="context">Weekly returns regressed on crypto, Fama-French equity, and macro factors (Newey–West SE). The books harvest known premia, but the regime-router nets their tilts into a near-factor-neutral book</div>
+    <div class="context">Weekly returns regressed on crypto, Fama-French equity, and macro factors (Newey–West SE) — and a PCA cross-sectional factor model confirms orthogonality to the crypto market itself. The books harvest known premia, but the regime-router nets their tilts into a near-factor-neutral book</div>
   </div>
   <div class="fig" style="height: 3.45in;"><img src="figures/f20_per_book_factors.png"></div>
   <div class="cols" style="margin-top: 0.12in;">
     <div class="col"><div class="accent-row"><b>Uncorrelated to equity risk premia</b><br><span>Against Fama-French (FF5 + momentum) every equity beta is insignificant and R² &lt; 0.01 — a genuine diversifier for a 60/40 book.</span></div></div>
     <div class="col"><div class="accent-row"><b>Near-market-neutral, mildly defensive</b><br><span>The only significant systematic exposure is a small <i>negative</i> BTC beta (−0.08, t = −2.8) — a slight hedge, most negative in stress.</span></div></div>
   </div>
-  <div class="glossary"><b>Honest scope:</b> against equity factors the residual return is unexplained crypto mean return, not factor-adjusted skill — the robust claim is the diversification, not a headline alpha number. The 18-asset universe limits a full cross-sectional (Barra) risk model; the per-book attribution above is the clean, significant result. <b>Methods:</b> Fama &amp; French 1993/2015; Carhart 1997; Newey &amp; West 1987.</div>
+  <div class="glossary"><b>Crypto cross-sectional check:</b> a PCA statistical factor model on the 18-asset panel (Avellaneda–Lee style) supplies the cross-sectional read a small universe makes hard for a fundamental Barra model — and it confirms the diversification at the crypto level: <b>one market factor explains 66% of all crypto return variance, and PRISM is near-orthogonal to it</b> (market R² &lt; 1%, β ≈ 0). The edge lives in the idiosyncratic remainder, not the market. Against equity factors the residual is unexplained crypto mean return — the robust claim is the diversification, not a headline alpha. <b>Methods:</b> PCA statistical factors — Avellaneda &amp; Lee 2010; Fama &amp; French 1993/2015; Newey &amp; West 1987.</div>
   <div class="footer">PRISM · 23</div>
 </section>
 <!-- ============================== 17e · CONDITIONAL PERFORMANCE -->
