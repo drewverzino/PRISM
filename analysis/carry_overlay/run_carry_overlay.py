@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from src.config import DB_PATH, DEFAULT_SYMBOLS
 from src.data.store import DataStore
@@ -26,6 +27,11 @@ from src.data.features import FeatureStore
 from src.portfolio.pipeline_v4 import run_v4_pipeline, _compute_books_parallel
 from src.portfolio.costs import DEFAULT_COST_BPS, _FALLBACK_COST
 from src.macro.carry_sleeve import build_carry_sleeve_returns, build_xs_funding_carry_returns
+from src.macro.combiner import combine_crypto_tilt
+from src.validation.cpcv import run_cpcv
+from src.validation.pbo import compute_pbo
+from src.validation.bootstrap_ci import sharpe_bootstrap_ci
+from src.validation.dsr import deflated_sharpe_ratio
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s",
                     datefmt="%H:%M:%S")
@@ -44,6 +50,7 @@ COMBINED_E2_BV26 = {
 KILL_SHARPE = 0.20
 KILL_CORR = 0.50
 SLEEVE_KIND = "fc"
+CRYPTO_RISK_FRAC = 0.70  # spec — FIXED, not swept
 
 
 def _ann_sharpe_weekly(simple_ret: pd.Series) -> float:
@@ -118,6 +125,61 @@ def phase0():
     return out
 
 
+def _gate_block(weekly_simple: pd.Series) -> dict:
+    """CPCV + PBO + bootstrap + DSR on a weekly SIMPLE return series."""
+    w = weekly_simple.dropna()
+    cpcv = run_cpcv(w, cost_per_period=0.0)
+    pbo = compute_pbo(cpcv["path_sharpes"])
+    boot = sharpe_bootstrap_ci(w, n_reps=10_000, block_length=6)
+    sr = float(w.mean() / w.std() * np.sqrt(52.0))
+    skew = float(stats.skew(w.values))
+    kurt = float(stats.kurtosis(w.values, fisher=False))
+    dsr = deflated_sharpe_ratio(sr, n_trials=147, n_obs=len(w),
+                                sharpe_std=float(np.std(cpcv["path_sharpes"])),
+                                skewness=skew, kurtosis=kurt)
+    return {
+        "sharpe": round(sr, 4),
+        "cpcv_positive": f"{cpcv['positive_paths']}/{cpcv['total_paths']}",
+        "cpcv_mean_sharpe": round(float(cpcv["mean_sharpe"]), 4),
+        "pbo": round(float(pbo["pbo"]), 4),
+        "bootstrap_ci_lower": round(float(boot["ci_lower"]), 4),
+        "dsr_p": round(float(dsr["p_value"]), 5),
+    }
+
+
+def phase1():
+    """Full-period before/after gates: PRISM-core alone vs PRISM + carry sleeve."""
+    core, sleeve = build_core_and_sleeve()
+    common = core.index.intersection(sleeve.index)
+    core_c, sleeve_c = core.loc[common], sleeve.loc[common]
+    target_vol = float(core_c.std())
+    combined = combine_crypto_tilt(
+        core_c, {"carry": sleeve_c}, target_weekly_vol=target_vol,
+        crypto_risk_frac=CRYPTO_RISK_FRAC,
+    ).dropna()
+
+    before = _gate_block(core_c)
+    after = _gate_block(combined)
+    numeric = ("sharpe", "cpcv_mean_sharpe", "pbo", "bootstrap_ci_lower", "dsr_p")
+    deltas = {k: round(after[k] - before[k], 4) for k in numeric}
+
+    out = {
+        "sleeve_kind": SLEEVE_KIND,
+        "crypto_risk_frac": CRYPTO_RISK_FRAC,
+        "n_weeks": int(len(common)),
+        "before_core": before,
+        "after_combined": after,
+        "deltas_after_minus_before": deltas,
+    }
+    Path(f"/tmp/carry_phase1_{SLEEVE_KIND}.json").write_text(json.dumps(out, indent=2))
+    print("\n=== CARRY SLEEVE — BEFORE/AFTER FULL-PERIOD GATES ===")
+    print(json.dumps(out, indent=2))
+    print(f"\nDELTAS (after - before): bootstrap_lower {deltas['bootstrap_ci_lower']:+.4f}, "
+          f"sharpe {deltas['sharpe']:+.4f}, dsr_p {deltas['dsr_p']:+.5f}, "
+          f"cpcv_mean {deltas['cpcv_mean_sharpe']:+.4f}")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--phase", type=int, default=0)
@@ -127,8 +189,10 @@ def main():
     SLEEVE_KIND = args.sleeve
     if args.phase == 0:
         phase0()
+    elif args.phase == 1:
+        phase1()
     else:
-        raise SystemExit("Phase 1 is added in Task 3.")
+        raise SystemExit(f"unknown phase {args.phase}")
 
 
 if __name__ == "__main__":
