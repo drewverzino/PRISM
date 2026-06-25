@@ -27,6 +27,12 @@ Config `combined_e2_bv26`, 18 assets, SIMPLE returns. Causal rolling market beta
 
 ![causal beta](../../analysis/ic_dispersion/figures/causal_beta.png)
 
-## Interpretation
+## Interpretation — the hedge FAILS causal validation
 
-_Filled by the researcher: did the causal hedge move bootstrap-lower / DSR (via a lower CPCV path-Sharpe std)? How much of the Pass-2 idealized benefit survived causality?_
+The causal hedge compresses the CPCV path-Sharpe std (0.515→0.319) — the dispersion mechanism is real — but
+buys it by lowering the mean Sharpe (1.00→0.86), so the two cancel and **the failing gates do not move**
+(bootstrap-lower 0.378→0.380, DSR still fails). It makes the **stress regime far worse** (−0.48→−1.94): the
+trailing β is stale at regime transitions, so entering stress (net market-up, per Pass 2) the hedge shorts
+into the rally and amplifies the loss. **The Pass-2 benefit was a full-sample-β in-sample artifact; it does
+not survive causality.** The beta-hedge lever is closed. Honest bottom line: real-but-marginal,
+regime-dispersed, paper-only edge. See `docs/research/ic_dispersion_pass3_summary.md`.
