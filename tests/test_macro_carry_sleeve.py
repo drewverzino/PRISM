@@ -65,3 +65,18 @@ def test_all_nan_signal_gives_zero_not_nan_returns():
     out = build_carry_sleeve_returns(fc, price, cost_decimal=0.0)
     assert (out.dropna() == 0.0).all()   # no signal → exactly zero return, never spurious nonzero
     assert out.notna().any()             # and not degenerate all-NaN
+
+
+from src.macro.carry_sleeve import build_xs_funding_carry_returns
+
+
+def test_xs_funding_carry_longs_most_negative_funding():
+    """Long the lowest-funding asset, short the highest — dollar-neutral."""
+    idx = _daily(n=70)
+    funding = pd.DataFrame({"A": -0.01, "B": 0.01}, index=idx)  # A cheap to be long
+    price = pd.DataFrame(
+        {"A": 100.0 + np.arange(len(idx)), "B": 100.0 - 0.5 * np.arange(len(idx))},
+        index=idx,
+    )
+    out = build_xs_funding_carry_returns(funding, price, cost_decimal=0.0)
+    assert out.dropna().sum() > 0

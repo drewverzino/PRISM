@@ -25,7 +25,7 @@ from src.data.store import DataStore
 from src.data.features import FeatureStore
 from src.portfolio.pipeline_v4 import run_v4_pipeline, _compute_books_parallel
 from src.portfolio.costs import DEFAULT_COST_BPS, _FALLBACK_COST
-from src.macro.carry_sleeve import build_carry_sleeve_returns
+from src.macro.carry_sleeve import build_carry_sleeve_returns, build_xs_funding_carry_returns
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s",
                     datefmt="%H:%M:%S")
@@ -43,6 +43,7 @@ COMBINED_E2_BV26 = {
 # Kill-gate thresholds (spec Phase 0 — FIXED).
 KILL_SHARPE = 0.20
 KILL_CORR = 0.50
+SLEEVE_KIND = "fc"
 
 
 def _ann_sharpe_weekly(simple_ret: pd.Series) -> float:
@@ -68,12 +69,17 @@ def build_core_and_sleeve():
     core_log_wfri = daily.resample("W-FRI").sum()
     core = (np.exp(core_log_wfri) - 1.0).rename("core")  # log -> simple
 
-    fc_scores = book_scores["fc"]
-    fc_scores.index = pd.to_datetime(fc_scores.index)
     price_panel = fs.price_panel()
     price_panel.index = pd.to_datetime(price_panel.index)
     cost_map = {s: DEFAULT_COST_BPS.get(s, _FALLBACK_COST) for s in DEFAULT_SYMBOLS}
-    sleeve = build_carry_sleeve_returns(fc_scores, price_panel, cost_map).dropna()
+    if SLEEVE_KIND == "xs":
+        funding_panel = pd.DataFrame({s: fs.funding_rate(s) for s in DEFAULT_SYMBOLS})
+        funding_panel.index = pd.to_datetime(funding_panel.index)
+        sleeve = build_xs_funding_carry_returns(funding_panel, price_panel, cost_map).dropna()
+    else:
+        fc_scores = book_scores["fc"]
+        fc_scores.index = pd.to_datetime(fc_scores.index)
+        sleeve = build_carry_sleeve_returns(fc_scores, price_panel, cost_map).dropna()
     sleeve.index = pd.to_datetime(sleeve.index)
     store.close()
     return core, sleeve
@@ -94,6 +100,7 @@ def phase0():
 
     killed = (sleeve_sharpe <= KILL_SHARPE) or (abs(corr) > KILL_CORR) or neg_2024_2025
     out = {
+        "sleeve_kind": SLEEVE_KIND,
         "sleeve_standalone_sharpe": round(sleeve_sharpe, 4),
         "corr_to_core": round(corr, 4),
         "sleeve_per_year_sharpe": per_year,
@@ -102,7 +109,7 @@ def phase0():
         "thresholds": {"kill_sharpe": KILL_SHARPE, "kill_corr": KILL_CORR},
         "decision": "KILL" if killed else "PROCEED",
     }
-    Path("/tmp/carry_phase0.json").write_text(json.dumps(out, indent=2))
+    Path(f"/tmp/carry_phase0_{SLEEVE_KIND}.json").write_text(json.dumps(out, indent=2))
     print("\n=== CARRY SLEEVE — PHASE 0 KILL-GATE ===")
     print(json.dumps(out, indent=2))
     print(f"\nDECISION: {out['decision']}  "
@@ -114,7 +121,10 @@ def phase0():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--phase", type=int, default=0)
+    ap.add_argument("--sleeve", choices=["fc", "xs"], default="fc")
     args = ap.parse_args()
+    global SLEEVE_KIND
+    SLEEVE_KIND = args.sleeve
     if args.phase == 0:
         phase0()
     else:
