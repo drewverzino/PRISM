@@ -390,6 +390,11 @@ class RegimeHMM:
                 n_iter=self.n_iter,
                 random_state=seed,
                 tol=1e-4,
+                covars_prior=self.covars_prior,
+                covars_weight=self.covars_weight,
+                means_prior=self.means_prior,
+                means_weight=self.means_weight,
+                transmat_prior=self._sticky_transmat_prior(),
             )
             try:
                 with warnings.catch_warnings():
@@ -411,6 +416,11 @@ class RegimeHMM:
                     n_iter=self.n_iter,
                     init_params="",
                     tol=1e-4,
+                    covars_prior=self.covars_prior,
+                    covars_weight=self.covars_weight,
+                    means_prior=self.means_prior,
+                    means_weight=self.means_weight,
+                    transmat_prior=self._sticky_transmat_prior(),
                 )
                 p = self._last_params
                 model_w.startprob_ = p["startprob_"]

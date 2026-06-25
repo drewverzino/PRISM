@@ -39,3 +39,23 @@ def test_sticky_kappa_zero_is_uniform_prior():
     m = RegimeHMM(n_states=3, sticky_kappa=0.0)
     prior = m._sticky_transmat_prior()
     assert np.allclose(prior, 1.0)  # uniform Dirichlet == hmmlearn default
+
+
+def _degenerate_dataset(seed=0):
+    """3 'regimes' where regime 2 is near-constant -> MLE wants ~0 covariance."""
+    rng = np.random.default_rng(seed)
+    a = rng.normal(0.0, 1.0, size=(200, 5))
+    b = rng.normal(3.0, 1.0, size=(200, 5))
+    c = rng.normal(-3.0, 1e-4, size=(15, 5))   # rare + near-constant
+    X = np.vstack([a, b, c])
+    return X
+
+
+def test_priors_prevent_singular_covariance():
+    m = RegimeHMM(n_states=3, n_restarts=5, covars_prior=0.5, covars_weight=2.0)
+    X = m._standardize(_degenerate_dataset())
+    model = m._fit_single(X, feature_names=None)
+    assert model is not None
+    diag = np.array([np.diag(model.covars_[i]) for i in range(model.n_components)])
+    # No emission variance collapses toward zero under the prior.
+    assert diag.min() > 1e-3, f"covariance collapsed: min diag {diag.min()}"
