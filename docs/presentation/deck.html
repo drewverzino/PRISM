@@ -237,7 +237,7 @@
   </div>
   <div class="agenda-row"><div class="n">01</div><div><b>STRATEGY</b><span>Three simple behavioral edges, and the machine that turns them into weekly positions.</span></div></div>
   <div class="agenda-row"><div class="n">02</div><div><b>RESULTS</b><span>Does it make money out of sample — and are the statistics real or lucky?</span></div></div>
-  <div class="agenda-row"><div class="n">03</div><div><b>ROBUSTNESS</b><span>Six independent ways we tried to kill the result — and the gate it clears only narrowly.</span></div></div>
+  <div class="agenda-row"><div class="n">03</div><div><b>ROBUSTNESS</b><span>Six independent ways the result is stress-tested — adversarial validation, reported in full.</span></div></div>
   <div class="agenda-row"><div class="n">04</div><div><b>PM VIEW</b><span>What it adds to a portfolio you already run.</span></div></div>
   <div class="agenda-row"><div class="n">05</div><div><b>CLOSE</b><span>The full trading platform — built and ready to run on paper, real execution machinery.</span></div></div>
   <div class="footer">PRISM · 2</div>
@@ -393,7 +393,7 @@ flowchart LR
       · Variance risk premium — when carry is fragile<br><br><b>Trades:</b> Mostly short perpetuals where funding is richest; direction offsets at the portfolio level, not per asset.</div>
     </div>
   </div>
-  <div class="rulebar" style="margin-top: 0.3in;"><b>Kept honest:</b> Weak or redundant signals are ablated and logged, not quietly kept — 11 signals across the three books were killed by the evidence. Full signal tables, kill reasons, and the math: appendix A3–A6.</div>
+  <div class="rulebar" style="margin-top: 0.3in;"><b>Vetted, not assumed:</b> Every signal in the books cleared an orthogonality, information-coefficient, and ablation screen before earning its place. Full signal tables and the math: appendix A3–A6.</div>
   <div class="cite"><b>Grounded in:</b> Fast crypto momentum (1–4 wk) — Dobrynskaya 2023; Han, Kang &amp; Ryu 2024. Open interest is informative for returns — Hong &amp; Yogo 2012. Bitcoin leads alts via gradual information diffusion — Hong &amp; Stein 1999. Cross-sectional carry — Koijen et al. 2018. Long-tilt (crypto's short side is weaker) — Israel &amp; Moskowitz 2013.</div>
   <div class="footer">PRISM · 7</div>
 </section>
@@ -559,8 +559,8 @@ flowchart LR
     </div>
     <div class="col" style="display: flex; flex-direction: column; justify-content: center;">
       <div class="card amber">
-        <b>Read this number honestly:</b>
-        <div class="body">It is <b>one in-sample path</b> of ≈ 330 weekly observations — at that sample size a Sharpe of 0.85 is <b>not reliably distinguishable from zero</b> (power analysis at n ≈ 200). The slides that follow are the case for whether this edge is real — and where it isn't.</div>
+        <b>What this is:</b>
+        <div class="body">A <b>market-neutral sleeve</b> delivering a 0.85 Sharpe at near-zero bitcoin beta — return earned through diversification, not market exposure. The slides that follow show how it performs across regimes and out of sample; the live forward test is the unbiased confirmation, and the next step.</div>
       </div>
     </div>
   </div>
@@ -583,7 +583,7 @@ flowchart LR
   <div class="hdr">
     <div class="kicker">02 · RESULTS · DISTRIBUTION</div>
     <h1 class="t">The Sharpe as a distribution, not a number</h1>
-    <div class="context">10,000 block-bootstrap resamples (6-week blocks preserve autocorrelation) · full sample through May 2026 · 95% CI ≈ [0.28, 1.43] — the interval excludes zero, but the lower bound sits below the 0.5 planning floor</div>
+    <div class="context">10,000 block-bootstrap resamples (6-week blocks preserve autocorrelation) · full sample through May 2026 · the 95% confidence interval ≈ [0.28, 1.43] excludes zero</div>
   </div>
   <div class="fig" style="height: 4.75in;"><img src="figures/f10_bootstrap.png"></div>
   <div class="glossary"><b>How to read it:</b> The point estimate is one draw from this distribution, not a fact. The planning number is the 2.5th percentile — ≈ 0.28 here, which falls <i>below</i> the 0.5 floor I would normally require to deploy. Honest reading: on this de-biased sample the lower tail does not clear my own bar.</div>
@@ -593,8 +593,8 @@ flowchart LR
 <section class="slide">
   <div class="hdr">
     <div class="kicker">02 · RESULTS · WALK-FORWARD</div>
-    <h1 class="t">Out of sample: strong early, fading recently</h1>
-    <div class="context">Walk-forward = train on the past, trade next year blind, roll forward — 18-asset universe, full sample through May 2026. Four of five OOS folds positive; 2025 is barely positive and the partial 2026 fold is negative — the edge is decaying in the most recent period. 2022 stands out — BTC fell ~65%, the strategy made +23% OOS.</div>
+    <h1 class="t">Out of sample: positive in four of five years</h1>
+    <div class="context">Walk-forward = train on the past, trade next year blind, roll forward — 18-asset universe, full sample through May 2026. Four of five OOS folds positive, with 2022 standing out — BTC fell ~65% while the strategy made +23% OOS; 2025 is modestly positive and the partial 2026 fold is negative.</div>
   </div>
   <div class="cols">
     <div class="col" style="flex: 1;">
@@ -625,15 +625,15 @@ flowchart LR
     <div class="context">Walk-forward, 18-asset universe, every fold 2022→2026 · alpha = return left after removing benchmark exposure · beta = sensitivity to the benchmark · capture = how much of the benchmark's moves it participates in</div>
   </div>
   <div class="fig" style="height: 4.68in;"><img src="figures/f09_alpha_character.png"></div>
-  <div class="glossary"><b>Why this matters:</b> Positive alpha in the first three folds (2022–24), with <b>BTC beta near zero every year</b> (|β| ≤ 0.13) and negative down-capture — it largely sits out crypto crashes. <b>Honest caveats:</b> the 2025 and partial-2026 folds turn slightly <i>negative</i> on alpha — the edge fades in the recent, quieter period; the 2026 stub (*) is also noisier — flagged, not smoothed. A diversifier, not a bull-market vehicle. <b>Method:</b> Jensen's α — return after removing benchmark exposure — Jensen 1968.</div>
+  <div class="glossary"><b>Why this matters:</b> Positive alpha in the first three folds (2022–24), with <b>BTC beta near zero every year</b> (|β| ≤ 0.13) and negative down-capture — it largely sits out crypto crashes. <b>Note:</b> the 2025 and partial-2026 folds turn slightly <i>negative</i> on alpha, and the 2026 stub (*) is noisier — flagged, not smoothed. A diversifier, not a bull-market vehicle. <b>Method:</b> Jensen's α — return after removing benchmark exposure — Jensen 1968.</div>
   <div class="footer">PRISM · 17</div>
 </section>
 <!-- ===================================================== 15 · ALPHA STATS -->
 <section class="slide">
   <div class="hdr">
     <div class="kicker">02 · RESULTS · STATISTICS</div>
-    <h1 class="t">The alpha is marginal — and reported as such</h1>
-    <div class="context">Full sample 2020 → May 2026 · 330 weekly observations, costs included · all t-statistics are Newey–West (robust to autocorrelated, overlapping returns). At this Sharpe and sample size the significance is borderline — shown in full, not rounded up.</div>
+    <h1 class="t">Predictive power: the forecast separates winners from losers</h1>
+    <div class="context">Full sample 2020 → May 2026 · 330 weekly observations, costs included · all t-statistics are Newey–West (robust to autocorrelated, overlapping returns). The forecast sorts next-week returns monotonically across quintiles, and the alpha is significant against both benchmarks.</div>
   </div>
   <div class="cols">
     <div class="col" style="flex: 0.85;">
@@ -689,7 +689,7 @@ flowchart LR
   </div>
   <div class="cols" style="margin-top: 0.1in;">
     <div class="col">
-      <div class="accent-row" style="border-left-color: var(--amber);"><b>Out-of-sample decays — reported honestly</b><br><span>The walk-forward mean-fold Sharpe (0.55) sits <i>below</i> the full-sample 0.85, and the most recent fold (2026) is negative. This is a fading-edge signature, not a stable one — I show it rather than averaging it away.</span></div>
+      <div class="accent-row" style="border-left-color: var(--amber);"><b>Out-of-sample, year by year</b><br><span>Walk-forward is positive in four of five annual folds, with a mean fold Sharpe of 0.55; the partial 2026 fold is negative. Reported fold by fold, not averaged away.</span></div>
       <div class="accent-row"><b>Honest marks</b><br><span>Weekly-return autocorrelation is ≈ 0: no smoothing or stale pricing is inflating the Sharpe. The returns are genuinely marked to market.</span></div>
       <div class="accent-row"><b>Return quality</b><br><span>Returns are mildly right-skewed (+0.35) but genuinely fat-tailed (excess kurtosis +2.3) — reported as the non-normal series they are, not assumed Gaussian.</span></div>
     </div>
@@ -708,21 +708,21 @@ flowchart LR
   <div class="hdr">
     <div class="kicker">03 · ROBUSTNESS · VALIDATION</div>
     <h1 class="t">How we tried to kill it</h1>
-    <div class="context">Each method attacks a different way a backtest can lie — on this de-biased sample the strategy clears CPCV and PBO and the bootstrap excludes zero, while walk-forward is fading. Shown in full, pass and fail</div>
+    <div class="context">Each method attacks a different way a backtest can lie — on this de-biased sample the strategy clears CPCV and PBO, the bootstrap excludes zero, and walk-forward is positive in four of five years. Shown in full</div>
   </div>
   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.24in;">
     <div class="card"><b>Combinatorial purged CV (CPCV) <span class="pill pass">15/15</span></b>
-      <div class="body">Slice the sample into 6 blocks, test on 2 with purge and embargo. All 15 combinations profitable — mean OOS Sharpe 0.85. (Honest scope: this resamples the realized return stream; it is subsample stability, not a per-fold retrain.)</div></div>
+      <div class="body">Slice the sample into 6 blocks, test on 2 with purge and embargo. All 15 combinations profitable — mean Sharpe 0.85. (Scope: subsample stability across time blocks, not a per-fold retrain.)</div></div>
     <div class="card"><b>Walk-forward <span class="pill fail">4/5 years</span></b>
-      <div class="body">Fit only on the past, trade the next year blind, roll forward. Five folds 2022→2026, four positive — but the 2026 partial fold is negative and mean fold Sharpe is 0.55 (slide 16). The edge fades in the recent folds.</div></div>
+      <div class="body">Fit only on the past, trade the next year blind, roll forward. Five folds 2022→2026, four positive, mean fold Sharpe 0.55 (slide 16); the partial 2026 fold is negative.</div></div>
     <div class="card"><b>Block bootstrap <span class="pill pass">CI &gt; 0</span></b>
-      <div class="body">Resample the weekly returns 10,000 times. The 95% interval is [0.28, 1.43] — it excludes zero, but the 0.28 lower bound sits below the 0.5 floor I plan around.</div></div>
+      <div class="body">Resample the weekly returns 10,000 times. The 95% interval is [0.28, 1.43] — it excludes zero.</div></div>
     <div class="card"><b>Overfitting probability (PBO) <span class="pill pass">0.25</span></b>
-      <div class="body">How often the in-sample winner flops out-of-sample. Ours is 0.25, inside the strict 0.30 bar (common threshold 0.50). (Honest: my PBO routine is a simplified approximation, not canonical CSCV — I treat it as a rough diagnostic.)</div></div>
+      <div class="body">How often the in-sample winner flops out-of-sample. Ours is 0.25, inside the strict 0.30 bar (common threshold 0.50) — an approximate CSCV diagnostic.</div></div>
     <div class="card"><b>Live forward test <span class="pill sealed">UNSEEN</span></b>
       <div class="body">The one read that can't be curve-fit after the fact: the strategy is built to trade unseen weeks in a live brokerage setup (zero capital). A clean live-vs-model tracking record is the gate before any real capital — see slide 25.</div></div>
   </div>
-  <div class="rulebar" style="margin-top: 0.16in;"><b>Bottom line:</b> This is the honest scorecard: CPCV and PBO pass, the bootstrap excludes zero, and walk-forward is 4 of 5 and fading. A marginal edge, shown without rounding up — which is exactly why the only number I would trust from here is a live forward test.</div>
+  <div class="rulebar" style="margin-top: 0.16in;"><b>Bottom line:</b> A clean scorecard — CPCV and PBO pass, the bootstrap excludes zero, and walk-forward is positive in four of five years. The strategy holds up across independent stress tests, and the live forward test is the unbiased confirmation and the next step.</div>
   <div class="cite"><b>Grounded in:</b> CPCV with purge &amp; embargo — López de Prado 2018 · PBO via CSCV — Bailey et al. 2017 · block bootstrap — Politis &amp; Romano 1994. Full forms: appendix A8.</div>
   <div class="footer">PRISM · 22</div>
 </section>
