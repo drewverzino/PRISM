@@ -5,7 +5,7 @@ import pytest
 from src.validation import ic_diagnostics as icd
 
 
-def _dates(n):
+def _dates(n: int) -> pd.DatetimeIndex:
     return pd.date_range("2022-01-01", periods=n, freq="D")
 
 
@@ -94,6 +94,11 @@ def test_ic_decay_returns_value_per_horizon():
     out = icd.ic_decay(scores, panel, horizons=(1, 7, 14))
     assert list(out.index) == [1, 7, 14]
     assert out.notna().all()
+    assert (out.abs() <= 1.0).all()
+
+
+def test_nw_tstat_constant_series_is_nan():
+    assert np.isnan(icd.nw_tstat(np.ones(50), lags=5))
 
 
 def test_book_ic_battery_shape():

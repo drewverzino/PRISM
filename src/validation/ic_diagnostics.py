@@ -37,6 +37,8 @@ def nw_tstat(series: np.ndarray, lags: int) -> float:
     series = series[~np.isnan(series)]
     if len(series) < 10:
         return float("nan")
+    if np.std(series) < 1e-12:
+        return float("nan")
     X = np.ones((len(series), 1))
     res = sm.OLS(series, X).fit(cov_type="HAC", cov_kwds={"maxlags": max(lags, 1)})
     return float(res.tvalues[0])
@@ -179,6 +181,8 @@ def book_ic_battery(book_scores: dict[str, pd.DataFrame], returns_panel: pd.Data
     """Full per-book IC/ICIR battery at each book's natural horizon."""
     out = {}
     for book, scores in book_scores.items():
+        if book not in BOOK_HORIZONS:
+            raise ValueError(f"Unknown book '{book}'; expected one of {list(BOOK_HORIZONS)}")
         h = BOOK_HORIZONS[book]
         ic_daily = cross_sectional_ic(scores, forward_returns(returns_panel, h))
         st = icir(ic_daily, h)

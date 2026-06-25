@@ -39,7 +39,7 @@ from src.data.features import FeatureStore  # noqa: E402
 from src.portfolio.pipeline_v4 import run_v4_pipeline, _compute_books_parallel  # noqa: E402
 from src.validation.dsr import deflated_sharpe_ratio  # noqa: E402
 from src.validation.ic_diagnostics import (  # noqa: E402
-    cross_sectional_ic, forward_returns, nw_tstat,
+    cross_sectional_ic, forward_returns, nw_tstat, BOOK_HORIZONS,
 )
 from src.validation.walk_forward import _fetch_spy_weekly_returns  # noqa: E402
 
@@ -50,7 +50,6 @@ log = logging.getLogger("dump_stats")
 OUT = ROOT / "docs" / "presentation" / "data"
 START, END = "2019-11-01", "2026-06-13"  # extended 2026-06-12: deck refresh (was 2026-01-01)
 HORIZONS = [1, 5, 7, 14, 21, 28]
-PRIMARY_HORIZON = {"tf": 14, "ct": 21, "fc": 7}  # canonical Tier-1 horizons (S17: TF 5d->14d)
 N_TRIALS_DOCUMENTED = 200  # documented trial-count ceiling check (CLAUDE.md)
 
 COMBINED_E2_BV26 = dict(
@@ -129,7 +128,7 @@ def main() -> None:
                 "pct_positive": float((ic > 0).mean()),
                 "n_days": int(len(ic)),
             }
-        h0 = PRIMARY_HORIZON[book]
+        h0 = BOOK_HORIZONS[book]
         ic_primary = cross_sectional_ic(scores, forward_returns(returns_panel, h0))
         rolling_ic[book] = {str(k.date()): float(v)
                             for k, v in ic_primary.rolling(63).mean().dropna().items()}
@@ -142,7 +141,7 @@ def main() -> None:
     for book, scores in book_scores.items():
         scores = scores.copy()
         scores.index = pd.to_datetime(scores.index)
-        h0 = PRIMARY_HORIZON[book]
+        h0 = BOOK_HORIZONS[book]
         fwd = forward_returns(returns_panel, h0)
         per_asset[book] = {}
         for sym in DEFAULT_SYMBOLS:
@@ -165,7 +164,7 @@ def main() -> None:
     for book, scores in book_scores.items():
         scores2 = scores.copy()
         scores2.index = pd.to_datetime(scores2.index)
-        h0 = PRIMARY_HORIZON[book]
+        h0 = BOOK_HORIZONS[book]
         fwd_ret = close_panel.pct_change(h0).shift(-h0)
         ics = []
         for sym in scores2.columns:
@@ -275,7 +274,7 @@ def main() -> None:
     # ---- printable summary ---------------------------------------------------
     print("\n=== IC SUMMARY (cross-sectional, NW t-stats) ===")
     for book, hs in ic_block.items():
-        h0 = PRIMARY_HORIZON[book]
+        h0 = BOOK_HORIZONS[book]
         k = f"h{h0}"
         if k in hs:
             d = hs[k]
