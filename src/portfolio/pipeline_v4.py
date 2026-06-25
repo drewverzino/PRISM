@@ -180,6 +180,7 @@ def run_v4_pipeline(
             regime_conditional_cusum=regime_conditional_cusum,
             ic_weights_override=ic_weights_override,
             blended_posterior_override=blended_posterior_override,
+            cost_bps_overrides=cost_bps_overrides,
         )
 
     return _run_weekly_mode(
@@ -187,6 +188,7 @@ def run_v4_pipeline(
         nav_start=nav_start,
         rebal_threshold=rebal_threshold,
         book_scores_override=book_scores_override,
+        cost_bps_overrides=cost_bps_overrides,
     )
 
 
@@ -246,6 +248,7 @@ def _run_weekly_mode(
     nav_start: float,
     rebal_threshold: float,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
+    cost_bps_overrides: Optional[dict[str, float]] = None,
 ) -> PipelineResult:
     """Legacy weekly-mode pipeline — verbatim reproduction of cli._run_pipeline_v4.
 
@@ -259,6 +262,9 @@ def _run_weekly_mode(
     else:
         log.info("v4: computing TF/CT/FC book scores (parallel)...")
         book_scores = _compute_books_parallel(fs)
+
+    # Per-asset round-trip cost table; overrides win, defaults fill the rest.
+    _cost_bps = {**DEFAULT_COST_BPS, **(cost_bps_overrides or {})}
 
     # --- Perf: compute returns_panel ONCE, reuse for IC and period returns ---
     returns_panel = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
@@ -383,10 +389,10 @@ def _run_weekly_mode(
                 txn_cost = 0.0
             else:
                 actual_weights = target_weights
-                txn_cost = compute_tiered_cost(actual_weights, prev_weights, DEFAULT_COST_BPS)
+                txn_cost = compute_tiered_cost(actual_weights, prev_weights, _cost_bps)
         else:
             actual_weights = target_weights
-            txn_cost = compute_tiered_cost(actual_weights, prev_weights, DEFAULT_COST_BPS)
+            txn_cost = compute_tiered_cost(actual_weights, prev_weights, _cost_bps)
 
         period_mask = (returns_panel.index > dt) & (returns_panel.index <= next_dt)
         period_rets = returns_panel.loc[period_mask]
@@ -640,6 +646,7 @@ def _run_daily_mode(
     regime_conditional_cusum: Optional[dict[str, float]] = None,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
+    cost_bps_overrides: Optional[dict[str, float]] = None,
 ) -> PipelineResult:
     """Daily-iteration pipeline with full RiskManager and global CUSUM cadence.
 
@@ -660,6 +667,9 @@ def _run_daily_mode(
     """
     _timer = PipelineTimer(label="v4_daily")
 
+    # Per-asset round-trip cost table; overrides win, defaults fill the rest.
+    _cost_bps = {**DEFAULT_COST_BPS, **(cost_bps_overrides or {})}
+
     # === Setup phase (identical to weekly mode through vol_scalar) ===
     with _timer.phase("book_compute"):
         if book_scores_override is not None:
@@ -677,23 +687,50 @@ def _run_daily_mode(
             # S32: expanding-window IC weights (causal, no lookahead).
             log.info("v4 daily: computing expanding-window IC weights (causal)...")
             returns_panel_for_ic = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
-        ic_weights = compute_rolling_book_ic_weights(
-            book_scores, returns_panel_for_ic,
-            lookback=None,    # expanding window (all history up to refit date)
-            refit_freq=21,    # monthly refit
-            ic_horizon=7,
-            min_obs=90,
-            shrinkage_lambda=ic_shrinkage_lambda,
-        )
+            ic_weights = compute_rolling_book_ic_weights(
+                book_scores, returns_panel_for_ic,
+                lookback=None,    # expanding window (all history up to refit date)
+                refit_freq=21,    # monthly refit
+                ic_horizon=7,
+                min_obs=90,
+                shrinkage_lambda=ic_shrinkage_lambda,
+            )
 
-    # IC curation: determine which assets to trade based on IC sum.
-    ic_sums = _compute_ic_sums(ic_weights, symbols)
-    trading_symbols = [s for s in symbols if ic_sums.get(s, 0.0) >= ic_curation_threshold]
-    excluded_syms = [s for s in symbols if s not in set(trading_symbols)]
-    log.info(
-        "v4 daily: IC curation: trading %d/%d assets  excluded=%s",
-        len(trading_symbols), len(symbols), excluded_syms or "none",
-    )
+    # IC curation (CAUSAL, point-in-time). The legacy behavior selected a single
+    # fixed universe from the END-OF-SAMPLE IC (`_compute_ic_sums` -> `col.iloc[-1]`)
+    # and applied that choice retroactively to the whole backtest — a selection
+    # lookahead that silently dropped assets which only turned out to have low IC
+    # by 2026. Here, when IC weights are time-varying (the live rolling/causal
+    # path), `trading_symbols` is the FULL plumbing universe and the eligible set
+    # is recomputed at each rebalance from the IC sum known AS OF that date (see
+    # the daily loop). Static IC overrides (WFCV injection) retain the legacy
+    # fixed-list behavior, which is already causal within each fold.
+    _ic_first = next(iter(ic_weights.values())) if ic_weights else None
+    if isinstance(_ic_first, pd.DataFrame):
+        _ic_sum_panel = None
+        for _b in ic_weights:
+            _ic_sum_panel = (
+                ic_weights[_b].copy() if _ic_sum_panel is None
+                else _ic_sum_panel.add(ic_weights[_b], fill_value=0.0)
+            )
+        eligible_panel = (_ic_sum_panel >= ic_curation_threshold)
+        trading_symbols = list(symbols)
+        _time_varying_curation = True
+        log.info(
+            "v4 daily: CAUSAL point-in-time IC curation (time-varying universe, "
+            "threshold=%.3f over %d candidate assets)",
+            ic_curation_threshold, len(symbols),
+        )
+    else:
+        ic_sums = _compute_ic_sums(ic_weights, symbols)
+        trading_symbols = [s for s in symbols if ic_sums.get(s, 0.0) >= ic_curation_threshold]
+        eligible_panel = None
+        _time_varying_curation = False
+        excluded_syms = [s for s in symbols if s not in set(trading_symbols)]
+        log.info(
+            "v4 daily: static IC curation (override): trading %d/%d assets  excluded=%s",
+            len(trading_symbols), len(symbols), excluded_syms or "none",
+        )
 
     with _timer.phase("regime"):
         if blended_posterior_override is not None:
@@ -706,7 +743,7 @@ def _run_daily_mode(
         else:
             rule_states = RuleBasedClassifier().compute(fs)
             features = build_hmm_features(fs)
-            _, hmm_post, hmm_trans = RegimeHMM(n_restarts=5, n_restarts_subsequent=2, n_iter=500).fit_predict(features)
+            _, hmm_post, hmm_trans = RegimeHMM(n_restarts=20, n_restarts_subsequent=8).fit_predict(features)
             blended_posterior = RegimeBlender().blend_v4(
                 rule_states, hmm_post.reindex(rule_states.index),
                 transition_probs=hmm_trans.reindex(rule_states.index),
@@ -777,6 +814,9 @@ def _run_daily_mode(
     _N_FULL = len(symbols)
     _N_TRADE = len(trading_symbols)
     _BASE_VOL_TARGET_FACTOR = base_vol_target * (_N_FULL / _N_TRADE)
+    # Union of assets that are ever eligible under causal curation (for honest
+    # reporting of the realized universe; replaces the static trading_symbols).
+    _ever_eligible: set[str] = set()
 
     # === State initialization ===
     current_nav = nav_start
@@ -883,6 +923,25 @@ def _run_daily_mode(
         txn_cost = 0.0
 
         if should_rebal:
+            # --- Causal eligible set at dt (point-in-time curation) ---
+            # Time-varying path: eligibility = (IC sum known as of dt) >= threshold.
+            # Static-override path: the fixed curated list. N and the vol-target
+            # factor are recomputed from the eligible count so leverage scales
+            # exactly as the legacy fixed-universe heuristic did (at full
+            # eligibility len==N_FULL the factor equals base_vol_target).
+            if _time_varying_curation:
+                _elig_row = (
+                    eligible_panel.loc[dt] if dt in eligible_panel.index
+                    else eligible_panel.reindex([dt], method="ffill").iloc[0]
+                )
+                eligible_t = [s for s in symbols if bool(_elig_row.get(s, False))]
+                if not eligible_t:
+                    eligible_t = list(symbols)  # never rebalance into an empty book
+            else:
+                eligible_t = trading_symbols
+            _ever_eligible.update(eligible_t)
+            _vt_factor = base_vol_target * (_N_FULL / max(1, len(eligible_t)))
+
             # Compute target weights at dt. Match weekly mode's vol_t semantics
             # exactly: use per-symbol series indices (not a DataFrame panel),
             # fall back to 0.5 only when `dt` is outside the symbol's series
@@ -895,7 +954,7 @@ def _run_daily_mode(
                     parkinson_21d_series[sym].reindex([dt]).iloc[0]
                     if dt in parkinson_21d_series[sym].index else 0.5
                 )
-                for sym in trading_symbols
+                for sym in eligible_t
             })
             exposure = (
                 blended_posterior.loc[dt, "exposure_scalar"]
@@ -907,17 +966,21 @@ def _run_daily_mode(
             )
             vs = float(vol_scalar_series.get(dt, 1.0)) if dt in vol_scalar_series.index else 1.0
 
-            forecasts_t = net_forecast.loc[dt, trading_symbols]
-            conviction_t = conviction.loc[dt, trading_symbols]
+            forecasts_t = net_forecast.loc[dt, eligible_t]
+            conviction_t = conviction.loc[dt, eligible_t]
 
             target_weights = compute_target_weights(
                 forecasts_t, conviction_t, vol_t,
                 nav=nav_start,  # constant — matches weekly mode (compute_target_weights is NAV-independent anyway)
-                vol_target=_BASE_VOL_TARGET_FACTOR * vs,
+                vol_target=_vt_factor * vs,
                 exposure_scalar=exposure,
                 avg_correlation=avg_corr,
                 hhi_penalty_weight=hhi_penalty_weight,
             )
+            # Re-expand to the full plumbing universe (zeros for ineligible names)
+            # so all downstream MTM / cost / weights code keyed on trading_symbols
+            # works unchanged.
+            target_weights = target_weights.reindex(list(symbols), fill_value=0.0)
             pre_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
             # Granularity threshold: match weekly mode's frozen-NAV semantics.
             # Weekly mode uses nav_start ($20k) for the $50 minimum-position
@@ -965,7 +1028,7 @@ def _run_daily_mode(
                     # target from the last actual rebal is still in effect.
                 else:
                     txn_cost = float(
-                        compute_tiered_cost(target_weights, prev_weights, DEFAULT_COST_BPS)
+                        compute_tiered_cost(target_weights, prev_weights, _cost_bps)
                     )
                     rm.notify_rebalance(target_weights)
                     actual_weights = target_weights
@@ -973,7 +1036,7 @@ def _run_daily_mode(
                     rebal_dates_out.append(dt)
             else:
                 txn_cost = float(
-                    compute_tiered_cost(target_weights, None, DEFAULT_COST_BPS)
+                    compute_tiered_cost(target_weights, None, _cost_bps)
                 )
                 rm.notify_rebalance(target_weights)
                 actual_weights = target_weights
@@ -1101,7 +1164,11 @@ def _run_daily_mode(
         blended_posterior=blended_posterior,
         book_scores=book_scores,
         cusum_events=cusum_events_out,
-        trading_symbols=trading_symbols,
+        trading_symbols=(
+            sorted(_ever_eligible)
+            if _time_varying_curation and _ever_eligible
+            else trading_symbols
+        ),
         net_forecast=net_forecast,
         conviction=conviction,
         weekly_weights=[],  # daily mode uses daily_weights instead
