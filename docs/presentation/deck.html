@@ -731,15 +731,26 @@ flowchart LR
   <div class="hdr">
     <div class="kicker">03 · ROBUSTNESS · FACTOR DECOMPOSITION</div>
     <h1 class="t">Not a repackaged risk premium</h1>
-    <div class="context">Weekly returns regressed on crypto, Fama-French equity, and macro factors (Newey–West SE) — and a PCA cross-sectional factor model confirms orthogonality to the crypto market itself. The books harvest known premia, but the regime-router nets their tilts into a near-factor-neutral book</div>
+    <div class="context">Weekly returns regressed on crypto, Fama-French equity, and macro factors (Newey–West SE). The books harvest known premia, but the regime-router nets their tilts into a near-factor-neutral book — and a PCA cross-sectional model (next slide) confirms it against the crypto market itself</div>
   </div>
   <div class="fig" style="height: 3.45in;"><img src="figures/f20_per_book_factors.png"></div>
   <div class="cols" style="margin-top: 0.12in;">
     <div class="col"><div class="accent-row"><b>Uncorrelated to equity risk premia</b><br><span>Against Fama-French (FF5 + momentum) every equity beta is insignificant and R² &lt; 0.01 — a genuine diversifier for a 60/40 book.</span></div></div>
     <div class="col"><div class="accent-row"><b>Near-market-neutral, mildly defensive</b><br><span>The only significant systematic exposure is a small <i>negative</i> BTC beta (−0.08, t = −2.8) — a slight hedge, most negative in stress.</span></div></div>
   </div>
-  <div class="glossary"><b>Crypto cross-sectional check:</b> a PCA statistical factor model on the 18-asset panel (Avellaneda–Lee style) supplies the cross-sectional read a small universe makes hard for a fundamental Barra model — and it confirms the diversification at the crypto level: <b>one market factor explains 66% of all crypto return variance, and PRISM is near-orthogonal to it</b> (market R² &lt; 1%, β ≈ 0). The edge lives in the idiosyncratic remainder, not the market. Against equity factors the residual is unexplained crypto mean return — the robust claim is the diversification, not a headline alpha. <b>Methods:</b> PCA statistical factors — Avellaneda &amp; Lee 2010; Fama &amp; French 1993/2015; Newey &amp; West 1987.</div>
+  <div class="glossary"><b>Honest scope:</b> against equity factors the residual return is unexplained crypto mean return, not factor-adjusted skill — the robust claim is the diversification, not a headline alpha number. The per-book attribution above is the clean, significant result; <b>the crypto cross-sectional factor structure is on the next slide.</b> <b>Methods:</b> Fama &amp; French 1993/2015; Carhart 1997; Newey &amp; West 1987.</div>
   <div class="footer">PRISM · 23</div>
+</section>
+<!-- ============================== 17d2 · CRYPTO FACTOR STRUCTURE -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">03 · ROBUSTNESS · FACTOR DECOMPOSITION</div>
+    <h1 class="t">Two-thirds of crypto is one factor — PRISM is built on the other third</h1>
+    <div class="context">A PCA statistical factor model on the 18-asset panel (Avellaneda–Lee) — the crypto cross-sectional read a small universe makes hard for a fundamental Barra model. One market factor dominates every coin; PRISM is near-orthogonal to it</div>
+  </div>
+  <div class="fig" style="height: 4.0in;"><img src="figures/f22_crypto_factor.png"></div>
+  <div class="glossary"><b>Why it matters:</b> a single principal component — the crypto market, with all 18 loadings positive — explains <b>66% of total return variance</b>, yet accounts for only <b>0.3% of PRISM's</b> (β ≈ −0.004, not significant). PRISM's return is ~99.7% idiosyncratic: it harvests the cross-sectional and timing structure inside crypto, not the market beta that dominates buy-and-hold. That is the diversification, measured at the crypto level — not just against equities. <b>Method:</b> PCA on standardized daily returns (Avellaneda &amp; Lee 2010); simple returns, full 18-asset universe.</div>
+  <div class="footer">PRISM · 24</div>
 </section>
 <!-- ============================== 17e · CONDITIONAL PERFORMANCE -->
 <section class="slide">
@@ -750,7 +761,7 @@ flowchart LR
   </div>
   <div class="fig" style="height: 4.5in;"><img src="figures/f21_conditional_performance.png"></div>
   <div class="glossary"><b>Read it:</b> net positive in every macro cut, and <i>strongest</i> in stress-adjacent states — high VIX, high recession probability, falling real yields — i.e. when a traditional 60/40 book struggles. Each bucket n ≥ 25. <b>Grounded in:</b> Ilmanen, <i>Expected Returns</i>.</div>
-  <div class="footer">PRISM · 24</div>
+  <div class="footer">PRISM · 25</div>
 </section>
 <!-- ================================================ 18 · PM ALLOCATION -->
 <section class="slide">
@@ -761,7 +772,7 @@ flowchart LR
   </div>
   <div class="fig" style="height: 4.5in;"><img src="figures/f16_pm_blend.png"></div>
   <div class="glossary"><b>Method:</b> Weekly-rebalanced blends, frictionless at the blend layer (PRISM input is already net of costs; benchmarks are plain price series). All Sharpes on arithmetic (simple) weekly returns (mean/std·√52, no rf) — one convention with the rest of the deck (PRISM 0.95, BTC 0.86, SPY 0.87). <b>Tail honesty:</b> in BTC's six worst weeks (BTC −20% to −33%) PRISM's median was −3.3%, its worst −4.2%; the ≈ 0% mean is carried by one +13.7% week. The claim: <i>shallow, roughly uncorrelated losses in crashes</i> — not profits in crashes.</div>
-  <div class="footer">PRISM · 25</div>
+  <div class="footer">PRISM · 26</div>
 </section>
 <!-- ================================================= 19b · THE BUILD -->
 <section class="slide fullstack">
@@ -779,7 +790,7 @@ flowchart LR
     <div class="card pos"><b>6 · Live platform</b><div class="body">TWAP execution, exchange reconciliation with a kill switch, hourly monitoring, a streaming dashboard.</div></div>
   </div>
   <div class="rulebar" style="margin-top: 0.5in;"><b>The point:</b> I can take an idea from raw data to live execution — Python, with performance-critical pieces in C++ — not just produce a backtest. The dashboard on the next slide is the real interface, not a mockup.</div>
-  <div class="footer">PRISM · 26</div>
+  <div class="footer">PRISM · 27</div>
 </section>
 <!-- =============================================== 19 · PLATFORM + CLOSE -->
 <section class="slide dark">
@@ -804,7 +815,7 @@ flowchart LR
         Drew Verzino · drew.verzino@gmail.com</div>
     </div>
   </div>
-  <div class="footer">PRISM · 27</div>
+  <div class="footer">PRISM · 28</div>
 </section>
 <!-- ========================================================== 20 · APPENDIX -->
 <section class="slide dark">
@@ -814,7 +825,7 @@ flowchart LR
     <div style="font-size: 14pt; color: var(--ice); margin-top: 0.3in;">
       Research process — the documented search<br>A1 Causality audit · A2 Exposure mechanics · A3–A5 The books in full<br>A6 The math · A7 How the regime weights are set · A8 References</div>
   </div>
-  <div class="footer">PRISM · 28</div>
+  <div class="footer">PRISM · 29</div>
 </section>
 <!-- ================================================ 12 · RESEARCH PROCESS -->
 <section class="slide roomy-rows">
@@ -829,7 +840,7 @@ flowchart LR
     <div class="col"><div class="accent-row"><b>11 signals cut by the evidence</b><br><span>Across the three books, 11 candidate signals were built, tested, and removed — each with a logged rationale (appendix A3–A5). The funnel above counts configurations; this counts signals.</span></div></div>
     <div class="col"><div class="accent-row" style="border-left-color: var(--pos);"><b>Disciplined trial accounting</b><br><span>Every candidate tested is logged with its rationale, so the breadth of the search is documented and the parameter count is known, not hidden.</span></div></div>
   </div>
-  <div class="footer">PRISM · 29</div>
+  <div class="footer">PRISM · 30</div>
 </section>
 <!-- ======================================================== 21 · A1 LEAK -->
 <section class="slide">
@@ -853,7 +864,7 @@ flowchart LR
       <div class="body"><b>Every component is verified causal.</b> A perturbation test shifts future returns forward and confirms the past signals do not move — the rolling IC weights and the regime model both pass with a maximum difference of zero. Nothing in the pipeline uses information from after the trade decision is made; sequential walk-forward validation is the standing backstop against any residual leak.</div>
     </div>
   </div>
-  <div class="footer">PRISM · 30</div>
+  <div class="footer">PRISM · 31</div>
 </section>
 <!-- ===================================================== 24 · A4 EXPOSURE -->
 <section class="slide">
@@ -864,7 +875,7 @@ flowchart LR
   </div>
   <div class="fig" style="height: 4.62in;"><img src="figures/f11_exposure.png"></div>
   <div class="glossary"><b>Vol-targeting doing its job:</b> When realized volatility spikes (stress, red), position sizes shrink mechanically; when trends are orderly (blue), the book extends. Net exposure hovering near zero confirms the long/short construction — the strategy's return does not come from being net long crypto.</div>
-  <div class="footer">PRISM · 31</div>
+  <div class="footer">PRISM · 32</div>
 </section>
 <!-- ===================================================== 25 · A5 TREND BOOK -->
 <section class="slide">
@@ -887,7 +898,7 @@ flowchart LR
     <tr><td>Credit spread</td><td>HY OAS composite, inverted — 0.05 tilt</td><td>Tightening credit = risk-on tailwind (S32 macro tilt)</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates</b> (weight set to zero, kept in code as evidence): <b>TSMOM-slow 63d</b> overlaps the contrarian cycle signals. <b>XSMOM 21d</b> added cross-book correlation without IC. (A GARCH vol-regime feature remains a never-activated model stub, as in the carry book.) The ablation registry is part of the audit trail, not a delete key. <b>Grounded in:</b> credit spreads forecast risk appetite and activity — Gilchrist &amp; Zakrajšek 2012.</div>
-  <div class="footer">PRISM · 32</div>
+  <div class="footer">PRISM · 33</div>
 </section>
 <!-- ============================================== 26 · A6 CONTRARIAN BOOK -->
 <section class="slide">
@@ -908,7 +919,7 @@ flowchart LR
     <tr><td>Put/call OI</td><td>\( z(\text{put OI} / \text{call OI}) \) — BTC/ETH</td><td>Put-heavy open interest = hedged panic · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> <b>Fear &amp; Greed</b> had IC −0.11 at 21d; DVOL captures the same fear better. <b>OI percentile</b> was anti-predictive in bull markets (rank keeps rising). Of <b>three v2-addendum signals</b>, one fell to the suspicious-IC overfit flag, one to cross-book correlation with trend, and one to a net-negative composite. The <b>variance ratio</b> was a suspicious-IC auto-reject. Every kill is logged with its reason.</div>
-  <div class="footer">PRISM · 33</div>
+  <div class="footer">PRISM · 34</div>
 </section>
 <!-- =================================================== 27 · A7 CARRY BOOK -->
 <section class="slide">
@@ -927,7 +938,7 @@ flowchart LR
     <tr><td>IV term structure</td><td>\( -z(\text{near IV} - \text{far IV}) \) — BTC/ETH</td><td>Inverted vol curves mark stress · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> <b>absolute funding carry</b> had IC −0.04 at 7d and was redundant with the contrarian book's funding-extreme (cross-book drag). <b>OI-carry pressure</b> was anti-predictive at the 7-day horizon. <b>CME basis</b> had negative IC on weekday-only data. The book that sounds simplest lost its most obvious trade to the evidence.</div>
-  <div class="footer">PRISM · 34</div>
+  <div class="footer">PRISM · 35</div>
 </section>
 <!-- ========================================================= 28 · A8 MATH -->
 <section class="slide">
@@ -952,7 +963,7 @@ flowchart LR
     $$ s \;=\; \tanh(z/2) \qquad\qquad \text{Sharpe ceiling} \;\approx\; IC\sqrt{BR} $$
     <div class="mathnote">All signals are z-scored then squashed to \([-1,1]\). The Fundamental Law sets the ceiling: IC 0.05 × √936 (18-asset universe) ≈ 1.5.</div>
   </div>
-  <div class="footer">PRISM · 35</div>
+  <div class="footer">PRISM · 36</div>
 </section>
 <!-- ============================================ A9 · REGIME AUTHORITY -->
 <section class="slide roomy-rows">
@@ -983,7 +994,7 @@ flowchart LR
       <div class="body" style="font-size: 10pt; line-height: 1.4;">Each cell only sets a <i>ceiling</i>: authority is multiplied by the book's demonstrated causal IC, floored at zero (\(\phi = M\pi\)). A wrong prior on any asset self-corrects as soon as measured skill says so — the matrix never forces a trade the evidence rejects.</div>
     </div>
   </div>
-  <div class="footer">PRISM · 36</div>
+  <div class="footer">PRISM · 37</div>
 </section>
 <!-- ================================================= A10 · REFERENCES -->
 <section class="slide">
@@ -1030,7 +1041,7 @@ flowchart LR
     <div class="ref">Harvey, C. R., Liu, Y. &amp; Zhu, H. (2016). … and the cross-section of expected returns. <i>Review of Financial Studies</i>.</div>
     <div class="ref">Politis, D. N. &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association</i>.</div>
   </div>
-  <div class="footer">PRISM · 37</div>
+  <div class="footer">PRISM · 38</div>
 </section>
 
 <script>
