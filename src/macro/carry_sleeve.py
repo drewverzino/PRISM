@@ -18,7 +18,7 @@ import pandas as pd
 def build_carry_sleeve_returns(
     forecast: pd.DataFrame,
     price_panel: pd.DataFrame,
-    cost_bps: dict[str, float] | float,
+    cost_decimal: dict[str, float] | float,
     rule: str = "W-FRI",
 ) -> pd.Series:
     """Weekly net sleeve return from a daily cross-sectional forecast panel.
@@ -29,7 +29,7 @@ def build_carry_sleeve_returns(
         Daily (dates × assets) signal in [-1, +1]. Positive = long that asset.
     price_panel:
         Daily close panel (dates × assets). Weekly returns are last-close pct_change.
-    cost_bps:
+    cost_decimal:
         Per-asset round-trip cost as a DECIMAL (e.g. 0.0040 = 40 bps), or a scalar
         applied to all assets. Charged on the per-asset position delta when traded.
     rule:
@@ -60,10 +60,11 @@ def build_carry_sleeve_returns(
     gross_ret = (pos * w_ret).sum(axis=1, min_count=1)
 
     # Turnover cost on execution (per-asset |Δposition| × cost).
-    if isinstance(cost_bps, dict):
-        cost_vec = pd.Series({a: float(cost_bps.get(a, 0.0)) for a in assets})
+    if isinstance(cost_decimal, dict):
+        cost_vec = pd.Series({a: float(cost_decimal.get(a, 0.0)) for a in assets})
     else:
-        cost_vec = pd.Series({a: float(cost_bps) for a in assets})
+        cost_vec = pd.Series({a: float(cost_decimal) for a in assets})
+    # Initial entry is free: pos[0] is NaN (lag of undefined) → (NaN - NaN) → 0 after fillna.
     dpos = (pos - pos.shift(1)).abs().fillna(0.0)
     cost = (dpos * cost_vec).sum(axis=1)
 
