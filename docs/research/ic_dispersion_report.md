@@ -85,4 +85,6 @@ combined IC 0.0144, realized IR 0.850
 
 ## Implied next intervention
 
-_To be filled by the researcher after reading the tables above: name the single most promising, causally-testable lever (or state honestly that none is clean)._
+The dispersion is **regime-driven and concentrated in stress** (per-regime Sharpe +1.64 / +0.65 / −0.58; path-Sharpe R²=0.80), where **TF has significantly negative IC** (−0.109, NW t=−2.20). The transfer coefficient >1 says the at-risk exposure is **directional/beta, not cross-sectional selection**. Lever: **Pass 2 factor decomposition** to test whether the stress damage is a time-varying market beta (if so, factor-neutralize in stress to strip the dispersion while keeping the idiosyncratic edge); secondarily, stress de-risking via the existing off-by-default risk machinery evaluated against the dispersion objective — **not** via re-optimizing the locked template weights.
+
+See `docs/research/ic_dispersion_pass1_summary.md` for the full interpretation, caveats, and presentation call.
