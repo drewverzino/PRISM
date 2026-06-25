@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from scipy.stats import spearmanr
 from sklearn.linear_model import Ridge
 
 
@@ -107,3 +108,67 @@ def rolling_signal_weights(
         )
         W.iloc[i] = [w[f] for f in feats]
     return W.ffill().bfill()
+
+
+def _composite_with_row_weights(panels: dict[str, pd.DataFrame], W: pd.DataFrame) -> pd.DataFrame:
+    """NaN-aware composite where each DATE uses that date's weight row (from W)."""
+    feats = list(W.columns)
+    ref = next(iter(panels.values()))
+    num = pd.DataFrame(0.0, index=ref.index, columns=ref.columns)
+    den = pd.DataFrame(0.0, index=ref.index, columns=ref.columns)
+    for f in feats:
+        a = panels[f].reindex(index=ref.index, columns=ref.columns)
+        wf = W[f].reindex(ref.index)
+        valid = a.notna()
+        num = num.add(a.fillna(0.0).mul(wf, axis=0))
+        den = den.add(valid.astype(float).mul(wf, axis=0))
+    out = num / den.clip(lower=1e-12)
+    out[den == 0] = np.nan
+    return out
+
+
+def _pooled_ic(composite: pd.DataFrame, returns_panel: pd.DataFrame,
+               ic_horizon: int, oos_mask: pd.Series) -> tuple[float, int]:
+    fwd = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
+    fwd = fwd.reindex(index=composite.index, columns=composite.columns)
+    s = composite[oos_mask].stack()
+    y = fwd[oos_mask].stack()
+    df = pd.DataFrame({"s": s, "y": y}).dropna()
+    if len(df) < 30:
+        return float("nan"), len(df)
+    rho, _ = spearmanr(df["s"], df["y"])
+    return float(rho), len(df)
+
+
+def evaluate_learned_weights(
+    panels: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    prior_weights: dict[str, float],
+    ic_horizon: int = 14,
+    refit_freq: int = 21,
+    shrinkage_lambda: float = 0.3,
+    ridge_alpha: float = 1.0,
+    min_obs: int = 200,
+) -> dict:
+    """Compare OOS pooled rank-IC of the learned-weight vs prior-weight composite.
+
+    OOS = dates after the learner departs from the burn-in prior. Both composites
+    are scored on the same OOS dates.
+    """
+    W = rolling_signal_weights(panels, returns_panel, prior_weights, ic_horizon=ic_horizon,
+                               refit_freq=refit_freq, shrinkage_lambda=shrinkage_lambda,
+                               ridge_alpha=ridge_alpha, min_obs=min_obs)
+    feats = list(prior_weights.keys())
+    prior_vec = np.array([prior_weights[f] for f in feats], dtype=float)
+    prior_norm = prior_vec / prior_vec.sum()
+    Wp = pd.DataFrame(np.tile(prior_norm, (len(W), 1)), index=W.index, columns=feats)
+
+    learned_comp = _composite_with_row_weights(panels, W)
+    prior_comp = _composite_with_row_weights(panels, Wp)
+
+    departed = (W.sub(prior_norm, axis=1).abs().sum(axis=1) > 1e-6)
+    oos_mask = departed
+
+    l_ic, n = _pooled_ic(learned_comp, returns_panel, ic_horizon, oos_mask)
+    p_ic, _ = _pooled_ic(prior_comp, returns_panel, ic_horizon, oos_mask)
+    return {"learned_oos_ic": l_ic, "prior_oos_ic": p_ic, "n_obs": n}
