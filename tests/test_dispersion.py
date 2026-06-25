@@ -45,7 +45,6 @@ def test_ledoit_wolf_cov_is_symmetric_psd():
 def test_path_sharpe_regime_decomp_runs_and_links_regime_to_sharpe():
     idx = pd.date_range("2021-01-04", periods=200, freq="W-FRI")
     # trending weeks: positive returns; stress weeks: negative — so regime mix explains Sharpe
-    states_daily = pd.Series(index=pd.date_range("2021-01-01", periods=1400, freq="D"), dtype="Int64")
     rng = np.random.default_rng(6)
     regime = np.where(np.arange(200) % 2 == 0, 0, 2)  # alternate trending/stress weeks
     rets = np.where(regime == 0, 0.01, -0.005) + 0.002 * rng.standard_normal(200)

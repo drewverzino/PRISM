@@ -21,7 +21,7 @@ from src.validation.ic_diagnostics import forward_returns
 
 
 def transfer_coefficient(ic: float, n_assets: int, rebalances_per_year: float,
-                         realized_ir: float, avg_corr_grid=(0.0, 0.3, 0.5)) -> dict:
+                         realized_ir: float, avg_corr_grid: tuple[float, ...] = (0.0, 0.3, 0.5)) -> dict:
     """Fundamental law IR = IC*sqrt(BR)*TC, solved for TC = IR_realized / (IC*sqrt(BR)).
 
     BR = N_eff * rebalances_per_year, N_eff = N / (1 + (N-1)*rho) (correlation haircut).
@@ -33,7 +33,7 @@ def transfer_coefficient(ic: float, n_assets: int, rebalances_per_year: float,
         n_eff = n_assets / (1.0 + (n_assets - 1) * rho)
         br = n_eff * rebalances_per_year
         ir_theo = ic * np.sqrt(br) if (ic > 0 and br > 0) else float("nan")
-        tc = realized_ir / ir_theo if (ir_theo and ir_theo > 1e-9) else float("nan")
+        tc = realized_ir / ir_theo if ir_theo > 1e-9 else float("nan")
         rows[f"rho={rho}"] = {"n_eff": float(n_eff), "breadth": float(br),
                               "ir_theoretical": float(ir_theo), "transfer_coef": float(tc)}
     return {"ic": float(ic), "realized_ir": float(realized_ir), "by_corr": rows}
@@ -51,6 +51,10 @@ def risk_contributions(weights: pd.Series, cov: pd.DataFrame) -> pd.DataFrame:
 
     sigma_p = sqrt(w'Σw); MCR_i = (Σw)_i/sigma_p; CTR_i = w_i*MCR_i; PCTR_i = CTR_i/sigma_p.
     Sum of CTR equals sigma_p (Euler identity).
+
+    Caller contract: `weights` and `cov` must cover the same asset set. Assets present
+    in `weights` but absent from `cov` are dropped, and the Euler decomposition is
+    computed on the intersection (so a misaligned call yields an inconsistent sigma_p).
     """
     assets = [a for a in weights.index if a in cov.index]
     w = weights.loc[assets].values.astype(float)
@@ -79,7 +83,7 @@ def path_sharpe_regime_decomp(weekly_returns: pd.Series, rule_states: pd.Series,
     states = rule_states.copy()
     states.index = pd.to_datetime(states.index)
     # weekly regime = the daily rule-state as-of each week's date (ffill)
-    weekly_state = states.reindex(states.index.union(wk.index)).ffill().reindex(wk.index)
+    weekly_state = states.reindex(states.index.union(wk.index)).ffill().bfill().reindex(wk.index)
 
     splits = generate_cpcv_splits(len(wk), n_groups=n_groups, k_test=k_test,
                                   purge=purge, embargo=embargo)
