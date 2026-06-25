@@ -14,14 +14,14 @@
 
 ## Prerequisites (resolve before Task 1)
 
-- **AlphaVantage REST key.** Set `ALPHAVANTAGE_API_KEY` in `.env`. Free tier (25 req/day, 5/min) is sufficient: 4 ETF price pulls + 1 SPY dividend pull + 1 treasury pull = 6 requests. If no key is available, the operator pre-populates `data/macro/*.parquet` out-of-band; Task 1's loader and all downstream tasks work off the cached parquet regardless of how it was populated.
-- **`requests` and `pyarrow`** available in the env (check `uv run python -c "import requests, pyarrow"`). Add to deps if missing.
+- **Data vendor decided: yfinance** (keyless, already a Core-v1 dependency — confirmed `yfinance 1.2.0`). No API key needed. AlphaVantage was only used to verify availability; ingestion is yfinance.
+- **`pyarrow`** available for parquet cache (check `uv run python -c "import pyarrow"`). Add to deps if missing.
 
 ## File Structure
 
 | File | Responsibility |
 |---|---|
-| `src/data/fetchers/alphavantage.py` | REST fetch (raw daily close, dividends, treasury yield) + parquet cache + loaders. Pure I/O + parsing. |
+| `src/data/fetchers/macro.py` | yfinance fetch (adj close, dividends, ^IRX T-bill) + parquet cache + loaders. I/O + pure normalization. |
 | `src/macro/__init__.py` | Package marker. |
 | `src/macro/sleeves.py` | Pure signal functions (`compute_tf_signal`, `compute_equity_carry_signal`) + `build_sleeve_weekly_returns`. No I/O. |
 | `src/macro/combiner.py` | `vol_match`, `combine_equal_risk`, `combine_inverse_vol`, `combine_crypto_tilt`. No I/O. |
@@ -35,11 +35,19 @@ Frozen params (from spec §5–§7): instruments `{SPY, GLD, DBC, UUP}`; TF look
 
 ---
 
-## Task 1: AlphaVantage fetcher + parquet cache + loaders
+## Task 1: yfinance macro fetcher + parquet cache + loaders
+
+> **EXECUTION OVERRIDE (yfinance, keyless):** implemented as `src/data/fetchers/macro.py` (not
+> AlphaVantage). Public API the rest of the plan depends on is identical: module-level
+> `MACRO_ETFS = ["SPY","GLD","DBC","UUP"]`, `ingest_all()`, `load_close(sym)`,
+> `load_dividends(sym)`, `load_tbill_3m()`. Source series: `yf.download(auto_adjust=True)` adj close;
+> `yf.Ticker("SPY").dividends`; `^IRX/100` for the 3m T-bill. The AlphaVantage code/test below is
+> superseded — use the yfinance implementation built inline. Tests live in `tests/test_macro_data.py`
+> and exercise the pure `_normalize_close` normalizer (no network).
 
 **Files:**
-- Create: `src/data/fetchers/alphavantage.py`
-- Test: `tests/test_macro_alphavantage.py`
+- Create: `src/data/fetchers/macro.py`
+- Test: `tests/test_macro_data.py`
 - Cache dir (created at runtime): `data/macro/`
 
 - [ ] **Step 1: Write the failing test for the JSON parser**

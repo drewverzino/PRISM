@@ -59,14 +59,15 @@ SLV for metals) is a documented future extension, not part of this pre-registrat
 
 ## 4. Data
 
-- **Source:** AlphaVantage MCP (already connected). Verified 2026-06-24: `TIME_SERIES_DAILY` returns
-  clean daily OHLCV for SPY through current date; endpoint documents 20+ years on `outputsize=full`,
-  covering the 2019+ window with two decades to spare.
-- **Endpoints:** `TIME_SERIES_DAILY` (SPY/GLD/DBC/UUP OHLCV), `TIME_SERIES_DAILY_ADJUSTED`
-  (SPY dividend-per-day for the carry yield), `TREASURY_YIELD` (3-month, T-bill for carry).
-- **Fetcher:** new `src/data/fetchers/alphavantage.py`, following the existing fetcher pattern
-  (`base.py`). Results cached locally (parquet or SQLite) to avoid repeated API calls (CLAUDE.md
-  data-handling rule). Document provenance + fetch date.
+- **Vendor:** **yfinance** (already a Core-v1 required dependency of the repo, keyless). AlphaVantage's
+  MCP was used only to *verify* data availability on 2026-06-24 (`TIME_SERIES_DAILY` returns clean
+  daily SPY OHLCV, 20+ yr); ingestion uses yfinance so the Python backtest needs no API key and the
+  experiment is fully reproducible. This changes only the data vendor, not any frozen param.
+- **Series:** SPY/GLD/DBC/UUP daily adjusted close (`yf.download(auto_adjust=True)` — total return,
+  dividends reinvested); SPY dividend amounts (`yf.Ticker("SPY").dividends`) for the carry yield;
+  `^IRX` (13-week T-bill yield, /100) for the carry T-bill leg.
+- **Fetcher:** new `src/data/fetchers/macro.py`. Results cached locally to `data/macro/*.parquet`
+  to avoid repeated yfinance calls (CLAUDE.md data-handling rule). Document provenance + fetch date.
 - **Clock:** macro daily bars resampled to the **weekly Friday clock** PRISM already uses — this is
   the natural reconciliation point between the 252-day equity calendar and the 365-day crypto calendar.
   Weekly returns computed Friday-close to Friday-close; macro series forward-filled across crypto-only
