@@ -59,3 +59,26 @@ def test_priors_prevent_singular_covariance():
     diag = np.array([np.diag(model.covars_[i]) for i in range(model.n_components)])
     # No emission variance collapses toward zero under the prior.
     assert diag.min() > 1e-3, f"covariance collapsed: min diag {diag.min()}"
+
+
+def _two_regime_sequence(seed=1):
+    """Two well-separated regimes in long contiguous blocks (should rarely flip)."""
+    rng = np.random.default_rng(seed)
+    blocks = []
+    for _ in range(6):
+        blocks.append(rng.normal(0.0, 1.5, size=(60, 5)))
+        blocks.append(rng.normal(4.0, 1.5, size=(60, 5)))
+    return np.vstack(blocks)
+
+
+def _flip_count(model, X):
+    s = model.predict(X)
+    return int(np.sum(s[1:] != s[:-1]))
+
+
+def test_stickiness_reduces_flips():
+    X = RegimeHMM._standardize(_two_regime_sequence())
+    loose = RegimeHMM(n_states=3, n_restarts=8, sticky_kappa=0.0)._fit_single(X, None)
+    sticky = RegimeHMM(n_states=3, n_restarts=8, sticky_kappa=25.0)._fit_single(X, None)
+    assert loose is not None and sticky is not None
+    assert _flip_count(sticky, X) <= _flip_count(loose, X)
