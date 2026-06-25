@@ -59,3 +59,15 @@ def test_path_sharpe_regime_decomp_runs_and_links_regime_to_sharpe():
     assert "r2" in out and 0.0 <= out["r2"] <= 1.0
     assert len(out["path_sharpes"]) == out["n_paths"]
     assert out["n_paths"] >= 10
+
+
+def test_pnl_decomposition_win_rate_and_regime_split():
+    idx = pd.date_range("2022-01-01", periods=100, freq="D")
+    rets = pd.Series(([0.01] * 60) + ([-0.01] * 40), index=idx)  # 60% win rate
+    weights = pd.DataFrame(0.5, index=idx, columns=["A", "B"])
+    weights.iloc[50] = 0.0  # one rebalance: turnover event
+    states = pd.Series(([0] * 50) + ([2] * 50), index=idx, dtype="Int64")
+    out = disp.pnl_decomposition(rets, weights, states)
+    assert out["win_rate"] == pytest.approx(0.60)
+    assert out["per_regime"]["trending"]["n"] == 50
+    assert out["per_regime"]["stress"]["total_logret"] == pytest.approx(rets.iloc[50:].sum())
