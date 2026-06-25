@@ -71,3 +71,30 @@ def test_pnl_decomposition_win_rate_and_regime_split():
     assert out["win_rate"] == pytest.approx(0.60)
     assert out["per_regime"]["trending"]["n"] == 50
     assert out["per_regime"]["stress"]["total_logret"] == pytest.approx(rets.iloc[50:].sum())
+
+
+def test_forecast_return_regression_recovers_beta():
+    idx = pd.date_range("2022-01-01", periods=400, freq="D")
+    rng = np.random.default_rng(7)
+    fc = pd.DataFrame(rng.standard_normal((400, 6)), index=idx, columns=list("ABCDEF"))
+    noise = pd.DataFrame(0.5 * rng.standard_normal((400, 6)), index=idx, columns=list("ABCDEF"))
+    # Build returns panel so that forward_returns(daily, 1)[t] = daily.shift(-1)[t] = daily[t+1]
+    # = 0.5 * fc[t] + noise[t+1], meaning fc[t] predicts the 1-day forward return with beta ~0.5.
+    daily = 0.5 * fc.shift(1) + noise
+    out = disp.forecast_return_regression(fc, daily.fillna(0.0), horizon=1)
+    assert out["n"] > 100
+    assert out["beta"] == pytest.approx(0.5, abs=0.25)
+    assert "jarque_bera_p" in out and "breusch_pagan_p" in out and "durbin_watson" in out
+
+
+def test_breusch_pagan_flags_heteroscedasticity():
+    import statsmodels.api as sm
+    from statsmodels.stats.diagnostic import het_breuschpagan
+    rng = np.random.default_rng(8)
+    x = rng.uniform(1, 5, 500)
+    y_homo = 1 + 0.5 * x + rng.standard_normal(500)
+    y_hetero = 1 + 0.5 * x + x * rng.standard_normal(500)  # variance grows with x
+    X = sm.add_constant(x)
+    p_homo = het_breuschpagan(sm.OLS(y_homo, X).fit().resid, X)[1]
+    p_hetero = het_breuschpagan(sm.OLS(y_hetero, X).fit().resid, X)[1]
+    assert p_hetero < 0.05 < p_homo  # sanity check of the library we rely on
