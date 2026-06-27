@@ -410,6 +410,7 @@ Daily-close abs % difference over the overlap window. Small = sources agree.
 - Macro: FRED `tips_10y` and `recession_prob` deepened to 2010 (API key now set).
 
 **Remaining sparse / not free-fillable (documented, NOT faked):**
+- `leverage_ratio`: empty — CoinGlass key is configured but its plan tier returns 'Upgrade plan' on the historical endpoints; needs a CoinGlass plan upgrade.
 - On-chain coverage is effectively 11/18 — CoinMetrics community omits sol/avax/near/rune/fil/inj; DOT returns data but is FROZEN at 2022-06 (community series discontinued), so it is unusable for current signals.
 - `options_chain`: empty — free historical options IV/skew not obtainable; paid (Laevitas) deferred.
 - `credit_spread` (BAMLH0A0HYM2): capped at ~3yr (2023-06+) by ICE-BofA's FRED redistribution licensing — confirmed via direct API probe, not fixable from FRED.

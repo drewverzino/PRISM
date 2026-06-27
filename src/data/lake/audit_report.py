@@ -105,6 +105,7 @@ def generate(
     L.append("- Liquidations: deepened from Gate's 2023-10 floor to ~2022-05 (ICP 2021-09) via Coinalyze cross-exchange AGGREGATED data, all 18 assets.")
     L.append("- Macro: FRED `tips_10y` and `recession_prob` deepened to 2010 (API key now set).")
     L.append("\n**Remaining sparse / not free-fillable (documented, NOT faked):**")
+    L.append("- `leverage_ratio`: empty — CoinGlass key is configured but its plan tier returns 'Upgrade plan' on the historical endpoints; needs a CoinGlass plan upgrade.")
     L.append("- On-chain coverage is effectively 11/18 — CoinMetrics community omits sol/avax/near/rune/fil/inj; DOT returns data but is FROZEN at 2022-06 (community series discontinued), so it is unusable for current signals.")
     L.append("- `options_chain`: empty — free historical options IV/skew not obtainable; paid (Laevitas) deferred.")
     L.append("- `credit_spread` (BAMLH0A0HYM2): capped at ~3yr (2023-06+) by ICE-BofA's FRED redistribution licensing — confirmed via direct API probe, not fixable from FRED.")

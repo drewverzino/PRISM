@@ -1,9 +1,15 @@
 """CoinGlass API fetcher stub — aggregate leverage ratio.
 
-This fetcher requires a COINGLASS_API_KEY (Hobbyist tier, $29/mo).
-When the key is absent it logs a warning and returns empty DataFrames.
-When the key is present it raises NotConfiguredError because the full
-implementation is not yet written.
+This fetcher requires a COINGLASS_API_KEY *on a tier that grants the historical
+futures endpoints*. Probed 2026-06-27 with a configured key: the CoinGlass v4
+historical endpoints (open-interest/history, global-long-short-account-ratio/
+history, price/history) all return ``{"code":"401","msg":"Upgrade plan"}`` —
+the key is recognized but its plan tier does not include historical data. So
+``leverage_ratio`` cannot be populated without a CoinGlass plan upgrade.
+
+Behavior: returns empty DataFrames (graceful degradation) whether the key is
+absent OR present-but-insufficient-tier — never raises, so ``backfill_all`` is
+safe to run with a low-tier key present.
 """
 
 from __future__ import annotations
@@ -13,7 +19,7 @@ import logging
 import pandas as pd
 
 from src.config import COINGLASS_API_KEY
-from src.data.fetchers.base import BaseFetcher, NotConfiguredError
+from src.data.fetchers.base import BaseFetcher
 
 log = logging.getLogger(__name__)
 
@@ -36,37 +42,21 @@ class CoinGlassFetcher(BaseFetcher):
     rate_limit_delay: float = 0.5
 
     def fetch(self, symbol: str, start: str, end: str) -> dict[str, pd.DataFrame]:
-        """Stub: return empty DataFrames or raise NotConfiguredError.
+        """Return empty DataFrames (graceful degradation).
 
-        Parameters
-        ----------
-        symbol:
-            PRISM symbol (e.g. ``"BTC"``).
-        start:
-            ISO-8601 start date.
-        end:
-            ISO-8601 end date.
-
-        Returns
-        -------
-        dict
-            Empty DataFrames for all tables when COINGLASS_API_KEY is absent.
-
-        Raises
-        ------
-        NotConfiguredError
-            When COINGLASS_API_KEY is set but the implementation is not yet
-            complete.
+        ``leverage_ratio`` requires CoinGlass historical endpoints, which the
+        currently-configured key's plan tier does not grant (probed 2026-06-27:
+        "Upgrade plan"). Returns empty rather than raising so batch backfills are
+        safe; implement the real ingestion once a sufficient-tier key is available.
         """
         if not COINGLASS_API_KEY:
             log.warning(
-                "CoinGlassFetcher: COINGLASS_API_KEY not set — skipping CoinGlass data. "
-                "Set COINGLASS_API_KEY in .env to enable leverage ratio fetching. "
-                "CoinGlass Hobbyist tier ($29/mo) is required."
+                "CoinGlassFetcher: COINGLASS_API_KEY not set — skipping leverage_ratio."
             )
-            return {t: pd.DataFrame() for t in self.tables}
-
-        raise NotConfiguredError(
-            "CoinGlassFetcher has an API key configured but is not yet implemented. "
-            "Full CoinGlass integration is planned for a future sprint."
-        )
+        else:
+            log.warning(
+                "CoinGlassFetcher: key present but plan tier lacks historical endpoints "
+                "(CoinGlass returns 'Upgrade plan'). leverage_ratio left empty — upgrade "
+                "the CoinGlass plan to enable it."
+            )
+        return {t: pd.DataFrame() for t in self.tables}
