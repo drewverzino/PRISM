@@ -1,5 +1,4 @@
-"""Phase-2 feature library: causal (dates x assets) panels from the 378-pool.
+"""Phase-2 feature library: causal (dates x assets) panels from the 378-pool."""
+from src.signals.ml.feature_pool.library import build_feature_library, library_coverage
 
-NOTE: library.py is added in Task A5. Until then this file is intentionally empty
-of re-exports (recipes is imported directly). Task A5 adds the re-export.
-"""
+__all__ = ["build_feature_library", "library_coverage"]
