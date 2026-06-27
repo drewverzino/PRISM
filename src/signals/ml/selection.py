@@ -22,6 +22,13 @@ def _turnover(scores: pd.DataFrame) -> float:
     return float(scores.diff().abs().mean().mean())
 
 
+def _select_best(results: list[dict], ic_tie: float = IC_TIE) -> dict:
+    """Highest-mean-IC model; near-ties (within ``ic_tie``) broken by lower turnover."""
+    best_ic = max(r["mean_ic"] for r in results)
+    contenders = [r for r in results if best_ic - r["mean_ic"] <= ic_tie]
+    return min(contenders, key=lambda r: r["turnover"])
+
+
 def select_model(
     panels: dict[str, pd.DataFrame],
     returns_panel: pd.DataFrame,
@@ -60,9 +67,6 @@ def select_model(
                             "turnover": float(np.mean(turns))})
 
     if not results:
-        # Degenerate fallback: default to elastic_net.
+        # Degenerate fallback: no fold produced a usable IC.
         return {"model_name": "elastic_net", "mean_ic": float("nan"), "turnover": float("nan")}
-
-    best_ic = max(r["mean_ic"] for r in results)
-    contenders = [r for r in results if best_ic - r["mean_ic"] <= IC_TIE]
-    return min(contenders, key=lambda r: r["turnover"])
+    return _select_best(results)
