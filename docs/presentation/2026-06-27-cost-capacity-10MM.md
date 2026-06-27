@@ -44,3 +44,27 @@ _Generated 2026-06-27. Presentation baseline: institutional PM scale._
 - **Funding carry** (3-8bps/week on perp legs) is a first-order cost at multi-day holds, on top of the trade cost.
 - Numbers are **conservative** (Binance-only ADV). Multi-venue aggregation (Coinbase/OKX/Bybit/Kraken) would lower impact and raise capacity.
 - The impact model operates in its **calibrated/valid range** at $10MM (unlike retail, where it over-extrapolates) — so these estimates are defensible.
+
+## Scaling beyond $10MM — the capacity curve
+
+Equal-weight capacity ($12MM) is bound by the **single least-liquid name (RUNE)**. Two levers:
+
+**A. Trim the illiquid tail** (equal-weight among the names kept):
+
+| Action | # names | Capacity (10% ADV) |
+|---|--:|--:|
+| All 18 | 18 | **$12MM** |
+| Drop RUNE | 17 | **$78MM** |
+| Drop bottom-3 (RUNE, DOT, ICP) | 15 | $78MM |
+| Drop bottom-8 alts | 10 | $90MM |
+
+Dropping **RUNE alone → 6.5x capacity** ($12MM → $78MM). It is the binding constraint; the next tier plateaus ~$75-90MM (fewer names offsets higher min-ADV).
+
+**B. Liquidity-weight** (size proportional to ADV, 10% cap): scales to **~$1.6B**, but concentrates **~80% in BTC+ETH** — sacrifices alt breadth/alpha. The strategy's own inverse-vol sizing already buys headroom to **~$16MM** at full 18-name breadth (avg cost 28bps vs 33bps equal-weight).
+
+**Recommendation (sizing path by AUM):**
+- **≤ ~$16MM:** run all 18 at the strategy's natural (inverse-vol) weights — full alpha, ~28-33bps.
+- **~$16-100MM:** apply a 10%-of-ADV participation cap; cap/drop RUNE first (one name, 6.5x headroom), then the sub-$80M-ADV tail.
+- **> ~$100MM:** transition toward liquidity-weighting, accepting major-concentration (BTC/ETH/SOL/XRP/DOGE) and reduced alt breadth.
+
+_All capacity figures use conservative Binance-only ADV; true multi-venue liquidity is larger._
