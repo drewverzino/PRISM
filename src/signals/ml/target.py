@@ -30,6 +30,9 @@ def winsorize_causal(
     Returns (clipped_series, lo, hi). ``train_mask`` is a boolean Series aligned
     to ``s.index`` selecting the in-train observations whose quantiles define the
     bounds. Applying train bounds to the whole series introduces no lookahead.
+
+    ``train_mask`` must share ``s``'s index (label-aligned); a positional boolean
+    array with a different index will not align correctly.
     """
     train = s[train_mask]
     lo = float(train.quantile(q))

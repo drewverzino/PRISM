@@ -14,6 +14,9 @@ def select_covered_columns(
     """Names of panels whose train-row coverage >= ``min_coverage``.
 
     Coverage = fraction of non-NaN cells across all assets on training dates.
+
+    ``train_mask`` must share each panel's index; ``panel.loc[train_mask[train_mask].index]``
+    raises ``KeyError`` on a mismatched index — a loud failure by design.
     """
     kept = []
     for name, panel in panels.items():

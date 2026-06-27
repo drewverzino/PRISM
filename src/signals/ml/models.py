@@ -21,6 +21,8 @@ class _PLSWrapper:
     """PLSRegression with a 1-D predict() (sklearn returns (n, 1))."""
 
     def __init__(self, n_components: int = 2) -> None:
+        # scale=False: the MLBookPipeline standardizes X upstream (StandardScaler);
+        # PLS is scale-sensitive, so the caller must standardize X before fitting.
         self._pls = PLSRegression(n_components=n_components, scale=False)
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "_PLSWrapper":
