@@ -1,6 +1,7 @@
 {
   "book": "tf",
   "framing": "Phase-2 allocated-pool vs Phase-1 null; measurement, not rescue",
+  "holdout_warning": "Extended to 2025/2026 (user-authorized 2026-06-27). 2025 is the Rule-7 HOLDOUT \u2014 this run SPENDS it; the 2025 fold is contaminated and is NOT a clean final OOS estimate. 2026 is a partial year + the live paper-trading period (indicative only). Phase-1 reference still covers 2022-2024 only, so the increment for 2025/2026 has no Phase-1 per-fold counterpart.",
   "n_allocated_features": 18,
   "allocated_features": [
     "btc_dominance_change_21d",
@@ -29,10 +30,10 @@
     "n_cross_pairs": 11
   },
   "phase2": {
-    "n_folds_positive_net_of_cost": 2,
-    "mean_oos_sharpe_net": 0.22305228694389986,
+    "n_folds_positive_net_of_cost": 3,
+    "mean_oos_sharpe_net": -0.18025942702669262,
     "beats_baseline_folds": 2,
-    "n_ic_eligible_folds": 2,
+    "n_ic_eligible_folds": 3,
     "folds": [
       {
         "status": "ok",
@@ -63,6 +64,28 @@
         "oos_ic_ml": NaN,
         "oos_ic_baseline": -0.036274080998487744,
         "btc_bh_sharpe": 1.5966729501505397
+      },
+      {
+        "status": "ok",
+        "test_period": "2025-01-01..2025-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2024-12-12",
+        "oos_sharpe_net": 0.6479592848636256,
+        "oos_ic_ml": NaN,
+        "oos_ic_baseline": 0.052740511409242054,
+        "btc_bh_sharpe": -0.17794837180008816,
+        "note": "HOLDOUT (Rule 7) \u2014 contaminated by this run; NOT a clean final OOS"
+      },
+      {
+        "status": "ok",
+        "test_period": "2026-01-01..2026-06-30",
+        "model_name": "ridge",
+        "last_train_date": "2025-12-12",
+        "oos_sharpe_net": -2.218413280828788,
+        "oos_ic_ml": -0.037139702882376946,
+        "oos_ic_baseline": -0.03182374541003671,
+        "btc_bh_sharpe": -1.6651961249341598,
+        "note": "PARTIAL year (~H1) + live paper-trading period; indicative only"
       }
     ]
   },
@@ -71,7 +94,7 @@
     "beats_baseline_folds": 2
   },
   "increment": {
-    "d_mean_oos_sharpe_net": 0.7721931006176423,
+    "d_mean_oos_sharpe_net": 0.36888138664704984,
     "d_beats_baseline_folds": 0
   }
 }

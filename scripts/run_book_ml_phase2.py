@@ -22,11 +22,25 @@ from src.signals.ml.feature_pool.registry import REGISTRY  # noqa: E402
 from src.signals.ml.partition import (  # noqa: E402
     build_partition, feature_correlation, orthogonality_report)
 from src.validation.nested_wf import run_nested_wf  # noqa: E402
+from src.validation.walk_forward import DEFAULT_FOLDS  # noqa: E402
 
 DB = "data/prism.db"
 SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK", "XRP", "DOT", "DOGE", "LTC", "ADA",
            "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ"]
-FS_START, FS_END = "2020-01-01", "2024-12-31"
+FS_START, FS_END = "2020-01-01", "2026-06-30"
+
+# Extended OOS folds (user-authorized 2026-06-27 — "include 2025/2026").
+# WARNING: 2025 is the project's designated HOLDOUT (Rule 7). Running it here SPENDS it, so the
+# 2025 fold is holdout-contaminated and is NOT a clean final OOS estimate. 2026 is a PARTIAL year
+# (data ~through June) AND the live paper-trading period — treat as indicative only.
+EXTENDED_FOLDS = list(DEFAULT_FOLDS) + [
+    ("2020-01-01", "2024-12-31", "2025-01-01", "2025-12-31"),
+    ("2020-01-01", "2025-12-31", "2026-01-01", "2026-06-30"),
+]
+_FOLD_NOTE = {
+    "2025-01-01..2025-12-31": "HOLDOUT (Rule 7) — contaminated by this run; NOT a clean final OOS",
+    "2026-01-01..2026-06-30": "PARTIAL year (~H1) + live paper-trading period; indicative only",
+}
 PHASE1 = {"tf": "docs/presentation/2026-06-27-tf-ml-phase1.json",
           "ct": "docs/presentation/2026-06-27-ct-ml-phase1.json",
           "fc": "docs/presentation/2026-06-27-fc-ml-phase1.json"}
@@ -50,7 +64,12 @@ def main(book: str) -> None:
     ortho = orthogonality_report(
         partition, feature_correlation(full_lib, window=("2020-01-01", "2021-12-31")))
 
-    result = run_nested_wf(fs, SYMBOLS, book, panel_source=_provider_for(partition, book))
+    result = run_nested_wf(fs, SYMBOLS, book, folds=EXTENDED_FOLDS,
+                           panel_source=_provider_for(partition, book))
+    for f in result.fold_results:
+        note = _FOLD_NOTE.get(f.get("test_period"))
+        if note:
+            f["note"] = note
 
     phase1 = json.loads(Path(PHASE1[book]).read_text())
     p1_sharpe = phase1.get("mean_oos_sharpe_net", float("nan"))
@@ -58,6 +77,12 @@ def main(book: str) -> None:
     out = {
         "book": book,
         "framing": "Phase-2 allocated-pool vs Phase-1 null; measurement, not rescue",
+        "holdout_warning": ("Extended to 2025/2026 (user-authorized 2026-06-27). 2025 is the "
+                            "Rule-7 HOLDOUT — this run SPENDS it; the 2025 fold is contaminated "
+                            "and is NOT a clean final OOS estimate. 2026 is a partial year + the "
+                            "live paper-trading period (indicative only). Phase-1 reference still "
+                            "covers 2022-2024 only, so the increment for 2025/2026 has no Phase-1 "
+                            "per-fold counterpart."),
         "n_allocated_features": len(partition.allocation[book]),
         "allocated_features": partition.allocation[book],
         "orthogonality": ortho,
