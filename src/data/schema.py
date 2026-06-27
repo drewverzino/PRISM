@@ -37,6 +37,16 @@ ALL_TABLES: list[str] = [
     "options_chain",
     "kraken_funding_rate",
     "kraken_ohlcv",
+    "realized_vol",
+    "addr_active",
+    "exchange_flow",
+    "order_flow",
+    "perp_basis",
+    "stablecoin_supply",
+    "crypto_macro",
+    "book_depth",
+    "spread_estimate",
+    "transaction_cost",
 ]
 
 _SCHEMA_SQL: str = """
@@ -228,6 +238,132 @@ CREATE TABLE IF NOT EXISTS kraken_ohlcv (
 );
 
 -- ---------------------------------------------------------------------------
+-- Intraday flat-file lake derived tables (Spec #2 — data remediation 2026-06-26)
+-- ---------------------------------------------------------------------------
+
+-- Annualized realized volatility from 5-minute returns (sum of squared 5m log
+-- returns over the UTC day, rolled and annualized on the 365-day crypto clock).
+-- Principled upgrade to Parkinson vol; consumed via FeatureStore.realized_vol().
+CREATE TABLE IF NOT EXISTS realized_vol (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    rv_5m   REAL    NOT NULL,
+    n_bars  INTEGER NOT NULL,   -- # 5m bars contributing that day (quality flag)
+    source  TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- On-chain active addresses (CoinMetrics community, free 12-asset cohort).
+CREATE TABLE IF NOT EXISTS addr_active (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    active_addresses REAL   NOT NULL,
+    source          TEXT    NOT NULL DEFAULT 'coinmetrics',
+    PRIMARY KEY (symbol, date)
+);
+
+-- On-chain exchange flows (CoinMetrics community, free for BTC/ETH only).
+CREATE TABLE IF NOT EXISTS exchange_flow (
+    symbol       TEXT   NOT NULL,
+    date         TEXT   NOT NULL,
+    flow_in_usd  REAL,
+    flow_out_usd REAL,
+    source       TEXT   NOT NULL DEFAULT 'coinmetrics',
+    PRIMARY KEY (symbol, date)
+);
+
+-- ---------------------------------------------------------------------------
+-- Tier-1/2 data expansion (2026-06-27): microstructure, basis, stablecoins,
+-- crypto-macro, order-book depth. Daily series derived from the 5m lake or
+-- free APIs. NOT wired into the strategy books (data layer only).
+-- ---------------------------------------------------------------------------
+
+-- (1) Order flow / taker imbalance, derived from 5m spot klines.
+CREATE TABLE IF NOT EXISTS order_flow (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    taker_buy_ratio REAL    NOT NULL,   -- sum(taker_buy_base)/sum(volume), 0..1
+    net_taker_base  REAL    NOT NULL,   -- 2*taker_buy_base - volume (daily CVD delta, base units)
+    quote_volume    REAL,               -- daily USD volume
+    n_trades        INTEGER,
+    source          TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- (2) Perp-spot basis. Small for perpetuals (funding is the primary carry); the
+-- premium's level/volatility still carries directional/stress information.
+CREATE TABLE IF NOT EXISTS perp_basis (
+    symbol      TEXT    NOT NULL,
+    date        TEXT    NOT NULL,
+    perp_close  REAL    NOT NULL,
+    spot_close  REAL    NOT NULL,
+    basis       REAL    NOT NULL,   -- (perp_close - spot_close) / spot_close
+    source      TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- (3) Stablecoin circulating supply (liquidity / dry-powder regime). Market-wide.
+CREATE TABLE IF NOT EXISTS stablecoin_supply (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    usdt    REAL,
+    usdc    REAL,
+    total   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'coinmetrics'
+);
+
+-- (4) Crypto-macro conditioners. btc_dominance_proxy is BTC's share of the
+-- 18-asset universe mcap (NOT true all-market dominance — that needs paid data).
+CREATE TABLE IF NOT EXISTS crypto_macro (
+    date                 TEXT   NOT NULL PRIMARY KEY,
+    btc_mcap_usd         REAL,
+    btc_dominance_proxy  REAL,   -- BTC mcap / sum(universe mcap), within-universe proxy
+    eth_btc              REAL,   -- ETH/BTC price ratio
+    source               TEXT   NOT NULL DEFAULT 'coinmetrics'
+);
+
+-- (5) Order-book depth imbalance from Binance bookDepth (perp, ~2023-06+).
+CREATE TABLE IF NOT EXISTS book_depth (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    bid_notional    REAL,               -- mean USD depth on bid side (within +/-5%)
+    ask_notional    REAL,               -- mean USD depth on ask side
+    depth_imbalance REAL,               -- (bid - ask) / (bid + ask)
+    source          TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- Effective bid-ask spread estimates (bps) from OHLC, for realistic cost
+-- modeling. Tick-level L1 history is not freely available (Binance bookTicker
+-- flat files: futures-only, 2023-05..2024-03, then discontinued; ~188MB/day), so
+-- these academic estimators are the principled substitute. Causal (each day uses
+-- only data <= that day), time-varying (widen in stress via high-low ranges).
+CREATE TABLE IF NOT EXISTS spread_estimate (
+    symbol        TEXT    NOT NULL,
+    date          TEXT    NOT NULL,
+    cs_spread_bps REAL,               -- Corwin-Schultz (2012)
+    ar_spread_bps REAL,               -- Abdi-Ranaldo (2017)
+    source        TEXT    NOT NULL DEFAULT 'estimator',
+    PRIMARY KEY (symbol, date)
+);
+
+-- Total transaction-cost estimate (bps) at a reference trade size. Components:
+-- venue fee + half-spread (spread_estimate) + Almgren sqrt market-impact
+-- (eta calibrated vs book_depth book-walk) + per-day funding carry. Time-varying
+-- (sigma/ADV/spread vary daily so cost spikes in stress) and size-aware.
+CREATE TABLE IF NOT EXISTS transaction_cost (
+    symbol           TEXT    NOT NULL,
+    date             TEXT    NOT NULL,
+    fee_bps          REAL,            -- one-way taker fee (venue)
+    spread_bps       REAL,            -- half-spread
+    impact_bps       REAL,            -- one-way sqrt-impact at ref_notional
+    funding_bps_day  REAL,            -- per-day funding carry (perp legs)
+    total_bps        REAL    NOT NULL,-- one-way trade cost = fee + spread + impact
+    ref_notional_usd REAL    NOT NULL,
+    source           TEXT    NOT NULL DEFAULT 'model',
+    PRIMARY KEY (symbol, date)
+);
+
+-- ---------------------------------------------------------------------------
 -- Backfill audit log
 -- ---------------------------------------------------------------------------
 
@@ -263,6 +399,13 @@ CREATE INDEX IF NOT EXISTS idx_nupl_date ON nupl(date);
 CREATE INDEX IF NOT EXISTS idx_dvol_date ON dvol(date);
 CREATE INDEX IF NOT EXISTS idx_kraken_fund_date ON kraken_funding_rate(date);
 CREATE INDEX IF NOT EXISTS idx_kraken_ohlcv_date ON kraken_ohlcv(date);
+CREATE INDEX IF NOT EXISTS idx_rv_date ON realized_vol(date);
+CREATE INDEX IF NOT EXISTS idx_addr_date ON addr_active(date);
+CREATE INDEX IF NOT EXISTS idx_flow_date ON exchange_flow(date);
+CREATE INDEX IF NOT EXISTS idx_orderflow_date ON order_flow(date);
+CREATE INDEX IF NOT EXISTS idx_basis_date ON perp_basis(date);
+CREATE INDEX IF NOT EXISTS idx_bookdepth_date ON book_depth(date);
+CREATE INDEX IF NOT EXISTS idx_spread_date ON spread_estimate(date);
 """
 
 

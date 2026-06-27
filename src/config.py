@@ -42,6 +42,19 @@ DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS + PHASE2_SELECTED
 # --- API Keys (optional — fetchers check these at runtime) ---
 FRED_API_KEY: str | None = os.getenv("FRED_API_KEY") or None
 COINGLASS_API_KEY: str | None = os.getenv("COINGLASS_API_KEY") or None
+COINALYZE_API_KEY: str | None = os.getenv("COINALYZE_API_KEY") or None
+
+# --- Coinalyze symbol mapping ---
+# Cross-exchange AGGREGATED perpetual symbols (".A" suffix). Coinalyze provides
+# aggregated liquidation / long-short / funding / OI history. Used to deepen the
+# liquidations table beyond Gate's 2023-10 floor (Coinalyze covers ~2022-05+,
+# aggregated across exchanges). Verified live 2026-06-27.
+COINALYZE_SYMBOL_MAP: dict[str, str] = {
+    s: f"{s}USDT_PERP.A" for s in (
+        "BTC", "ETH", "SOL", "AVAX", "LINK", "XRP", "DOT", "DOGE", "LTC",
+        "ADA", "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ",
+    )
+}
 
 # --- yfinance symbol mapping ---
 YF_SYMBOL_MAP = {
@@ -136,7 +149,51 @@ BINANCE_SYMBOL_MAP = {
     "SOL":  "SOLUSDT",
     "AVAX": "AVAXUSDT",
     "LINK": "LINKUSDT",
+    # Extended to the full 18-asset universe for the flat-file lake (S2 remediation).
+    "XRP":  "XRPUSDT",
+    "DOT":  "DOTUSDT",
+    "DOGE": "DOGEUSDT",
+    "LTC":  "LTCUSDT",
+    "ADA":  "ADAUSDT",
+    "BCH":  "BCHUSDT",
+    "UNI":  "UNIUSDT",
+    "NEAR": "NEARUSDT",
+    "RUNE": "RUNEUSDT",
+    "ICP":  "ICPUSDT",
+    "AAVE": "AAVEUSDT",
+    "FIL":  "FILUSDT",
+    "INJ":  "INJUSDT",
 }
+
+# ---------------------------------------------------------------------------
+# Intraday flat-file lake (Spec #2 — data remediation, 2026-06-26)
+# ---------------------------------------------------------------------------
+# Raw 5-minute klines / 8h funding / 5m OI-metrics from Binance public flat-file
+# CDNs. Binance GLOBAL (data.binance.vision) is the primary depth source and the
+# ONLY source of futures funding/OI; Binance.US (data.binance.us) is a US-clean
+# spot QC cross-check only (shallow for alts). Funding/OI are GLOBAL-perp PROXY
+# data, NOT the live tradable venue (Coinbase CFM / Kraken Futures).
+# Total transaction-cost model (Spec #2, 2026-06-27). Per-side TAKER fees by venue.
+# APPROXIMATE — verify against current Coinbase CFM / Kraken Futures schedules
+# (Rule 10: fee schedules change). Used by src/data/lake/transaction_cost.py.
+FEE_BPS_BY_VENUE: dict[str, float] = {
+    "CFM": 10.0,      # Coinbase Financial Markets nano perps (Phase 1) — verify
+    "KRAKEN": 5.0,    # Kraken Futures taker ~0.05% base tier (Phase 2) — verify
+}
+# Square-root market-impact coefficient: impact = eta * sigma * sqrt(Q/ADV).
+# Calibrated 2026-06-27 against real Binance bookDepth book-walk (BTC/SOL/INJ
+# sample): median 0.543. NOTE the true coefficient is size-convex (eta ~0.18 @
+# $100K, ~0.57 @ $1M, ~2.3 @ $10M) — the book is thin beyond the touch, so large
+# orders face more-than-sqrt impact. 0.543 is the central estimate; at PRISM's
+# retail trade size (~$2.5K) impact is sub-0.1bp regardless.
+IMPACT_ETA: float = 0.543
+
+LAKE_DIR = PROJECT_ROOT / "data" / "lake"
+BINANCE_VISION_BASE = "https://data.binance.vision/data"
+BINANCE_US_BASE = "https://data.binance.us/public_data"
+BINANCE_S3_LIST = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+BINANCE_GLOBAL_TAG = "binance_global"
+BINANCE_US_TAG = "binance_us"
 
 # --- Deribit symbol mapping ---
 DERIBIT_SYMBOL_MAP = {

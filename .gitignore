@@ -36,3 +36,5 @@ docs/presentation/chk*.jpg
 docs/presentation/*.pptx
 analysis/seminar/out/*.pkl
 logs/
+data/lake/
+data/*.pre_lake_baseline

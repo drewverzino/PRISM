@@ -43,6 +43,15 @@ _SYMBOL_TABLES: frozenset[str] = frozenset({
     "mvrv",
     "nupl",
     "dvol",
+    # Spec #2 data-expansion per-symbol tables (2026-06-27). Must be listed here
+    # or query()/query_bulk() silently ignore the symbol filter for them.
+    "realized_vol",
+    "addr_active",
+    "exchange_flow",
+    "order_flow",
+    "perp_basis",
+    "book_depth",
+    "spread_estimate",
 })
 
 
