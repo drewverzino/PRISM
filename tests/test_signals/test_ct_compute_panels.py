@@ -25,4 +25,8 @@ class TestCTComputePanels:
         out = book.compute(fs)
         panels = book.compute_panels(fs)
         expected = np.tanh(weighted_composite(panels, CT_PRIOR_WEIGHTS) / 2).clip(-1.0, 1.0)
+        # This proves compute() and compute_panels() stay in sync (the extraction
+        # seam). Byte-for-byte equivalence vs the pre-refactor compute() is covered
+        # by the existing CT golden regression tests in test_ct_book.py, which
+        # remained green after this refactor.
         pd.testing.assert_frame_equal(out, expected)
