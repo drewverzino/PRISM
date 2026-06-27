@@ -386,3 +386,20 @@ def test_realized_vol_panel_shape(store):
     panel = fs.realized_vol_panel(21)
     assert list(panel.columns) == ["BTC", "ETH"]
     assert len(panel) > 0
+
+
+def test_order_flow_accessor(store):
+    dates = pd.date_range("2024-01-01", periods=60, freq="D").strftime("%Y-%m-%d").tolist()
+    store.upsert("order_flow", pd.DataFrame({
+        "symbol": "BTC", "date": dates,
+        "taker_buy_ratio": np.clip(0.5 + np.random.randn(60) * 0.05, 0, 1),
+        "net_taker_base": np.random.randn(60) * 1000,
+        "quote_volume": np.random.uniform(1e8, 5e8, 60),
+        "n_trades": np.random.randint(int(1e5), int(5e5), 60),
+        "source": "binance_global",
+    }))
+    fs = FeatureStore(store, ["BTC", "ETH"], "2024-01-01", "2024-03-01")
+    of = fs.order_flow("BTC")
+    assert set(["taker_buy_ratio", "net_taker_base", "quote_volume"]).issubset(of.columns)
+    assert not of.empty
+    assert fs.order_flow("ETH").empty   # no ETH rows -> empty

@@ -276,6 +276,25 @@ class FeatureStore:
             )
         return self._cache[key]  # type: ignore[return-value]
 
+    def order_flow(self, symbol: str) -> pd.DataFrame:
+        """Daily order-flow for *symbol* (taker_buy_ratio, net_taker_base, quote_volume).
+
+        From the 5m-derived ``order_flow`` table. ``taker_buy_ratio`` in [0,1] is the
+        daily aggressor balance; ``net_taker_base`` is the daily CVD increment.
+        """
+        key = f"order_flow_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "order_flow", symbol=symbol, start=self._start, end=self._end
+            )
+            cols = ["taker_buy_ratio", "net_taker_base", "quote_volume"]
+            self._cache[key] = (
+                df[cols]
+                if not df.empty
+                else pd.DataFrame(dtype=float, columns=cols)
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
     def long_short_ratio(self, symbol: str) -> pd.Series:
         """Daily long/short account ratio for *symbol* (column: ratio)."""
         key = f"long_short_ratio_{symbol}"
