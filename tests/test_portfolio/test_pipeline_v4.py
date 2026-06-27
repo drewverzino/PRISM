@@ -407,6 +407,40 @@ class TestDailyMode:
 
 
 # ---------------------------------------------------------------------------
+# vol_estimator flag (Phase 0/1a) — "parkinson" (default) | "realized"
+# ---------------------------------------------------------------------------
+
+def test_vol_estimator_rejects_invalid_value():
+    """vol_estimator must be 'parkinson' or 'realized' (validated before data access)."""
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="vol_estimator"):
+        run_v4_pipeline(fs, ["BTC"], vol_estimator="bogus")
+
+
+def test_vol_estimator_realized_requires_daily_mode():
+    """'realized' is daily-mode only; weekly mode stays on Parkinson/golden."""
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="daily mode"):
+        run_v4_pipeline(fs, ["BTC"], vol_estimator="realized", enable_daily_mode=False)
+
+
+@pytest.mark.integration
+def test_realized_estimator_runs_and_differs_from_parkinson(is_window_fs):
+    """vol_estimator='realized' runs the true-sim daily mode and shifts results.
+
+    Confirms the swap is wired end-to-end: same length/index as the parkinson
+    default, but different values (the estimator actually changed sizing).
+    """
+    base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))                # parkinson default
+    rv = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), vol_estimator="realized")
+    assert rv.weekly_returns is not None and not rv.weekly_returns.dropna().empty
+    assert len(rv.weekly_returns) == len(base.weekly_returns)
+    assert not np.allclose(
+        rv.weekly_returns.fillna(0).values, base.weekly_returns.fillna(0).values
+    )
+
+
+# ---------------------------------------------------------------------------
 # S31 Track 1 — stop_loss_sigma plumbing tests
 # ---------------------------------------------------------------------------
 

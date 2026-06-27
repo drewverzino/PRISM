@@ -120,6 +120,10 @@ def run_v4_pipeline(
     dd_floor: float = 0.10,
     stop_loss_sigma: float = 3.0,
     base_vol_target: float = 0.26,
+    vol_estimator: str = "parkinson",   # "parkinson" (default, bit-exact) | "realized"
+    #   Selects the per-asset SIZING vol estimator only (denominator of vol targeting +
+    #   RiskManager stop-loss). "realized" uses the 5m realized-vol table (252-rescaled).
+    #   Conviction / HMM / rule-based / book signals stay on Parkinson (Phase-1 scope).
     ic_curation_threshold: float = 0.08,
     min_active_assets: int = 1,  # WS0 graceful-degradation: hold cash if fewer
     #   than this many assets carry a position (no-op at 1; raise to ~3 to protect
@@ -194,6 +198,15 @@ def run_v4_pipeline(
             "cost_model='empirical' is supported in daily mode only "
             "(enable_daily_mode=True). Weekly mode stays flat/golden."
         )
+    if vol_estimator not in ("parkinson", "realized"):
+        raise ValueError(
+            f"vol_estimator must be 'parkinson' or 'realized', got {vol_estimator!r}"
+        )
+    if vol_estimator == "realized" and not enable_daily_mode:
+        raise ValueError(
+            "vol_estimator='realized' is supported in daily mode only "
+            "(enable_daily_mode=True); weekly mode stays on Parkinson/golden."
+        )
     if enable_daily_mode:
         return _run_daily_mode(
             fs, symbols,
@@ -206,6 +219,7 @@ def run_v4_pipeline(
             dd_floor=dd_floor,
             stop_loss_sigma=stop_loss_sigma,
             base_vol_target=base_vol_target,
+            vol_estimator=vol_estimator,
             ic_curation_threshold=ic_curation_threshold,
             min_active_assets=min_active_assets,
             enable_risk_manager=enable_risk_manager,
@@ -744,6 +758,7 @@ def _run_daily_mode(
     dd_floor: float,
     stop_loss_sigma: float,
     base_vol_target: float,
+    vol_estimator: str = "parkinson",
     ic_curation_threshold: float,
     min_active_assets: int,
     enable_risk_manager: bool,
@@ -964,9 +979,19 @@ def _run_daily_mode(
     # would have returned a 0.5 fallback for that symbol. Using per-symbol
     # series with their native (ragged) indices preserves weekly-mode
     # semantics exactly.
-    parkinson_21d_series: dict[str, pd.Series] = {
-        sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
-    }
+    # vol_estimator selects the per-asset SIZING vol at this single chokepoint;
+    # both vol_t (sizing denominator) and the RiskManager stop-loss vol below
+    # consume this dict, so the swap stays consistent. Per-symbol series (NOT a
+    # DataFrame) preserves the ragged-index / dt-membership semantics the 0.5
+    # fallback relies on (see the comment above).
+    if vol_estimator == "realized":
+        sizing_vol_series: dict[str, pd.Series] = {
+            sym: fs.realized_vol(sym, 21) for sym in trading_symbols
+        }
+    else:  # "parkinson" — default, bit-exact with pre-flag behavior
+        sizing_vol_series = {
+            sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
+        }
 
     _N_FULL = len(symbols)
     _N_TRADE = len(trading_symbols)
@@ -1114,8 +1139,8 @@ def _run_daily_mode(
             # during its 21-day burn-in from 2020-04-10 to 2020-04-30).
             vol_t = pd.Series({
                 sym: (
-                    parkinson_21d_series[sym].reindex([dt]).iloc[0]
-                    if dt in parkinson_21d_series[sym].index else 0.5
+                    sizing_vol_series[sym].reindex([dt]).iloc[0]
+                    if dt in sizing_vol_series[sym].index else 0.5
                 )
                 for sym in eligible_t
             })
@@ -1255,8 +1280,8 @@ def _run_daily_mode(
             # to compute a threshold.
             realized_vol_today = pd.Series({
                 sym: (
-                    parkinson_21d_series[sym].reindex([dt]).iloc[0]
-                    if dt in parkinson_21d_series[sym].index else 0.5
+                    sizing_vol_series[sym].reindex([dt]).iloc[0]
+                    if dt in sizing_vol_series[sym].index else 0.5
                 )
                 for sym in trading_symbols
             }).fillna(0.5)
