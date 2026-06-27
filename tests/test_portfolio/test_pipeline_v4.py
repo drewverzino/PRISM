@@ -481,8 +481,8 @@ def test_hmm_extra_features_rejects_unknown():
 @pytest.mark.integration
 def test_hmm_extra_features_run_diff_and_orthogonal(is_window_fs):
     """Extra emissions run end-to-end, shift results, and pass |corr|<0.70 orthogonality."""
-    from src.regime.hmm import build_hmm_features
-    EXTRAS = ("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")
+    from src.regime.hmm import build_hmm_features, _KNOWN_EXTRA_EMISSIONS
+    EXTRAS = _KNOWN_EXTRA_EMISSIONS
     base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))
     ext = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), hmm_extra_features=EXTRAS)
     assert len(ext.weekly_returns) == len(base.weekly_returns)
@@ -502,6 +502,34 @@ def test_hmm_extra_features_run_diff_and_orthogonal(is_window_fs):
         assert corr.loc[new, others].max() < 0.70, (
             f"{new} fails orthogonality vs extras: max|corr|={corr.loc[new, others].max():.3f}"
         )
+
+
+# ---------------------------------------------------------------------------
+# hmm_pca_components (per-fold PCA dimension reduction of HMM emissions)
+# ---------------------------------------------------------------------------
+
+def test_hmm_pca_components_rejects_invalid():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="hmm_pca_components"):
+        run_v4_pipeline(fs, ["BTC"], hmm_pca_components=0)
+
+
+def test_hmm_pca_components_requires_daily_mode():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="daily mode"):
+        run_v4_pipeline(fs, ["BTC"], hmm_pca_components=3, enable_daily_mode=False)
+
+
+@pytest.mark.integration
+def test_hmm_pca_runs_end_to_end(is_window_fs):
+    """Per-fold PCA over the base5+4-extras panel runs the true-sim daily mode."""
+    res = run_v4_pipeline(
+        is_window_fs, list(DEFAULT_SYMBOLS),
+        hmm_extra_features=("vol_of_vol", "order_flow_imbalance",
+                            "cross_asset_corr", "vix_stress"),
+        hmm_pca_components=5,
+    )
+    assert res.weekly_returns is not None and not res.weekly_returns.dropna().empty
 
 
 # ---------------------------------------------------------------------------

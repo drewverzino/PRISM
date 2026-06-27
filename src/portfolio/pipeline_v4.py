@@ -129,6 +129,8 @@ def run_v4_pipeline(
     #   (sizing). "realized" uses the 5m RV table. Daily mode only (weekly is golden).
     hmm_extra_features: tuple[str, ...] = (),   # extra HMM emissions (Phase 2b)
     #   e.g. ("vol_of_vol", "order_flow_imbalance"). Default () = bit-exact. Daily only.
+    hmm_pca_components: Optional[int] = None,   # if set, per-fold PCA reduces the HMM
+    #   emissions to k orthogonal PCs (causal, train-only fit). None = no PCA. Daily only.
     ic_curation_threshold: float = 0.08,
     min_active_assets: int = 1,  # WS0 graceful-degradation: hold cash if fewer
     #   than this many assets carry a position (no-op at 1; raise to ~3 to protect
@@ -230,6 +232,15 @@ def run_v4_pipeline(
         raise ValueError(
             "hmm_extra_features is supported in daily mode only (weekly is golden)."
         )
+    if hmm_pca_components is not None:
+        if not isinstance(hmm_pca_components, int) or hmm_pca_components < 1:
+            raise ValueError(
+                f"hmm_pca_components must be a positive int, got {hmm_pca_components!r}"
+            )
+        if not enable_daily_mode:
+            raise ValueError(
+                "hmm_pca_components is supported in daily mode only (weekly is golden)."
+            )
     if enable_daily_mode:
         return _run_daily_mode(
             fs, symbols,
@@ -245,6 +256,7 @@ def run_v4_pipeline(
             vol_estimator=vol_estimator,
             hmm_vol_feature=hmm_vol_feature,
             hmm_extra_features=hmm_extra_features,
+            hmm_pca_components=hmm_pca_components,
             ic_curation_threshold=ic_curation_threshold,
             min_active_assets=min_active_assets,
             enable_risk_manager=enable_risk_manager,
@@ -786,6 +798,7 @@ def _run_daily_mode(
     vol_estimator: str = "parkinson",
     hmm_vol_feature: str = "parkinson",
     hmm_extra_features: tuple[str, ...] = (),
+    hmm_pca_components: Optional[int] = None,
     ic_curation_threshold: float,
     min_active_assets: int,
     enable_risk_manager: bool,
@@ -920,7 +933,9 @@ def _run_daily_mode(
             features = build_hmm_features(
                 fs, vol_feature=hmm_vol_feature, extra_features=hmm_extra_features
             )
-            _, hmm_post, hmm_trans = RegimeHMM(n_restarts=20, n_restarts_subsequent=8).fit_predict(features)
+            _, hmm_post, hmm_trans = RegimeHMM(
+                n_restarts=20, n_restarts_subsequent=8, pca_components=hmm_pca_components
+            ).fit_predict(features)
             blended_posterior = RegimeBlender().blend_v4(
                 rule_states, hmm_post.reindex(rule_states.index),
                 transition_probs=hmm_trans.reindex(rule_states.index),

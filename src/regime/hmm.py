@@ -49,6 +49,7 @@ from contextlib import contextmanager
 import numpy as np
 import pandas as pd
 from hmmlearn.hmm import GaussianHMM
+from sklearn.decomposition import PCA
 
 from src.regime.templates import CHOPPY, STRESS, TRENDING
 
@@ -81,7 +82,7 @@ def _quiet_hmmlearn():
 # Feature construction
 # ---------------------------------------------------------------------------
 
-_KNOWN_EXTRA_EMISSIONS = ("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")
+_KNOWN_EXTRA_EMISSIONS = ("vol_of_vol", "order_flow_imbalance", "cross_asset_corr", "vix_stress")
 
 
 def build_hmm_features(
@@ -106,7 +107,8 @@ def build_hmm_features(
         ``("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")``. Default ``()``
         = base 5 columns (bit-exact). Appended in that order, before the final dropna.
         ``cross_asset_corr`` is the cross-book systemic co-movement axis (mean
-        off-diagonal of the 63d rolling return-correlation matrix).
+        off-diagonal of the 63d rolling return-correlation matrix). ``vix_stress`` is a
+        macro fear-surprise (``log(VIX/EWM(VIX,21))``), VIX ffilled onto the crypto clock.
 
     Returns
     -------
@@ -253,6 +255,22 @@ def build_hmm_features(
 
         cols["cross_asset_corr"] = rc.groupby(level=0).apply(_mean_offdiag)
 
+    if "vix_stress" in extra_features:
+        # Macro stress framing (TradFi fear surprise): log(VIX / EWM(VIX, 21)) — same
+        # innovation form as the crypto apmem vol-surprise but from an ORTHOGONAL source
+        # (equity-vol / risk-off). VIX is weekday-only; reindex onto the 24/7 crypto
+        # clock and forward-fill (causal: weekend/holiday = last known close, never a
+        # future value; limit=5 bridges weekends/holidays without staling indefinitely).
+        vix = fs.vix()
+        crypto_idx = fs.log_returns_panel(horizon=1).index
+        if vix.empty:
+            cols["vix_stress"] = pd.Series(dtype=float)
+        else:
+            vix_innov = np.log(
+                (vix / vix.ewm(span=21, min_periods=10).mean()).clip(lower=1e-6)
+            )
+            cols["vix_stress"] = vix_innov.reindex(crypto_idx).ffill(limit=5)
+
     return pd.DataFrame(cols).dropna()
 
 
@@ -303,6 +321,7 @@ class RegimeHMM:
         means_prior: float = 0.0,     # standardized features -> 0 mean prior
         means_weight: float = 1e-3,   # weak prior on means (don't over-shrink)
         sticky_kappa: float = 10.0,   # extra Dirichlet pseudo-counts on self-transitions
+        pca_components: int | None = None,  # if set, per-fold PCA reduces emissions to k PCs
     ) -> None:
         self.n_states = n_states
         self.n_restarts = n_restarts
@@ -316,6 +335,7 @@ class RegimeHMM:
         self.means_prior = means_prior
         self.means_weight = means_weight
         self.sticky_kappa = sticky_kappa
+        self.pca_components = pca_components
         self._last_params: dict | None = None
 
     # ------------------------------------------------------------------
@@ -389,12 +409,23 @@ class RegimeHMM:
             train_start = refit_idx - self.window_days
             # Standardize using full training window statistics (no lookahead).
             X_train_full = self._standardize(features.iloc[train_start:refit_idx].values)
+            # Optional per-fold PCA: fit on the standardized TRAIN window ONLY (causal),
+            # reducing the emissions to k orthogonal PCs — a better match for the
+            # diagonal-covariance HMM than correlated hand-built features. The fitted
+            # loadings transform the prediction block below. In PC space the named-feature
+            # labeling no longer applies, so fall back to variance-sort (feature_names=None).
+            pca = None
+            fit_feature_names = feature_names
+            if self.pca_components is not None:
+                pca = PCA(n_components=self.pca_components, random_state=0)
+                X_train_full = pca.fit_transform(X_train_full)
+                fit_feature_names = None
             # Thin to every thin_factor-th observation for EM fitting.
             # Reduces autocorrelation in the observation sequence; EM convergence
             # assumes approximately i.i.d. observations within each state.
             X_train = X_train_full[:: self.thin_factor]
 
-            new_model = self._fit_single(X_train, feature_names=feature_names)
+            new_model = self._fit_single(X_train, feature_names=fit_feature_names)
             if new_model is None:
                 model = accepted_model  # fall back to last valid model
             elif accepted_model is not None and not self._post_refit_sanity_checks(
@@ -438,6 +469,8 @@ class RegimeHMM:
                 X_pred,
                 features.iloc[train_start:refit_idx].values,
             )
+            if pca is not None:
+                X_pred_std = pca.transform(X_pred_std)
 
             try:
                 with warnings.catch_warnings():

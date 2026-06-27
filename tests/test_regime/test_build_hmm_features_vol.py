@@ -108,3 +108,19 @@ def test_extra_features_cross_asset_corr(store_with_rv):
     assert len(out) > 0
     v = out["cross_asset_corr"].dropna()
     assert ((v >= -1.0001) & (v <= 1.0001)).all()
+
+
+def test_extra_features_vix_stress(store_with_rv):
+    """vix_stress appends a macro fear-surprise column; weekday VIX ffilled to 24/7 clock."""
+    vix_dates = pd.bdate_range("2024-01-01", periods=65).strftime("%Y-%m-%d").tolist()
+    rng = np.random.default_rng(7)
+    store_with_rv.upsert("vix", pd.DataFrame({
+        "date": vix_dates,
+        "close": np.clip(18 + rng.standard_normal(65) * 3, 9, 80),
+        "source": "yfinance",
+    }))
+    fs = FeatureStore(store_with_rv, ["BTC", "ETH"], "2024-01-01", "2024-04-01")
+    out = build_hmm_features(fs, extra_features=("vix_stress",))
+    assert "vix_stress" in out.columns
+    assert len(out) > 0
+    assert out["vix_stress"].notna().all()   # ffill bridged weekends -> no NaN after dropna
