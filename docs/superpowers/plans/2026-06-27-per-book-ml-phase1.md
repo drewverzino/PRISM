@@ -30,11 +30,11 @@
 - `src/validation/nested_wf.py` — outer annual folds; per fold: inner-select → fit on train → score → inject via `book_scores_override` → `run_v4_pipeline(cost_model="empirical")` → filter OOS → metrics + baseline + BTC B&H.
 
 **Modified (small, safe refactors — expose panels without changing output):**
-- `src/signals/books/ct.py` — split `compute()` into `build_panels(fs) -> dict` + `compute()` (bit-exact output).
+- `src/signals/books/ct.py` — split `compute()` into `compute_panels(fs) -> dict` + `compute()` (bit-exact output).
 - `src/signals/books/tf.py`, `src/signals/books/fc.py` — same split (Task 10).
 
 **Tests:**
-- `tests/test_signals/test_ml_target.py`, `test_ml_coverage.py`, `test_ml_models.py`, `test_ml_pipeline.py`, `test_ml_baseline.py`, `test_ml_book.py`, `test_ml_selection.py`, `test_ct_build_panels.py`
+- `tests/test_signals/test_ml_target.py`, `test_ml_coverage.py`, `test_ml_models.py`, `test_ml_pipeline.py`, `test_ml_baseline.py`, `test_ml_book.py`, `test_ml_selection.py`, `test_ct_compute_panels.py`
 - `tests/test_validation/test_nested_wf.py`
 
 **Scripts:**
@@ -42,18 +42,18 @@
 
 ---
 
-## Task 1: Expose CT's feature panels (`build_panels`) without changing output
+## Task 1: Expose CT's feature panels (`compute_panels`) without changing output
 
 **Files:**
 - Modify: `src/signals/books/ct.py`
-- Test: `tests/test_signals/test_ct_build_panels.py`
+- Test: `tests/test_signals/test_ct_compute_panels.py`
 
-The ML design matrix *is* the dict of per-signal panels CT already builds before `weighted_composite`. We extract that into a public `build_panels(fs)` method and make `compute()` call it, so `compute()` output stays bit-exact.
+The ML design matrix *is* the dict of per-signal panels CT already builds before `weighted_composite`. We extract that into a public `compute_panels(fs)` method and make `compute()` call it, so `compute()` output stays bit-exact. **This mirrors TF's existing `compute_panels` (`tf.py:89`)** — use the identical name and signature. CT has a *dormant* Kalman scaler between `weighted_composite` and `tanh` (no-op at the default `_KALMAN_COEFF = 0.0`), so the bit-exact derivation `tanh(weighted_composite(compute_panels)/2).clip(-1,1)` holds at default config; `compute_panels` returns only the additive panels and `compute()` keeps the (no-op) scaler.
 
 - [ ] **Step 1: Write the failing test (panels exposed + compute unchanged)**
 
 ```python
-# tests/test_signals/test_ct_build_panels.py
+# tests/test_signals/test_ct_compute_panels.py
 import numpy as np
 import pandas as pd
 
@@ -61,8 +61,8 @@ from src.signals.books.ct import CTBook, CT_PRIOR_WEIGHTS
 
 
 class TestCTBuildPanels:
-    def test_build_panels_returns_all_prior_weight_keys(self, fs):
-        panels = CTBook().build_panels(fs)
+    def test_compute_panels_returns_all_prior_weight_keys(self, fs):
+        panels = CTBook().compute_panels(fs)
         assert isinstance(panels, dict)
         # Every weighted feature must have a panel (active AND ablated).
         for name in CT_PRIOR_WEIGHTS:
@@ -70,33 +70,33 @@ class TestCTBuildPanels:
             assert isinstance(panels[name], pd.DataFrame)
 
     def test_panels_share_index_and_columns(self, fs):
-        panels = CTBook().build_panels(fs)
+        panels = CTBook().compute_panels(fs)
         ref = next(iter(panels.values()))
         for name, p in panels.items():
             assert list(p.columns) == list(ref.columns), name
             assert p.index.equals(ref.index), name
 
     def test_compute_is_bit_exact_after_refactor(self, fs):
-        # Golden: compute() must equal weighted_composite(build_panels)->tanh->clip.
+        # Golden: compute() must equal weighted_composite(compute_panels)->tanh->clip.
         from src.signals.signal_processing import weighted_composite
         book = CTBook()
         out = book.compute(fs)
-        panels = book.build_panels(fs)
+        panels = book.compute_panels(fs)
         expected = np.tanh(weighted_composite(panels, CT_PRIOR_WEIGHTS) / 2).clip(-1.0, 1.0)
         pd.testing.assert_frame_equal(out, expected)
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `uv run pytest tests/test_signals/test_ct_build_panels.py -v`
-Expected: FAIL — `AttributeError: 'CTBook' object has no attribute 'build_panels'`.
+Run: `uv run pytest tests/test_signals/test_ct_compute_panels.py -v`
+Expected: FAIL — `AttributeError: 'CTBook' object has no attribute 'compute_panels'`.
 
-- [ ] **Step 3: Refactor `ct.py` — extract `build_panels`**
+- [ ] **Step 3: Refactor `ct.py` — extract `compute_panels`**
 
-In `src/signals/books/ct.py`, move the body of `compute()` that builds the per-signal panels into a new method `build_panels(self, fs) -> dict[str, pd.DataFrame]` that returns the `panels` dict (the same dict currently passed to `weighted_composite` at line 316). Then make `compute()`:
+In `src/signals/books/ct.py`, move the body of `compute()` that builds the per-signal panels (through the `panels = {fname: pd.DataFrame(sym_dict) ...}` construction) into a new method `compute_panels(self, fs) -> dict[str, pd.DataFrame]` that returns the `panels` dict (the same dict currently passed to `weighted_composite`). Then make `compute()`:
 
 ```python
-    def build_panels(self, fs: FeatureStore) -> dict[str, pd.DataFrame]:
+    def compute_panels(self, fs: FeatureStore) -> dict[str, pd.DataFrame]:
         """Return the per-signal feature panels (the ML design matrix).
 
         Each value is a (dates × symbols) DataFrame of causal, standardized
@@ -109,7 +109,7 @@ In `src/signals/books/ct.py`, move the body of `compute()` that builds the per-s
         return panels
 
     def compute(self, fs: FeatureStore) -> pd.DataFrame:
-        panels = self.build_panels(fs)
+        panels = self.compute_panels(fs)
         composite = weighted_composite(panels, CT_PRIOR_WEIGHTS)
         result = np.tanh(composite / 2)
         result = result.clip(-1.0, 1.0)
@@ -119,7 +119,7 @@ In `src/signals/books/ct.py`, move the body of `compute()` that builds the per-s
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `uv run pytest tests/test_signals/test_ct_build_panels.py -v`
+Run: `uv run pytest tests/test_signals/test_ct_compute_panels.py -v`
 Expected: PASS (all three).
 
 - [ ] **Step 5: Run the existing CT/pipeline regression tests to confirm no behavior change**
@@ -130,8 +130,8 @@ Expected: PASS — `compute()` output is unchanged, so any golden CT tests stay 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/signals/books/ct.py tests/test_signals/test_ct_build_panels.py
-git commit -m "refactor(ct): expose build_panels() seam for per-book ML (output bit-exact)"
+git add src/signals/books/ct.py tests/test_signals/test_ct_compute_panels.py
+git commit -m "refactor(ct): expose compute_panels() seam for per-book ML (output bit-exact)"
 ```
 
 ---
@@ -861,7 +861,7 @@ git commit -m "feat(ml): inner-loop selection by OOS rank IC + turnover tiebreak
 - Create: `src/signals/ml/book_ml.py`
 - Test: `tests/test_signals/test_ml_book.py`
 
-Wraps a base book's `build_panels` + a *frozen* model choice in an expanding-window monthly refit (mirrors `rolling_signal_weights` / `compute_rolling_book_ic_weights`) so `score[t]` uses only data ≤ `t − purge`. Emits the `(dates × assets)` `[-1,+1]` panel the pipeline expects via `book_scores_override`.
+Wraps a base book's `compute_panels` + a *frozen* model choice in an expanding-window monthly refit (mirrors `rolling_signal_weights` / `compute_rolling_book_ic_weights`) so `score[t]` uses only data ≤ `t − purge`. Emits the `(dates × assets)` `[-1,+1]` panel the pipeline expects via `book_scores_override`.
 
 - [ ] **Step 1: Write the failing test (causality + interface)**
 
@@ -909,7 +909,7 @@ Expected: FAIL — module missing.
 # src/signals/ml/book_ml.py
 """MLBook: expanding-window production scoring for a per-book ML model.
 
-Wraps a BaseBook's build_panels() and a FROZEN model_name in a monthly-refit
+Wraps a BaseBook's compute_panels() and a FROZEN model_name in a monthly-refit
 expanding-window loop (mirrors signal_weight_opt.rolling_signal_weights). At each
 refit date the model is refit on data <= cutoff (purged by horizon); scores
 between refits use the last fitted model. Output is the (dates × assets) [-1,+1]
@@ -939,7 +939,7 @@ class MLBook(BaseBook):
         self.score_end = score_end
 
     def compute(self, fs) -> pd.DataFrame:
-        panels = self.base_book.build_panels(fs)
+        panels = self.base_book.compute_panels(fs)
         returns_panel = fs.log_returns_panel(horizon=1)
         ref = next(iter(panels.values()))
         dates = ref.index
@@ -1007,7 +1007,7 @@ def test_nested_wf_runs_and_reports(monkeypatch, fs):
     # Use a tiny 1-fold setup over the synthetic `fs` window to keep it fast.
     folds = [("2022-01-01", "2022-09-30", "2022-10-01", "2022-12-31")]
     result = run_nested_wf(
-        fs=fs, symbols=list(fs.symbols), book_name="ct",
+        fs=fs, symbols=list(fs._symbols), book_name="ct",
         folds=folds, cost_model="flat", cost_nav=None, n_inner=2, min_obs=80)
     assert isinstance(result, NestedWFResult)
     assert len(result.fold_results) == 1
@@ -1023,7 +1023,7 @@ def test_train_window_excludes_test_dates(fs):
     # passes test-window dates into the fit (guard against an off-by-one).
     folds = [("2022-01-01", "2022-09-30", "2022-10-01", "2022-12-31")]
     result = run_nested_wf(
-        fs=fs, symbols=list(fs.symbols), book_name="ct",
+        fs=fs, symbols=list(fs._symbols), book_name="ct",
         folds=folds, cost_model="flat", cost_nav=None, n_inner=2, min_obs=80)
     fr = result.fold_results[0]
     assert fr["last_train_date"] <= "2022-09-30"
@@ -1104,7 +1104,7 @@ def run_nested_wf(
         # Per-fold FeatureStore truncated to test_end — the pipeline and the ML
         # model never see data beyond the fold (matches walk_forward._run_single_fold).
         fold_fs = FeatureStore(fs.store, list(symbols), tr_start, te_end)
-        panels = base_book.build_panels(fold_fs)
+        panels = base_book.compute_panels(fold_fs)
         returns_panel = fold_fs.log_returns_panel(horizon=1)
         fwd = forward_returns(returns_panel, horizon)
         btc_rets = returns_panel["BTC"] if "BTC" in returns_panel.columns else None
@@ -1268,53 +1268,53 @@ git commit -m "feat(ml): CT Phase-1 nested-WF run script + honest comparison art
 ## Task 11: Generalize to TF and FC
 
 **Files:**
-- Modify: `src/signals/books/tf.py`, `src/signals/books/fc.py` (extract `build_panels`, output bit-exact — same pattern as Task 1)
-- Test: `tests/test_signals/test_tf_build_panels.py`, `tests/test_signals/test_fc_build_panels.py`
+- Modify: `src/signals/books/fc.py` (add `compute_panels`, output bit-exact — same pattern as Task 1)
+- **TF: no change** — `TFBook.compute_panels` already exists (`tf.py:89`, byte-for-byte identical output, already consumed by `signal_weight_opt`; verified green in the baseline `test_signal_weight_opt.py`). Do **not** touch `tf.py`.
+- Test: `tests/test_signals/test_fc_compute_panels.py` (+ a light TF sanity check)
 
-The harness is book-agnostic (it keys off `_BOOK_CLASSES` / `_BOOK_HORIZON`). Only the `build_panels` extraction is per-book.
+The harness is book-agnostic (it keys off `_BOOK_CLASSES` / `_BOOK_HORIZON`). CT got `compute_panels` in Task 1, TF already has it — only **FC** needs it added here.
 
-- [ ] **Step 1: Write the failing `build_panels` tests for TF and FC**
+- [ ] **Step 1: Write the FC `compute_panels` test (the TDD driver) + a TF sanity check**
 
-Mirror `tests/test_signals/test_ct_build_panels.py` exactly, substituting `TFBook` + `TF_PRIOR_WEIGHTS` (and `tanh` collapse) for TF, and `FCBook` + `FC_PRIOR_WEIGHTS` for FC. Assert: all prior-weight keys present in `build_panels`, shared index/columns, and `compute()` bit-exact vs `tanh(weighted_composite(build_panels)/2).clip(-1,1)`.
+The FC test drives red→green (FC has no `compute_panels` yet). The TF test is a *sanity check only* — TF's method already exists, so it passes immediately. Assert: all prior-weight keys present, shared index/columns, and (FC only) `compute()` bit-exact vs `tanh(weighted_composite(compute_panels)/2).clip(-1,1)`.
 
 ```python
-# tests/test_signals/test_tf_build_panels.py
+# tests/test_signals/test_tf_compute_panels.py
 import numpy as np
 import pandas as pd
 from src.signals.books.tf import TFBook, TF_PRIOR_WEIGHTS
 from src.signals.signal_processing import weighted_composite
 
-class TestTFBuildPanels:
-    def test_build_panels_returns_all_prior_weight_keys(self, fs):
-        panels = TFBook().build_panels(fs)
+class TestTFComputePanelsSanity:
+    # TF.compute_panels already exists (tf.py:89); these just confirm it.
+    def test_compute_panels_returns_all_prior_weight_keys(self, fs):
+        panels = TFBook().compute_panels(fs)
         for name in TF_PRIOR_WEIGHTS:
             assert name in panels
 
-    def test_compute_is_bit_exact_after_refactor(self, fs):
-        book = TFBook()
-        # NOTE: TF also applies multiplicative scalers (_apply_tf_scalers) between
-        # weighted_composite and tanh — build_panels must return ONLY the additive
-        # panels, and compute() must still apply the scalers. Golden-compare full
-        # compute() against a pre-refactor snapshot, not against a re-derivation.
-        out = book.compute(fs)
-        assert out.shape[1] == len(fs.symbols)
+    def test_compute_runs_and_is_shaped(self, fs):
+        # TF applies multiplicative scalers (_apply_tf_scalers) between
+        # weighted_composite and tanh, so compute() is NOT a plain re-derivation
+        # of compute_panels — just assert it produces a valid panel.
+        out = TFBook().compute(fs)
+        assert out.shape[1] == len(fs._symbols)
 ```
 
 ```python
-# tests/test_signals/test_fc_build_panels.py
+# tests/test_signals/test_fc_compute_panels.py
 import numpy as np
 import pandas as pd
 from src.signals.books.fc import FCBook, FC_PRIOR_WEIGHTS
 from src.signals.signal_processing import weighted_composite
 
 class TestFCBuildPanels:
-    def test_build_panels_returns_all_prior_weight_keys(self, fs):
-        panels = FCBook().build_panels(fs)
+    def test_compute_panels_returns_all_prior_weight_keys(self, fs):
+        panels = FCBook().compute_panels(fs)
         for name in FC_PRIOR_WEIGHTS:
             assert name in panels, f"missing panel {name}"
 
     def test_panels_share_index_and_columns(self, fs):
-        panels = FCBook().build_panels(fs)
+        panels = FCBook().compute_panels(fs)
         ref = next(iter(panels.values()))
         for name, p in panels.items():
             assert list(p.columns) == list(ref.columns), name
@@ -1324,21 +1324,21 @@ class TestFCBuildPanels:
         # FC has no multiplicative scalers — same derivation golden as CT.
         book = FCBook()
         out = book.compute(fs)
-        panels = book.build_panels(fs)
+        panels = book.compute_panels(fs)
         expected = np.tanh(weighted_composite(panels, FC_PRIOR_WEIGHTS) / 2).clip(-1.0, 1.0)
         pd.testing.assert_frame_equal(out, expected)
 ```
 
-> **Important TF caveat (read `tf.py` first):** TF inserts `_apply_tf_scalers(composite, fs, symbols)` between `weighted_composite` and `tanh` (per the architecture map). For TF, `build_panels` returns only the additive feature panels; the scalers stay inside `compute()`. The bit-exact golden for TF compares full `compute()` output before/after the refactor (snapshot the current output to a fixture, then assert equality) rather than re-deriving from `build_panels`. FC has no scalers and uses the CT-style derivation golden.
+> **Important TF caveat (read `tf.py` first):** TF inserts `_apply_tf_scalers(composite, fs, symbols)` between `weighted_composite` and `tanh` (per the architecture map). For TF, `compute_panels` returns only the additive feature panels; the scalers stay inside `compute()`. The bit-exact golden for TF compares full `compute()` output before/after the refactor (snapshot the current output to a fixture, then assert equality) rather than re-deriving from `compute_panels`. FC has no scalers and uses the CT-style derivation golden.
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `uv run pytest tests/test_signals/test_tf_build_panels.py tests/test_signals/test_fc_build_panels.py -v`
-Expected: FAIL — `build_panels` not defined on TF/FC.
+Run: `uv run pytest tests/test_signals/test_tf_compute_panels.py tests/test_signals/test_fc_compute_panels.py -v`
+Expected: FC tests FAIL (`compute_panels` not defined on FC); TF sanity tests PASS (method already exists).
 
-- [ ] **Step 3: Extract `build_panels` in `tf.py` and `fc.py`**
+- [ ] **Step 3: Add `compute_panels` to `fc.py`** (TF already has it — do not touch `tf.py`)
 
-Apply the Task-1 pattern. For FC: identical to CT (panels → `weighted_composite` → `tanh` → clip). For TF: move only the additive-panel construction into `build_panels`; keep `_apply_tf_scalers` and `tanh` inside `compute()`.
+Apply the Task-1 pattern to FC only: move the per-signal panel construction (through the `panels = {fname: pd.DataFrame(...) ...}` step) into `compute_panels(self, fs) -> dict[str, pd.DataFrame]` returning the `panels` dict; `compute()` then calls it → `weighted_composite(panels, FC_PRIOR_WEIGHTS)` → `tanh` → clip → `validate_forecast`. FC has no scalers, so the derivation golden holds.
 
 - [ ] **Step 4: Run tests to verify they pass + full signal regression**
 
@@ -1352,10 +1352,10 @@ Create `scripts/run_tf_ml_phase1.py` and `scripts/run_fc_ml_phase1.py` by changi
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/signals/books/tf.py src/signals/books/fc.py \
-        tests/test_signals/test_tf_build_panels.py tests/test_signals/test_fc_build_panels.py \
+git add src/signals/books/fc.py \
+        tests/test_signals/test_tf_compute_panels.py tests/test_signals/test_fc_compute_panels.py \
         scripts/run_tf_ml_phase1.py scripts/run_fc_ml_phase1.py
-git commit -m "feat(ml): generalize per-book ML harness to TF and FC (build_panels + run scripts)"
+git commit -m "feat(ml): generalize per-book ML harness to TF and FC (compute_panels + run scripts)"
 ```
 
 ---
@@ -1363,7 +1363,7 @@ git commit -m "feat(ml): generalize per-book ML harness to TF and FC (build_pane
 ## Done criteria (Phase 1)
 
 - `src/signals/ml/` + `src/validation/nested_wf.py` exist, all unit tests green, leakage tests green.
-- All three books expose `build_panels` with bit-exact `compute()` (golden regression unaffected).
+- All three books expose `compute_panels` with bit-exact `compute()` (golden regression unaffected).
 - The nested-WF harness produces, per book, a net-of-cost OOS table: per-fold Sharpe, ML IC vs equal-weight-baseline IC, vs BTC B&H, with the hindsight current-book IC as a labeled reference.
 - The CT / TF / FC results are recorded honestly (no tuning to improve them). Floor decision per book per spec §8; failing books fall back to equal-weight de-contaminated, flagged for redesign.
 
