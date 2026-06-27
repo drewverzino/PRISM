@@ -207,14 +207,18 @@ def _read_previous_tier3() -> dict | None:
 # Core pipeline runner
 # ---------------------------------------------------------------------------
 
-def _run_pipeline(fs: FeatureStore, symbols: list[str]) -> tuple[pd.Series, pd.Series | None]:
+def _run_pipeline(fs: FeatureStore, symbols: list[str], **kwargs) -> tuple[pd.Series, pd.Series | None]:
     """Run the full v4 pipeline and return (weekly_returns, daily_returns).
 
     Thin wrapper around src.portfolio.pipeline_v4.run_v4_pipeline. As of
     Phase 2 of the v5 pipeline refactor, evaluate_portfolio.py uses the
     same pipeline as cli.py, eliminating the previous three-way divergence.
+
+    Extra ``**kwargs`` (e.g. cost_model, cost_nav, participation_cap) are
+    forwarded verbatim to run_v4_pipeline; with no kwargs this is the
+    bit-exact flat/golden path.
     """
-    result = run_v4_pipeline(fs, symbols)
+    result = run_v4_pipeline(fs, symbols, **kwargs)
     return result.weekly_returns, result.daily_returns
 
 

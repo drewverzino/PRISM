@@ -65,14 +65,29 @@ log = logging.getLogger("prism.cli")
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _open_store_and_fs(args, start="2019-11-01"):
+def _open_store_and_fs(args, start="2019-11-01", db_path=None):
     """Open DataStore + FeatureStore from CLI args."""
     symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
     start = getattr(args, "start", None) or start
     end = getattr(args, "end", None) or date.today().isoformat()
-    store = DataStore(DB_PATH)
+    store = DataStore(db_path or getattr(args, "db", None) or DB_PATH)
     fs = FeatureStore(store, symbols, start, end)
     return store, fs, symbols
+
+
+def _cost_kwargs(args) -> dict:
+    """Extract empirical-cost pipeline kwargs from parsed args (defaults = flat)."""
+    kw = {}
+    cm = getattr(args, "cost_model", None)
+    if cm:
+        kw["cost_model"] = cm
+    cn = getattr(args, "cost_nav", None)
+    if cn is not None:
+        kw["cost_nav"] = float(cn)
+    pc = getattr(args, "participation_cap", None)
+    if pc is not None:
+        kw["participation_cap"] = float(pc)
+    return kw
 
 
 def _get_book(name: str):
@@ -732,16 +747,20 @@ def _run_pipeline(fs, symbols):
 # v4 pipeline
 # ---------------------------------------------------------------------------
 
-def _run_pipeline_v4(fs, symbols):
+def _run_pipeline_v4(fs, symbols, **kwargs):
     """Run v4 3-book pipeline (TF/CT/FC). Returns (weekly_returns, rule_states, fs).
 
     Thin wrapper around src.portfolio.pipeline_v4.run_v4_pipeline. The actual
     implementation lives in that module. The tuple return is preserved for
     backward compatibility with existing callers (portfolio backtest-v4,
     CPCV, PBO, DSR, regime stability, live compute-rebalance).
+
+    Extra ``**kwargs`` (e.g. cost_model, cost_nav, participation_cap) are
+    forwarded verbatim to run_v4_pipeline; with no kwargs the call is the
+    bit-exact flat/golden path.
     """
     from src.portfolio.pipeline_v4 import run_v4_pipeline
-    result = run_v4_pipeline(fs, symbols)
+    result = run_v4_pipeline(fs, symbols, **kwargs)
     return result.weekly_returns, result.rule_states, fs
 
 
@@ -769,7 +788,7 @@ def _handle_portfolio_backtest_v4(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
         log.info("Running v4 weekly backtest (IN-SAMPLE)")
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
         m = _compute_backtest_metrics(weekly_rets)
         print(f"\n=== v4 Backtest Summary (IN-SAMPLE -- do not trust) ===")
         print(f"  Period: {weekly_rets.index[0]} -> {weekly_rets.index[-1]} ({m['n_weeks']} weeks)")
@@ -793,7 +812,7 @@ def _handle_portfolio_compare(args: argparse.Namespace) -> int:
         log.info("Running v3 pipeline...")
         v3_rets, _, _ = _run_pipeline(fs, symbols)
         log.info("Running v4 pipeline...")
-        v4_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        v4_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
     finally:
         store.close()
 
@@ -829,7 +848,7 @@ def _handle_validate_cpcv(args: argparse.Namespace) -> int:
     try:
         from src.validation.cpcv import run_cpcv
         log.info("Running CPCV (N=6, k=2, purge=1, embargo=2)...")
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
         result = run_cpcv(weekly_rets, cost_per_period=0.0)  # costs already in _run_pipeline_v4
 
         print(f"\n=== CPCV Results ===")
@@ -848,7 +867,7 @@ def _handle_validate_pbo(args: argparse.Namespace) -> int:
         from src.validation.cpcv import run_cpcv
         from src.validation.pbo import compute_pbo
         log.info("Running PBO (CSCV, S=8)...")
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
         cpcv = run_cpcv(weekly_rets, cost_per_period=0.0)
         result = compute_pbo(cpcv["path_sharpes"])
 
@@ -866,7 +885,7 @@ def _handle_validate_dsr(args: argparse.Namespace) -> int:
         from src.validation.cpcv import run_cpcv
         from src.validation.dsr import deflated_sharpe_ratio
         log.info("Running DSR (trial count: %d)...", args.trials)
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
         cpcv = run_cpcv(weekly_rets, cost_per_period=0.0)
         result = deflated_sharpe_ratio(
             observed_sharpe=cpcv["mean_sharpe"],
@@ -893,7 +912,7 @@ def _handle_validate_regime_grid(args: argparse.Namespace) -> int:
         from src.regime.rule_based import _compute_adx
         from src.validation.regime_stability import regime_stability_test
         log.info("Running regime stability 2x2 grid test...")
-        weekly_rets, rule_states, fs = _run_pipeline_v4(fs, symbols)
+        weekly_rets, rule_states, fs = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
 
         ohlcv = fs.ohlcv("BTC")
         adx = _compute_adx(ohlcv["high"], ohlcv["low"], ohlcv["close"])
@@ -1020,7 +1039,7 @@ def _handle_validate_bootstrap(args: argparse.Namespace) -> int:
         n_reps = getattr(args, "n_reps", 10000)
         block_length = getattr(args, "block_length", 6)
         log.info("Running stationary bootstrap CI (n=%d, block=%d)...", n_reps, block_length)
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
         result = sharpe_bootstrap_ci(weekly_rets, n_reps=n_reps, block_length=block_length)
 
         print(f"\n=== Bootstrap Sharpe CI ===")
@@ -1081,7 +1100,7 @@ def _handle_validate_benchmark(args: argparse.Namespace) -> int:
     store, fs, symbols = _open_store_and_fs(args)
     try:
         log.info("Running PRISM v4 pipeline...")
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols)
+        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
     finally:
         store.close()
 
@@ -1272,6 +1291,14 @@ def _build_parser() -> argparse.ArgumentParser:
     def _add_common(p):
         p.add_argument("--symbols", nargs="+", metavar="SYM", default=None,
                         help=f"Symbols (default: {' '.join(DEFAULT_SYMBOLS)})")
+        p.add_argument("--cost-model", choices=["flat", "empirical"], default="flat",
+                        help="Transaction-cost model (default: flat = legacy COST_BPS)")
+        p.add_argument("--cost-nav", type=float, default=None,
+                        help="AUM scale ($) for size-aware impact (empirical; default $10MM)")
+        p.add_argument("--participation-cap", type=float, default=None,
+                        help="Cap each position at this fraction of trailing ADV (e.g. 0.10)")
+        p.add_argument("--db", default=None,
+                        help="Override DataStore path (e.g. the frozen pre_lake_baseline)")
 
     # --- data ---
     data_p = subparsers.add_parser("data", help="Data ingestion and quality")
