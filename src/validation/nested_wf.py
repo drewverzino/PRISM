@@ -82,11 +82,26 @@ def run_nested_wf(
             # Per-fold FeatureStore truncated to test_end — the pipeline and the ML
             # model never see data beyond the fold (matches walk_forward._run_single_fold).
             fold_fs = FeatureStore(fs.store, list(symbols), tr_start, te_end)
-            panels = base_book.compute_panels(fold_fs)
-            returns_panel = fold_fs.log_returns_panel(horizon=1)
+            # Align panels + returns to one canonical 'YYYY-MM-DD' date grid.
+            # compute_panels builds each feature panel on its OWN per-feature index
+            # (MVRV/on-chain cover fewer assets/dates than OHLCV), so on a heterogeneous
+            # real universe the panel indices differ from each other AND from the returns
+            # index — which breaks the date-label .loc[] used downstream (select_model, IC).
+            # Use the returns (trading-calendar) index as the grid and reindex every panel
+            # to it. .copy() before mutating the index: log_returns_panel returns a CACHED
+            # frame, so in-place mutation would corrupt the FeatureStore cache.
+            returns_panel = fold_fs.log_returns_panel(horizon=1).copy()
+            returns_panel.index = pd.Index(
+                [str(d)[:10] for d in returns_panel.index], name="date")
+            grid = returns_panel.index
+            panels = {}
+            for _k, _v in base_book.compute_panels(fold_fs).items():
+                _v = _v.copy()
+                _v.index = pd.Index([str(d)[:10] for d in _v.index], name="date")
+                panels[_k] = _v.reindex(grid)
             fwd = forward_returns(returns_panel, horizon)
             btc_rets = returns_panel["BTC"] if "BTC" in returns_panel.columns else None
-            all_dates = panels[next(iter(panels))].index
+            all_dates = grid
             train_dates = all_dates[(all_dates >= tr_start) & (all_dates <= tr_end)]
 
             choice = select_model(panels, returns_panel, horizon, train_dates, n_inner=n_inner)
