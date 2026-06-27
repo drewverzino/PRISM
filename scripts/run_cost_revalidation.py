@@ -46,13 +46,21 @@ from src.regime.rule_based import _compute_adx
 from src.validation.bootstrap_ci import sharpe_bootstrap_ci
 from src.validation.cpcv import run_cpcv
 from src.validation.regime_stability import regime_stability_test
-from src.validation.walk_forward import run_walk_forward_cv
+from src.validation.walk_forward import run_walk_forward_cv, DEFAULT_FOLDS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("cost_reval")
 
 START, END = "2019-11-01", "2026-06-26"
 BASELINE = DB_PATH.parent / "prism.db.pre_lake_baseline"
+
+# Extended WFCV folds: the default 3 (2022/23/24) PLUS 2025 (full year) and 2026 (H1,
+# partial — ends at the ~2026-06 data boundary) to use ALL available OOS data. More
+# folds = more OOS power for the near-null assessment. Pass via --extended-folds.
+EXTENDED_FOLDS = list(DEFAULT_FOLDS) + [
+    ("2020-01-01", "2024-12-31", "2025-01-01", "2025-12-31"),
+    ("2020-01-01", "2025-12-31", "2026-01-01", "2026-06-30"),
+]
 
 CELLS = {
     "A_old_flat": {"db": str(BASELINE), "label": "A: old data, flat cost",
@@ -129,7 +137,7 @@ def _btc_bh_sharpe(fs: FeatureStore) -> float:
     return float(wk.mean() / (wk.std() + 1e-12) * np.sqrt(52))
 
 
-def run_cell(cell_id: str, cell: dict) -> dict:
+def run_cell(cell_id: str, cell: dict, folds=None) -> dict:
     db = cell["db"]
     out: dict = {"id": cell_id, "label": cell["label"], "db": db, "kw": cell["kw"]}
     if not Path(db).exists():
@@ -178,7 +186,7 @@ def run_cell(cell_id: str, cell: dict) -> dict:
 
     # Walk-forward CV: builds its own FeatureStore per fold; parallel=False = memory-safe.
     log.info("cell %s: walk-forward CV (parallel=False)...", cell_id)
-    wf = run_walk_forward_cv(db, DEFAULT_SYMBOLS, base_kwargs=cell["kw"], parallel=False)
+    wf = run_walk_forward_cv(db, DEFAULT_SYMBOLS, folds=folds, base_kwargs=cell["kw"], parallel=False)
     out["wfcv_n_folds"] = len(wf.fold_results)
     out["wfcv_folds_positive"] = int(sum(1 for f in wf.fold_results if f.oos_sharpe > 0))
     out["wfcv_mean_fold_sharpe"] = wf.mean_fold_sharpe
@@ -248,6 +256,8 @@ def main() -> int:
                     choices=list(CELLS), help="subset of cells to run")
     ap.add_argument("--out-json", default="docs/presentation/2026-06-27-cost-revalidation.json")
     ap.add_argument("--out-md", default="docs/presentation/2026-06-27-cost-revalidation.md")
+    ap.add_argument("--extended-folds", action="store_true",
+                    help="add 2025 (full) + 2026 (H1) WFCV folds to the default 2022/23/24")
     args = ap.parse_args()
 
     if args.dry_run:
@@ -257,10 +267,13 @@ def main() -> int:
         return 0
 
     results = []
+    _folds = EXTENDED_FOLDS if args.extended_folds else None
+    if _folds:
+        log.info("WFCV using EXTENDED folds (5): 2022/23/24/25/26-H1")
     for cid in args.cells:                       # SEQUENTIAL — one heavy backtest at a time
         log.info("=== cell %s ===", cid)
         try:
-            results.append(run_cell(cid, CELLS[cid]))
+            results.append(run_cell(cid, CELLS[cid], folds=_folds))
         except Exception as e:                   # one cell failing must not kill the rest
             log.exception("cell %s FAILED: %s", cid, e)
             results.append({"id": cid, "label": CELLS[cid]["label"], "status": "error",
