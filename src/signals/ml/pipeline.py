@@ -38,11 +38,14 @@ class MLBookPipeline:
         self._scaler: StandardScaler | None = None
         self._model = None
 
-    def _stack(self, panels, names, dates):
-        """Stack selected panels into a long (row, feature) frame indexed by (date, asset)."""
-        cols = {f: panels[f].reindex(index=dates).loc[dates].stack() for f in names}
-        X = pd.DataFrame(cols)
-        return X
+    def _stack(self, panels: dict[str, pd.DataFrame], names: list[str],
+               dates: pd.Index) -> pd.DataFrame:
+        """Stack selected *panels* at *dates* into a long ``(date, asset) × feature`` frame.
+
+        *dates* is the subset to reindex to — training dates in ``fit``, all dates
+        in ``predict``.
+        """
+        return pd.DataFrame({f: panels[f].reindex(index=dates).stack() for f in names})
 
     def fit(self, panels: dict[str, pd.DataFrame], returns_panel: pd.DataFrame,
             train_end: str) -> "MLBookPipeline":
@@ -57,6 +60,11 @@ class MLBookPipeline:
 
         train_mask = pd.Series(dates.isin(train_dates), index=dates)
         self.feature_names_ = select_covered_columns(panels, train_mask, self.min_coverage)
+        if not self.feature_names_:
+            raise ValueError(
+                f"no panels meet min_coverage={self.min_coverage}; "
+                "all signals are too sparse on the training window"
+            )
 
         target = demeaned_forward_return(returns_panel, self.horizon)
         X = zero_impute(self._stack(panels, self.feature_names_, train_dates))
@@ -73,6 +81,8 @@ class MLBookPipeline:
         return self
 
     def predict(self, panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
+        if self._model is None or self._scaler is None:
+            raise RuntimeError("call fit() before predict()")
         ref = next(iter(panels.values()))
         dates, cols = ref.index, ref.columns
         X = zero_impute(self._stack(panels, self.feature_names_, dates))

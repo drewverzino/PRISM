@@ -45,6 +45,13 @@ def make_model(name: str):
     if name == "elastic_net":
         # Deterministic: no random_state needed (coordinate descent on a fixed
         # cv grid). l1_ratio grid spans ridge-like (.1) to lasso-like (.9).
+        # cv=3 uses sklearn KFold for the alpha/l1_ratio search. This is HP
+        # selection WITHIN a training window only — it never touches post-train
+        # (OOS) data, so the nested walk-forward headline metric stays causal.
+        # KFold does not respect temporal order across the grouped (date, asset)
+        # rows; the rigorous fix is a group-aware temporal CV (TimeSeriesSplit with
+        # groups=dates), which ElasticNetCV cannot express. Deferred (Phase 2);
+        # impact is small (HP selection only). See plan Task 5 review.
         return ElasticNetCV(
             l1_ratio=[0.1, 0.5, 0.7, 0.9, 0.95],
             alphas=50,
