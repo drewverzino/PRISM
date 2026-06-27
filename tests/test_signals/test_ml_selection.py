@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+from src.signals.ml.models import MODEL_NAMES
 from src.signals.ml.selection import select_model
 
 
@@ -28,7 +29,7 @@ class TestSelection:
         panels, rp, dates = _signal_panels()
         choice = select_model(panels, rp, horizon=7,
                               train_dates=dates[: 300], n_inner=3)
-        assert choice["model_name"] in ("elastic_net", "pls")
+        assert choice["model_name"] in MODEL_NAMES
         assert "mean_ic" in choice and "turnover" in choice
 
     def test_real_selection_path_with_six_assets(self):
@@ -45,7 +46,7 @@ class TestSelection:
         choice = select_model(panels, rp, horizon=7, train_dates=dates[:300], n_inner=3)
         assert np.isfinite(choice["mean_ic"]), "expected real IC accumulation, got fallback"
         assert np.isfinite(choice["turnover"])
-        assert choice["model_name"] in ("elastic_net", "pls")
+        assert choice["model_name"] in MODEL_NAMES
 
     def test_select_best_clear_winner_ignores_turnover(self):
         from src.signals.ml.selection import _select_best
@@ -67,4 +68,4 @@ class TestSelection:
             p.iloc[300:] = np.nan
         choice = select_model(panels, rp, horizon=7,
                               train_dates=dates[: 300], n_inner=3)
-        assert choice["model_name"] in ("elastic_net", "pls")
+        assert choice["model_name"] in MODEL_NAMES

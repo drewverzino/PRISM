@@ -5,7 +5,7 @@ from src.signals.ml.models import MODEL_NAMES, make_model
 
 class TestModels:
     def test_known_names(self):
-        assert set(MODEL_NAMES) == {"elastic_net", "pls"}
+        assert set(MODEL_NAMES) == {"elastic_net", "ridge", "lasso", "pls"}
 
     def test_fit_predict_shape_and_determinism(self):
         rng = np.random.default_rng(0)

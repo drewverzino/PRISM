@@ -1,20 +1,28 @@
 """Linear model menu for Phase-1 per-book ML.
 
+A bake-off of linear estimators that ``selection.select_model`` competes head-to-head
+per fold (highest OOS rank IC, turnover tiebreak):
+
 elastic_net: ElasticNetCV — L1+L2 with internal CV over the l1_ratio/alpha grid,
     correct for the pool's deliberately near-collinear families.
-pls: PLSRegression — supervised dimensionality reduction + regression; components
-    chosen to covary with the target (does not project the signal away like PCA).
+ridge:       RidgeCV — pure L2. Never zeros all coefficients, so unlike L1-capable
+    models it cannot collapse to a constant cross-sectional score (it always yields a
+    computable IC) — a useful floor candidate when the signal is weak.
+lasso:       LassoCV — pure L1 (sparse selection).
+pls:         PLSRegression — supervised dimensionality reduction + regression;
+    components chosen to covary with the target (does not project the signal away
+    like PCA).
 
-Both are deterministic (fixed CV folds / no randomness) and expose the sklearn
+All are deterministic (fixed/efficient CV, no randomness) and expose the sklearn
 fit/predict interface. GBT is intentionally absent — it is Phase 3 only.
 """
 from __future__ import annotations
 
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
-from sklearn.linear_model import ElasticNetCV
+from sklearn.linear_model import ElasticNetCV, LassoCV, RidgeCV
 
-MODEL_NAMES = ("elastic_net", "pls")
+MODEL_NAMES = ("elastic_net", "ridge", "lasso", "pls")
 
 
 class _PLSWrapper:
@@ -59,6 +67,14 @@ def make_model(name: str):
             max_iter=5000,
             fit_intercept=True,
         )
+    if name == "ridge":
+        # Pure L2. RidgeCV uses efficient leave-one-out generalized CV (cv=None);
+        # deterministic. L2 never zeros all coefficients, so this candidate cannot
+        # produce a cross-sectionally constant (nan-IC) score.
+        return RidgeCV(alphas=np.logspace(-3, 2, 30))
+    if name == "lasso":
+        # Pure L1 sparse selection. Cyclic coordinate descent is deterministic.
+        return LassoCV(alphas=50, cv=3, max_iter=5000)
     if name == "pls":
         return _PLSWrapper(n_components=2)
     raise ValueError(f"unknown model: {name!r}")
