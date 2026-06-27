@@ -173,6 +173,21 @@ BINANCE_SYMBOL_MAP = {
 # ONLY source of futures funding/OI; Binance.US (data.binance.us) is a US-clean
 # spot QC cross-check only (shallow for alts). Funding/OI are GLOBAL-perp PROXY
 # data, NOT the live tradable venue (Coinbase CFM / Kraken Futures).
+# Total transaction-cost model (Spec #2, 2026-06-27). Per-side TAKER fees by venue.
+# APPROXIMATE — verify against current Coinbase CFM / Kraken Futures schedules
+# (Rule 10: fee schedules change). Used by src/data/lake/transaction_cost.py.
+FEE_BPS_BY_VENUE: dict[str, float] = {
+    "CFM": 10.0,      # Coinbase Financial Markets nano perps (Phase 1) — verify
+    "KRAKEN": 5.0,    # Kraken Futures taker ~0.05% base tier (Phase 2) — verify
+}
+# Square-root market-impact coefficient: impact = eta * sigma * sqrt(Q/ADV).
+# Calibrated 2026-06-27 against real Binance bookDepth book-walk (BTC/SOL/INJ
+# sample): median 0.543. NOTE the true coefficient is size-convex (eta ~0.18 @
+# $100K, ~0.57 @ $1M, ~2.3 @ $10M) — the book is thin beyond the touch, so large
+# orders face more-than-sqrt impact. 0.543 is the central estimate; at PRISM's
+# retail trade size (~$2.5K) impact is sub-0.1bp regardless.
+IMPACT_ETA: float = 0.543
+
 LAKE_DIR = PROJECT_ROOT / "data" / "lake"
 BINANCE_VISION_BASE = "https://data.binance.vision/data"
 BINANCE_US_BASE = "https://data.binance.us/public_data"

@@ -46,6 +46,7 @@ ALL_TABLES: list[str] = [
     "crypto_macro",
     "book_depth",
     "spread_estimate",
+    "transaction_cost",
 ]
 
 _SCHEMA_SQL: str = """
@@ -342,6 +343,23 @@ CREATE TABLE IF NOT EXISTS spread_estimate (
     cs_spread_bps REAL,               -- Corwin-Schultz (2012)
     ar_spread_bps REAL,               -- Abdi-Ranaldo (2017)
     source        TEXT    NOT NULL DEFAULT 'estimator',
+    PRIMARY KEY (symbol, date)
+);
+
+-- Total transaction-cost estimate (bps) at a reference trade size. Components:
+-- venue fee + half-spread (spread_estimate) + Almgren sqrt market-impact
+-- (eta calibrated vs book_depth book-walk) + per-day funding carry. Time-varying
+-- (sigma/ADV/spread vary daily so cost spikes in stress) and size-aware.
+CREATE TABLE IF NOT EXISTS transaction_cost (
+    symbol           TEXT    NOT NULL,
+    date             TEXT    NOT NULL,
+    fee_bps          REAL,            -- one-way taker fee (venue)
+    spread_bps       REAL,            -- half-spread
+    impact_bps       REAL,            -- one-way sqrt-impact at ref_notional
+    funding_bps_day  REAL,            -- per-day funding carry (perp legs)
+    total_bps        REAL    NOT NULL,-- one-way trade cost = fee + spread + impact
+    ref_notional_usd REAL    NOT NULL,
+    source           TEXT    NOT NULL DEFAULT 'model',
     PRIMARY KEY (symbol, date)
 );
 
