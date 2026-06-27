@@ -124,6 +124,9 @@ def run_v4_pipeline(
     #   Selects the per-asset SIZING vol estimator only (denominator of vol targeting +
     #   RiskManager stop-loss). "realized" uses the 5m realized-vol table (252-rescaled).
     #   Conviction / HMM / rule-based / book signals stay on Parkinson (Phase-1 scope).
+    hmm_vol_feature: str = "parkinson",   # "parkinson" (default, bit-exact) | "realized"
+    #   Selects the HMM APMEM vol-innovation emission source. Independent of vol_estimator
+    #   (sizing). "realized" uses the 5m RV table. Daily mode only (weekly is golden).
     ic_curation_threshold: float = 0.08,
     min_active_assets: int = 1,  # WS0 graceful-degradation: hold cash if fewer
     #   than this many assets carry a position (no-op at 1; raise to ~3 to protect
@@ -207,6 +210,15 @@ def run_v4_pipeline(
             "vol_estimator='realized' is supported in daily mode only "
             "(enable_daily_mode=True); weekly mode stays on Parkinson/golden."
         )
+    if hmm_vol_feature not in ("parkinson", "realized"):
+        raise ValueError(
+            f"hmm_vol_feature must be 'parkinson' or 'realized', got {hmm_vol_feature!r}"
+        )
+    if hmm_vol_feature == "realized" and not enable_daily_mode:
+        raise ValueError(
+            "hmm_vol_feature='realized' is supported in daily mode only "
+            "(enable_daily_mode=True); weekly mode stays golden."
+        )
     if enable_daily_mode:
         return _run_daily_mode(
             fs, symbols,
@@ -220,6 +232,7 @@ def run_v4_pipeline(
             stop_loss_sigma=stop_loss_sigma,
             base_vol_target=base_vol_target,
             vol_estimator=vol_estimator,
+            hmm_vol_feature=hmm_vol_feature,
             ic_curation_threshold=ic_curation_threshold,
             min_active_assets=min_active_assets,
             enable_risk_manager=enable_risk_manager,
@@ -759,6 +772,7 @@ def _run_daily_mode(
     stop_loss_sigma: float,
     base_vol_target: float,
     vol_estimator: str = "parkinson",
+    hmm_vol_feature: str = "parkinson",
     ic_curation_threshold: float,
     min_active_assets: int,
     enable_risk_manager: bool,
@@ -890,7 +904,7 @@ def _run_daily_mode(
             blended_posterior = blended_posterior.bfill()
         else:
             rule_states = RuleBasedClassifier().compute(fs)
-            features = build_hmm_features(fs)
+            features = build_hmm_features(fs, vol_feature=hmm_vol_feature)
             _, hmm_post, hmm_trans = RegimeHMM(n_restarts=20, n_restarts_subsequent=8).fit_predict(features)
             blended_posterior = RegimeBlender().blend_v4(
                 rule_states, hmm_post.reindex(rule_states.index),

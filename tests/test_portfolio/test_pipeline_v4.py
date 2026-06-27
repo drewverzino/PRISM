@@ -441,6 +441,34 @@ def test_realized_estimator_runs_and_differs_from_parkinson(is_window_fs):
 
 
 # ---------------------------------------------------------------------------
+# hmm_vol_feature flag (Phase 2a) — "parkinson" (default) | "realized" HMM emission
+# ---------------------------------------------------------------------------
+
+def test_hmm_vol_feature_rejects_invalid_value():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="hmm_vol_feature"):
+        run_v4_pipeline(fs, ["BTC"], hmm_vol_feature="bogus")
+
+
+def test_hmm_vol_feature_realized_requires_daily_mode():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="daily mode"):
+        run_v4_pipeline(fs, ["BTC"], hmm_vol_feature="realized", enable_daily_mode=False)
+
+
+@pytest.mark.integration
+def test_hmm_realized_emission_runs_and_differs(is_window_fs):
+    """hmm_vol_feature='realized' runs daily mode and shifts the regime-routed result."""
+    base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))                  # parkinson emission
+    rv = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), hmm_vol_feature="realized")
+    assert rv.weekly_returns is not None and not rv.weekly_returns.dropna().empty
+    assert len(rv.weekly_returns) == len(base.weekly_returns)
+    assert not np.allclose(
+        rv.weekly_returns.fillna(0).values, base.weekly_returns.fillna(0).values
+    )
+
+
+# ---------------------------------------------------------------------------
 # S31 Track 1 — stop_loss_sigma plumbing tests
 # ---------------------------------------------------------------------------
 
