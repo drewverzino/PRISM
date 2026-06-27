@@ -2,8 +2,111 @@
 
 **Date:** 2026-06-26
 **Branch context:** `feature/ic-dispersion-diagnostics`
-**Status:** Approved design, pending implementation plan
+**Status:** Approved design **+ 2026-06-27 cost-realism amendment** (see Amendment
+section immediately below — it supersedes parts of §3, §4, §6, §8, §10), pending
+implementation plan
 **Author:** Drew Verzino + Claude (brainstorming session)
+
+---
+
+## Amendment 2026-06-27 — cost realism + feature-pool scope
+
+> **Why this exists.** The body of this spec was written 2026-06-26, **one day before**
+> the cost-realism re-validation. That gate (`docs/STRATEGY_STATE.md` §3,
+> `docs/presentation/2026-06-27-cost-revalidation.md`) established that on the rebuilt,
+> clean data and at realistic $10MM cost, the *current* strategy is a **near-null result**:
+> IS Sharpe **0.85 → 0.53** (data swap alone) **→ 0.38** (empirical cost); BTC buy-and-hold
+> **0.77** over the same window; in-sample bootstrap 95% CI lower bound **−0.46**; nested
+> walk-forward OOS positive but weak (mean fold Sharpe **0.27**); n=332 weekly. The
+> diagnosis is explicit: the breakage was a **data artifact + real costs**, *not* signal
+> simplicity — so ML cannot "rescue" the lost edge (it was never real) and cannot lower
+> costs (a more reactive signal raises turnover). This amendment re-scopes the harness as a
+> **disciplined measurement program**, not a rescue. Four decisions, from the 2026-06-27
+> brainstorming session, supersede the noted body sections.
+
+### Decision 1 — Phased scope (supersedes §4 "existing columns only" framing and the §10 "all-at-once" delivery)
+
+Three gated phases on the same nested-WF harness. A phase runs on a book **only if the
+prior phase cleared that book's floor** (§8, as amended) — a dead book stops consuming effort.
+
+- **Phase 1 — Honest de-contaminated baseline (the decision deliverable).** Design matrix =
+  the book's **existing per-signal `[−1,+1]` columns** (active *and* previously-ablated), per
+  §4. Models = **elastic-net + PLS only** (Decision 3). This replaces the contaminated
+  static-IC selection (S15–S21) with a causal per-fold-refit learned aggregation and produces
+  the honest **net-of-cost** baseline that decides whether the strategy has any life.
+- **Phase 2 — Feature expansion (conditional).** Admit the
+  `docs/research/2026-06-27-feature-pool-per-book.md` pool (378 features: TF 90 / CT 105 /
+  FC 89 / cross-book 94) **one named family at a time** — the document's family taxonomy
+  *is* the batch unit. Each family is measured as a **causal net-of-cost OOS increment vs
+  Phase 1**; a family that does not add net-of-cost OOS value is dropped, logged, not retried.
+  Cross-book/macro families are **broadcast TS inputs to all three books** (no cross-sectional
+  info), not a fourth model.
+- **Phase 3 — Nonlinearity (conditional).** GBT (§3 menu) enters **only for books that cleared
+  the floor linearly**, as an explicit separately-measured increment with its own kill
+  criterion (Decision 3). Linear Phase 1/2 tests marginal *linear* value (deliberately
+  near-collinear families shrink to zero under L1/L2); Phase 3 tests *interaction* value.
+
+**Coverage-driven fold asymmetry (Phase 2 sub-decision, flagged not forced).** Many candidate
+families have short/partial history — `book_depth` 2023-06+ (NaN across the whole 2022 fold),
+`long_short_ratio` dense ~2023-10+, `liquidations` 2021-09+, `credit_spread` effectively
+2023-06+, `perp_basis` *ends* 2026-05, on-chain `valuation` 12/18 assets. The §6 per-fold
+coverage logic (drop <60%-coverage columns per fold, causal impute) handles this, but it means
+some Phase-2 families are honestly evaluable on only 2–3 of the 4 outer folds. **Phase 1 is
+mostly immune** (price/funding/OI, deep history). Resolve the late-history-feature gate
+interpretation when Phase 2 begins; default = §6 per-fold coverage handling.
+
+### Decision 2 — Cost is in the gate (supersedes §6 headline gate and §8 full-strategy gate, which were gross)
+
+Outer-fold evaluation runs the full v4 pipeline with `cost_model="empirical"` (the $10MM
+size/regime-aware model wired 2026-06-27, flag-gated, flat path bit-exact). The headline is
+**net-of-cost OOS Sharpe** across outer folds.
+
+### Decision 3 — Model family: linear-first (supersedes §3 "every book gets both families" and §10)
+
+**Phase 1/2 are linear-only: elastic-net + PLS**, OOS-selected per book. GBT is **Phase 3
+only**, admitted per book only after that book clears the floor linearly. Rationale: ~156
+effective weekly IS samples; cross-sectional pooling raises raw asset-weeks but is heavily
+discounted by cross-sectional correlation (~156 effective DOF, not thousands); on a near-null
+signal, nonlinear capacity must *earn* its way in rather than be assumed. Elastic-net (L1+L2)
+is the correct linear tool given the pool's deliberate near-collinearity (pure Lasso would drop
+one of each correlated cluster arbitrarily).
+
+### Decision 4 — Selection metric (refines §6 "Two metrics, two jobs")
+
+Inner-loop model/hyperparameter selection = **OOS rank IC**, with a **turnover tiebreaker**:
+among near-tied models, prefer the lower-turnover one so selection never lands a high-churn
+variant that dies net-of-cost. Cost thus enters selection as a tiebreaker and enters the
+final decision as the net-of-cost gate (Decision 2). Selection is **not** coupled directly to
+net-of-cost portfolio Sharpe — too noisy on 52-week inner folds.
+
+### Kill criteria, net-of-cost (supersedes §8 floors — "made net-of-cost")
+
+- **Per book (floor):** OOS **rank IC** positive in **≥3/4 outer folds**, distinguishable from
+  zero, **AND** the learned aggregation beats the **equal-weight de-contaminated baseline** of
+  the same feature family. (The IC floor is rank-based — cost enters at the strategy level, not
+  the IC.)
+- **Full strategy (gate):** **net-of-cost** OOS Sharpe positive in **≥3/4 outer folds**.
+- **Reported, NOT gated:** net-of-cost OOS vs **BTC B&H (0.77)** and vs the current cell-C
+  near-null (mean fold **0.27**). We do not move the goalpost to "beat BTC."
+- **Fallback (unchanged from §8):** a book failing the floor ships the **equal-weight
+  de-contaminated** version of its feature family (never the contaminated original), flagged
+  for redesign.
+
+### Explicitly out of scope (kept tight)
+
+Universe trimming / dropping the alt cost-drivers (RUNE/ICP/INJ) — even though the cost model
+shows dropping RUNE alone moves capacity $12MM→$78MM — is a **separate lever**, not part of
+this ML spec. `SCALAR_MATRIX` stays locked (CLAUDE.md Rule 6). **No new data sources in
+Phase 1**; Deribit options backfill / CoinGlass / `long_short_ratio` activation remain Spec #2,
+now measured as causal OOS increments via *this* harness inside Phase 2.
+
+### Honest expected outcome
+
+This is a measurement program. The prior is that net-of-cost edge is **marginal**. Success is
+honestly establishing **whether** the expanded feature set contains net-of-cost alpha
+distinguishable from noise (Rule 9) — with the validation framework empowered, and expected,
+to be able to return **"no edge."** A causally-clean book with no edge is still no edge, and
+that is a publishable, capital-preserving result.
 
 ---
 
