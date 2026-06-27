@@ -20,6 +20,10 @@ import sys
 import time
 from pathlib import Path
 
+# Allow running as a standalone script (python scripts/run_overnight_backfill.py):
+# put the project root on sys.path so `import src...` resolves.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from src import config
 from src.data.lake import backfill as bf
 
