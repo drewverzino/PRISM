@@ -81,7 +81,9 @@ def _quiet_hmmlearn():
 # Feature construction
 # ---------------------------------------------------------------------------
 
-def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
+def build_hmm_features(
+    fs, symbols: list[str] | None = None, vol_feature: str = "parkinson"
+) -> pd.DataFrame:
     """Build the 5-column feature DataFrame for HMM fitting.
 
     Parameters
@@ -91,6 +93,10 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
     symbols:
         Universe of asset tickers.  Defaults to ``fs._symbols`` (all assets
         registered with the FeatureStore).
+    vol_feature:
+        Vol source for the APMEM innovation feature: ``"parkinson"`` (default,
+        bit-exact) or ``"realized"`` (5m realized vol from the ``realized_vol``
+        table). Only the APMEM column changes; the other four are unaffected.
 
     Returns
     -------
@@ -99,6 +105,10 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
         "funding_level", "signed_breadth"]``.
         Index: date strings.  Rows with any NaN dropped.
     """
+    if vol_feature not in ("parkinson", "realized"):
+        raise ValueError(
+            f"vol_feature must be 'parkinson' or 'realized', got {vol_feature!r}"
+        )
     if symbols is None:
         symbols = list(fs._symbols)
 
@@ -107,7 +117,11 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
     # positive = vol surprise; negative = vol below expectation.
     apmem_cols: list[pd.Series] = []
     for sym in symbols:
-        vol = fs.parkinson_vol(sym, window=21)
+        vol = (
+            fs.realized_vol(sym, window=21)
+            if vol_feature == "realized"
+            else fs.parkinson_vol(sym, window=21)
+        )
         if vol.empty:
             continue
         ewm_vol = vol.ewm(span=21, min_periods=10).mean()

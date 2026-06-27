@@ -1,0 +1,66 @@
+"""build_hmm_features vol_feature selection (parkinson | realized)."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.data.features import FeatureStore
+from src.data.store import DataStore
+from src.regime.hmm import build_hmm_features
+
+
+@pytest.fixture
+def store_with_rv():
+    s = DataStore(":memory:")
+    dates = pd.date_range("2024-01-01", periods=90, freq="D").strftime("%Y-%m-%d").tolist()
+    rng = np.random.default_rng(0)
+    for sym, base in [("BTC", 40000.0), ("ETH", 2500.0)]:
+        close = base + np.cumsum(rng.standard_normal(90) * base * 0.02)
+        high = close * (1 + np.abs(rng.standard_normal(90) * 0.01))
+        low = close * (1 - np.abs(rng.standard_normal(90) * 0.01))
+        s.upsert("ohlcv_spot", pd.DataFrame({
+            "symbol": sym, "date": dates, "open": close * 0.999,
+            "high": high, "low": low, "close": close,
+            "volume": rng.integers(1_000_000, 5_000_000, 90).astype(float),
+            "source": "binance_global",
+        }))
+        s.upsert("funding_rate", pd.DataFrame({
+            "symbol": sym, "date": dates, "rate": rng.standard_normal(90) * 2e-4,
+            "source": "binance_global",
+        }))
+        # realized_vol distinctly different from parkinson (constant 0.9 on 365 clock)
+        s.upsert("realized_vol", pd.DataFrame({
+            "symbol": sym, "date": dates, "rv_5m": np.full(90, 0.90),
+            "n_bars": 288, "source": "binance_global",
+        }))
+    yield s
+    s.close()
+
+
+def test_vol_feature_default_is_parkinson(store_with_rv):
+    fs = FeatureStore(store_with_rv, ["BTC", "ETH"], "2024-01-01", "2024-04-01")
+    default = build_hmm_features(fs)
+    park = build_hmm_features(fs, vol_feature="parkinson")
+    pd.testing.assert_frame_equal(default, park)
+
+
+def test_vol_feature_realized_changes_apmem(store_with_rv):
+    fs = FeatureStore(store_with_rv, ["BTC", "ETH"], "2024-01-01", "2024-04-01")
+    park = build_hmm_features(fs, vol_feature="parkinson")
+    rv = build_hmm_features(fs, vol_feature="realized")
+    # The 4 non-vol features are identical; apmem_innovation differs.
+    common = park.index.intersection(rv.index)
+    assert len(common) > 0
+    for col in ["autocorr_lag5", "xs_dispersion", "funding_level", "signed_breadth"]:
+        pd.testing.assert_series_equal(park.loc[common, col], rv.loc[common, col])
+    assert not np.allclose(
+        park.loc[common, "apmem_innovation"].values,
+        rv.loc[common, "apmem_innovation"].values,
+    )
+
+
+def test_vol_feature_rejects_invalid(store_with_rv):
+    fs = FeatureStore(store_with_rv, ["BTC"], "2024-01-01", "2024-04-01")
+    with pytest.raises(ValueError, match="vol_feature"):
+        build_hmm_features(fs, vol_feature="bogus")
