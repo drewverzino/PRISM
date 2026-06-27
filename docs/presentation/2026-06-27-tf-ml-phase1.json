@@ -1,0 +1,53 @@
+{
+  "book": "tf",
+  "framing": "measurement, not rescue; near-null is the expected outcome",
+  "fs_window": "2020-01-01..2024-12-31",
+  "config": {
+    "cost_model": "empirical",
+    "cost_nav": 10000000.0,
+    "participation_cap": 0.1,
+    "horizon": 5,
+    "embargo_weeks": 2,
+    "n_inner": 3,
+    "min_obs": 150
+  },
+  "n_folds_positive_net_of_cost": 2,
+  "mean_oos_sharpe_net": -0.5491408136737425,
+  "beats_baseline_folds": 2,
+  "n_ic_eligible_folds": 3,
+  "folds": [
+    {
+      "status": "ok",
+      "test_period": "2022-01-01..2022-12-31",
+      "model_name": "pls",
+      "last_train_date": "2021-12-12",
+      "oos_sharpe_net": 0.16080138669323538,
+      "oos_ic_ml": 0.0181401215456943,
+      "oos_ic_baseline": -0.013926155257424605,
+      "btc_bh_sharpe": -1.6803737192195918,
+      "current_book_ic_hindsight": -0.024979854955680905
+    },
+    {
+      "status": "ok",
+      "test_period": "2023-01-01..2023-12-31",
+      "model_name": "ridge",
+      "last_train_date": "2022-12-12",
+      "oos_sharpe_net": -2.426296065018396,
+      "oos_ic_ml": 0.013255360623781678,
+      "oos_ic_baseline": -0.0016683866529067762,
+      "btc_bh_sharpe": 1.6812458918769029,
+      "current_book_ic_hindsight": -0.020953673466502683
+    },
+    {
+      "status": "ok",
+      "test_period": "2024-01-01..2024-12-31",
+      "model_name": "pls",
+      "last_train_date": "2023-12-12",
+      "oos_sharpe_net": 0.6180722373039332,
+      "oos_ic_ml": -0.03092258918438346,
+      "oos_ic_baseline": -0.030247935301836143,
+      "btc_bh_sharpe": 1.5966729501505397,
+      "current_book_ic_hindsight": -0.03212324439908636
+    }
+  ]
+}
