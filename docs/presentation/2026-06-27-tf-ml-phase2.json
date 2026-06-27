@@ -1,0 +1,77 @@
+{
+  "book": "tf",
+  "framing": "Phase-2 allocated-pool vs Phase-1 null; measurement, not rescue",
+  "n_allocated_features": 18,
+  "allocated_features": [
+    "btc_dominance_change_21d",
+    "depth_imbalance_trend_7d",
+    "dvol_z_504",
+    "eth_btc_momentum_14d",
+    "funding_carry_14d",
+    "funding_carry_28d",
+    "mvrv_z_504",
+    "oi_momentum_14d",
+    "perp_basis_level_14d",
+    "rv_level_21d",
+    "spread_bps_z_7d",
+    "stablecoin_growth_28d",
+    "taker_buy_ratio_trend_7d",
+    "tsmom_14d",
+    "tsmom_28d",
+    "tsmom_7d",
+    "vix_momentum_21d",
+    "xsmom_21d"
+  ],
+  "orthogonality": {
+    "mean_within_book_abscorr": 0.2412364198512967,
+    "mean_cross_book_abscorr": 0.10156612411629196,
+    "n_within_pairs": 158,
+    "n_cross_pairs": 11
+  },
+  "phase2": {
+    "n_folds_positive_net_of_cost": 2,
+    "mean_oos_sharpe_net": 0.22305228694389986,
+    "beats_baseline_folds": 2,
+    "n_ic_eligible_folds": 2,
+    "folds": [
+      {
+        "status": "ok",
+        "test_period": "2022-01-01..2022-12-31",
+        "model_name": "ridge",
+        "last_train_date": "2021-12-12",
+        "oos_sharpe_net": 1.518287635454071,
+        "oos_ic_ml": 0.07705538355693155,
+        "oos_ic_baseline": -0.009431257883270266,
+        "btc_bh_sharpe": -1.6803737192195918
+      },
+      {
+        "status": "ok",
+        "test_period": "2023-01-01..2023-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2022-12-12",
+        "oos_sharpe_net": -2.2181167066437686,
+        "oos_ic_ml": 0.007768604517830524,
+        "oos_ic_baseline": -0.034090127278981766,
+        "btc_bh_sharpe": 1.6812458918769029
+      },
+      {
+        "status": "ok",
+        "test_period": "2024-01-01..2024-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2023-12-12",
+        "oos_sharpe_net": 1.368985932021397,
+        "oos_ic_ml": NaN,
+        "oos_ic_baseline": -0.036274080998487744,
+        "btc_bh_sharpe": 1.5966729501505397
+      }
+    ]
+  },
+  "phase1_reference": {
+    "mean_oos_sharpe_net": -0.5491408136737425,
+    "beats_baseline_folds": 2
+  },
+  "increment": {
+    "d_mean_oos_sharpe_net": 0.7721931006176423,
+    "d_beats_baseline_folds": 0
+  }
+}

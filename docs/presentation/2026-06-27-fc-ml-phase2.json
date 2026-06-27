@@ -1,0 +1,72 @@
+{
+  "book": "fc",
+  "framing": "Phase-2 allocated-pool vs Phase-1 null; measurement, not rescue",
+  "n_allocated_features": 13,
+  "allocated_features": [
+    "btc_dominance_change_21d",
+    "dvol_z_504",
+    "eth_btc_momentum_14d",
+    "funding_carry_14d",
+    "funding_carry_28d",
+    "mvrv_z_504",
+    "perp_basis_level_14d",
+    "relative_funding_xs_14d",
+    "rv_level_21d",
+    "spread_bps_z_7d",
+    "stablecoin_growth_28d",
+    "vix_momentum_21d",
+    "xsmom_21d"
+  ],
+  "orthogonality": {
+    "mean_within_book_abscorr": 0.2412364198512967,
+    "mean_cross_book_abscorr": 0.10156612411629196,
+    "n_within_pairs": 158,
+    "n_cross_pairs": 11
+  },
+  "phase2": {
+    "n_folds_positive_net_of_cost": 0,
+    "mean_oos_sharpe_net": -0.8904195014810533,
+    "beats_baseline_folds": 1,
+    "n_ic_eligible_folds": 2,
+    "folds": [
+      {
+        "status": "ok",
+        "test_period": "2022-01-01..2022-12-31",
+        "model_name": "pls",
+        "last_train_date": "2021-12-10",
+        "oos_sharpe_net": -0.21332355944505288,
+        "oos_ic_ml": 0.07478192688424973,
+        "oos_ic_baseline": -0.030285210232284625,
+        "btc_bh_sharpe": -1.6803737192195918
+      },
+      {
+        "status": "ok",
+        "test_period": "2023-01-01..2023-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2022-12-10",
+        "oos_sharpe_net": -2.0027165655578134,
+        "oos_ic_ml": 0.0002594392652679997,
+        "oos_ic_baseline": 0.0007148993087384938,
+        "btc_bh_sharpe": 1.6812458918769029
+      },
+      {
+        "status": "ok",
+        "test_period": "2024-01-01..2024-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2023-12-10",
+        "oos_sharpe_net": -0.45521837944029386,
+        "oos_ic_ml": NaN,
+        "oos_ic_baseline": 0.012312035208453713,
+        "btc_bh_sharpe": 1.5966729501505397
+      }
+    ]
+  },
+  "phase1_reference": {
+    "mean_oos_sharpe_net": -0.22383557281315722,
+    "beats_baseline_folds": 1
+  },
+  "increment": {
+    "d_mean_oos_sharpe_net": -0.6665839286678961,
+    "d_beats_baseline_folds": 0
+  }
+}
