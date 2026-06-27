@@ -1,7 +1,9 @@
 """Tests for MLBook: expanding-window production scoring (Task 8)."""
 import numpy as np
 import pandas as pd
+import pytest
 
+from src.signals.base import validate_forecast
 from src.signals.books.ct import CTBook
 from src.signals.ml.book_ml import MLBook
 
@@ -11,7 +13,6 @@ class TestMLBook:
         book = MLBook(base_book=CTBook(), model_name="elastic_net",
                       horizon=21, refit_freq=21, min_obs=150)
         scores = book.compute(fs)
-        from src.signals.base import validate_forecast
         assert isinstance(scores, pd.DataFrame)
         validate_forecast(scores, book_name="ct_ml")  # must not raise
 
@@ -25,5 +26,14 @@ class TestMLBook:
                        horizon=21, refit_freq=21, min_obs=150, score_end=mid)
         s_trunc = book2.compute(fs)
         common = s_full.loc[:mid].index.intersection(s_trunc.index)
-        pd.testing.assert_frame_equal(
-            s_full.loc[common].iloc[:-21], s_trunc.loc[common].iloc[:-21])
+        assert len(common) > 0, "no overlapping dates — test would be vacuous"
+        left = s_full.loc[common].iloc[:-21]
+        right = s_trunc.loc[common].iloc[:-21]
+        assert len(left) > 0, "too few overlapping rows after trimming — test would be vacuous"
+        pd.testing.assert_frame_equal(left, right)
+
+    def test_all_refits_fail_raises(self, fs):
+        book = MLBook(base_book=CTBook(), model_name="elastic_net",
+                      horizon=21, refit_freq=21, min_obs=999_999)  # impossible -> every fit raises
+        with pytest.raises(ValueError, match="no successful refit"):
+            book.compute(fs)
