@@ -144,6 +144,45 @@ def compute_tiered_cost(
     return total_cost
 
 
+def abs_delta_weights(
+    new_weights: pd.Series,
+    prev_weights: pd.Series | None = None,
+) -> pd.Series:
+    """Per-asset absolute weight change ``|Δw_i|`` — the single Δw basis.
+
+    This is the EXACT quantity the transaction-cost charge integrates
+    (:func:`compute_tiered_cost` and
+    :meth:`src.data.lake.transaction_cost.EmpiricalCostModel.turnover_cost`).
+    Union-aligns the two weight vectors (assets may enter/leave across
+    rebalances) and treats a missing leg as 0. ``prev_weights=None`` is entry
+    from cash, so the basis is ``|new|``.
+    """
+    if prev_weights is None:
+        prev_weights = pd.Series(0.0, index=new_weights.index)
+    all_assets = new_weights.index.union(prev_weights.index)
+    nw = new_weights.reindex(all_assets, fill_value=0.0)
+    pw = prev_weights.reindex(all_assets, fill_value=0.0)
+    return (nw - pw).abs()
+
+
+def tiered_cost_breakdown(
+    new_weights: pd.Series,
+    prev_weights: pd.Series | None = None,
+    cost_bps: dict[str, float] | None = None,
+) -> pd.Series:
+    """Per-asset flat transaction cost ``|Δw_i|·bps_i`` (fraction of NAV).
+
+    Sums to :func:`compute_tiered_cost` (used for emission/attribution; the
+    scalar charge stays computed by ``compute_tiered_cost`` to remain
+    bit-exact).
+    """
+    if cost_bps is None:
+        cost_bps = DEFAULT_COST_BPS
+    adw = abs_delta_weights(new_weights, prev_weights)
+    bps = pd.Series({a: cost_bps.get(a, _FALLBACK_COST) for a in adw.index})
+    return (adw * bps).rename("cost")
+
+
 def compute_funding_carry(
     weights: pd.Series,
     funding_rates_ann: pd.Series,

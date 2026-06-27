@@ -203,3 +203,29 @@ class TestDriftWeights:
         prev = pd.Series({"BTC": 0.3, "ETH": 0.2, "SOL": -0.1})
         out = drift_weights(prev, pd.Series({"BTC": 0.05, "ETH": 0.05, "SOL": 0.05}))
         assert list(out.index) == ["BTC", "ETH", "SOL"]
+
+
+def test_abs_delta_weights_basis_and_union():
+    from src.portfolio import costs
+    new = pd.Series({"BTC": 0.5, "ETH": -0.2})
+    prev = pd.Series({"BTC": 0.3, "SOL": 0.1})
+    adw = costs.abs_delta_weights(new, prev)
+    assert adw["BTC"] == pytest.approx(0.2)
+    assert adw["ETH"] == pytest.approx(0.2)   # -0.2 - 0 (ETH only in new)
+    assert adw["SOL"] == pytest.approx(0.1)    # 0 - 0.1 (SOL only in prev)
+    # entry from cash (prev=None) -> |new|
+    adw0 = costs.abs_delta_weights(new, None)
+    assert adw0["BTC"] == pytest.approx(0.5)
+    assert adw0["ETH"] == pytest.approx(0.2)
+
+
+def test_tiered_cost_breakdown_sums_to_compute_tiered_cost():
+    from src.portfolio import costs
+    new = pd.Series({"BTC": 0.5, "ETH": -0.2, "SOL": 0.1})
+    prev = pd.Series({"BTC": 0.3, "ETH": 0.0, "SOL": 0.2})
+    total = costs.compute_tiered_cost(new, prev)
+    breakdown = costs.tiered_cost_breakdown(new, prev)
+    assert float(breakdown.sum()) == pytest.approx(total, abs=1e-12)
+    # per-asset == |Δw_i| * bps_i
+    bps_btc = costs.DEFAULT_COST_BPS.get("BTC", costs._FALLBACK_COST)
+    assert breakdown["BTC"] == pytest.approx(0.2 * bps_btc, abs=1e-15)
