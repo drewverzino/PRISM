@@ -83,19 +83,18 @@ def _weekly_log_sharpe(daily_log: pd.Series, rule: str = RULE) -> float:
     return float(_annualized_sharpe(wlog.values))
 
 
-def _per_asset_cost(daily_weights: pd.DataFrame, n_years: float) -> pd.Series:
+def _per_asset_cost(cost_per_rebal_by_asset: pd.DataFrame, n_years: float) -> pd.Series:
     """Annualised round-trip cost per asset as fraction of NAV.
 
-    For each asset: Σ_t |Δw_t| × cost_bps_i / n_years.
+    Reads the pipeline's authoritative per-asset charged cost
+    (``cost_per_rebal_by_asset`` — the actual cost the strategy paid under the
+    run's cost model), summed over rebalances and annualised. No re-derivation
+    from daily_weights, no flat-bps assumption.
     """
-    dw = daily_weights.fillna(0.0)
-    deltas = dw.diff().abs().fillna(0.0)  # |w_t - w_{t-1}|
-    out: dict[str, float] = {}
-    for asset in dw.columns:
-        cost_rate = DEFAULT_COST_BPS.get(asset, _FALLBACK_COST)
-        total = float((deltas[asset] * cost_rate).sum())
-        out[asset] = total / n_years if n_years > 0 else float("nan")
-    return pd.Series(out, name="ann_cost")
+    if cost_per_rebal_by_asset is None or cost_per_rebal_by_asset.empty:
+        return pd.Series(dtype=float, name="ann_cost")
+    total = cost_per_rebal_by_asset.sum(axis=0)
+    return (total / n_years if n_years > 0 else total * float("nan")).rename("ann_cost")
 
 
 def _per_asset_gross_pnl(daily_weights: pd.DataFrame, simp_panel: pd.DataFrame) -> pd.Series:
@@ -162,7 +161,7 @@ def main() -> None:
         # ------------------------------------------------------------------
         simp_panel = np.exp(state.returns_panel) - 1.0
 
-        ann_cost = _per_asset_cost(state.daily_weights, n_years)
+        ann_cost = _per_asset_cost(state.cost_per_rebal_by_asset, n_years)
 
         # Gross PNL from the frictionless run weights; approximate with the
         # canonical weights (same positions, cost zeroed just removes the drag

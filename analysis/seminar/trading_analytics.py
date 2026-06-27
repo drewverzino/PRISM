@@ -82,15 +82,14 @@ def _weekly_to_regime(weekly: pd.Series, dominant: pd.Series) -> pd.Series:
     return pd.Series(regimes, index=weekly.index)
 
 
-def _turnover_from_weights(
-    daily_weights: pd.DataFrame,
+def _turnover_from_rebal(
+    turnover_per_rebal: pd.Series,
     n_years: float,
 ) -> dict:
-    """Two-way, one-way, and implied holding period from daily_weights."""
-    dw = daily_weights.fillna(0.0)
-    delta = dw.diff().abs()                    # |w_t - w_{t-1}| per asset per day
-    two_way_total = float(delta.sum().sum())   # aggregate across all dates and assets
-    two_way_annual = two_way_total / n_years
+    """Two-way, one-way, and implied holding period from the pipeline's
+    authoritative per-rebalance traded turnover (Σ|Δw| == cost-charge basis)."""
+    t = turnover_per_rebal.dropna()
+    two_way_annual = float(t.sum() / n_years) if n_years > 0 else float("nan")
     one_way_annual = two_way_annual / 2.0
     # Implied holding period: on average each unit of capital cycles once per
     # one-way turnover year.  hold_days = 365 / one_way; hold_weeks = hold_days / 7.
@@ -105,24 +104,24 @@ def _turnover_from_weights(
 
 
 def _turnover_by_regime(
-    daily_weights: pd.DataFrame,
+    turnover_per_rebal: pd.Series,
     dominant: pd.Series,
 ) -> dict[str, dict]:
-    """Two-way annualised turnover split by dominant daily regime."""
-    dom = dominant.reindex(daily_weights.index, method="ffill")
+    """Two-way annualised turnover split by dominant regime AT each rebalance.
+
+    ``dominant`` is a regime-NAME series; each rebalance is attributed to the
+    regime in force on its date (no daily MTM drift counted as turnover)."""
+    t = turnover_per_rebal.dropna()
+    dom = dominant.copy()
+    dom.index = pd.to_datetime(dom.index)
+    reg_at_rebal = dom.reindex(t.index, method="ffill")
+    n_years_total = max((t.index[-1] - t.index[0]).days / 365.0, 1e-9) if len(t) else 1e-9
     out: dict[str, dict] = {}
     for reg in ["trending", "choppy", "stress"]:
-        mask = dom == reg
-        dw_sub = daily_weights.loc[mask].fillna(0.0)
-        n_days = float(mask.sum())
-        n_years = n_days / 365.0
-        if n_years < 0.01:
-            out[reg] = {"n_days": int(n_days), "ann_two_way": float("nan")}
-            continue
-        twoway = float(dw_sub.diff().abs().sum().sum())
+        sub = t[reg_at_rebal == reg]
         out[reg] = {
-            "n_days": int(n_days),
-            "ann_two_way": round(twoway / n_years, 3),
+            "n_rebals": int(len(sub)),
+            "ann_two_way": round(float(sub.sum() / n_years_total), 3) if len(sub) else 0.0,
         }
     return out
 
@@ -164,8 +163,8 @@ def main() -> None:
     # ------------------------------------------------------------------
     # 2. Turnover
     # ------------------------------------------------------------------
-    turn = _turnover_from_weights(state.daily_weights, n_years)
-    turn_by_regime = _turnover_by_regime(state.daily_weights, dom)
+    turn = _turnover_from_rebal(state.turnover_per_rebal, n_years)
+    turn_by_regime = _turnover_by_regime(state.turnover_per_rebal, dom)
 
     print("\nTurnover:")
     print(f"  ann two-way:        {turn['ann_two_way']:.2f}×")
@@ -175,7 +174,7 @@ def main() -> None:
 
     print("\nTurnover — by regime (ann two-way):")
     for reg, v in turn_by_regime.items():
-        print(f"  {reg:10s}: n_days={v['n_days']:4d}  "
+        print(f"  {reg:10s}: n_rebals={v['n_rebals']:4d}  "
               f"ann_two_way={v.get('ann_two_way', float('nan')):.2f}×")
 
     # ------------------------------------------------------------------

@@ -40,7 +40,7 @@ RULE = "W-SUN"  # strategy weekly_returns are Sunday-anchored; align factors to 
 SEMINAR_DIR = Path(__file__).resolve().parent
 OUT = SEMINAR_DIR / "out"
 OUT.mkdir(exist_ok=True)
-_CACHE = OUT / "_pipeline_state.pkl"
+_CACHE = OUT / "_pipeline_state_v2.pkl"  # v2: + turnover_per_rebal, cost_per_rebal_by_asset
 
 # Canonical combined_e2_bv26 configuration (the production default).
 BASE = dict(
@@ -80,6 +80,8 @@ class State:
     price_panel: pd.DataFrame   # daily close (dates x assets)
     returns_panel: pd.DataFrame # daily LOG returns (dates x assets)
     funding_panel: pd.DataFrame # daily funding (dates x assets)
+    turnover_per_rebal: pd.Series      # authoritative Σ|Δw| per rebal date
+    cost_per_rebal_by_asset: pd.DataFrame  # rebal × asset charged cost (NAV fraction)
 
 
 def load_state(force: bool = False) -> State:
@@ -113,8 +115,13 @@ def load_state(force: bool = False) -> State:
         bs = {k: v.copy() for k, v in book_scores.items()}
         for v in bs.values():
             v.index = pd.to_datetime(v.index)
+        tpr = res.turnover_per_rebal.copy() if res.turnover_per_rebal is not None else pd.Series(dtype=float)
+        tpr.index = pd.to_datetime(tpr.index)
+        cpra = res.cost_per_rebal_by_asset.copy() if res.cost_per_rebal_by_asset is not None else pd.DataFrame()
+        if not cpra.empty:
+            cpra.index = pd.to_datetime(cpra.index)
         state = State(bs, weekly, weekly_log, daily_log, dw, nav, bp,
-                      price_panel, returns_panel, funding_panel)
+                      price_panel, returns_panel, funding_panel, tpr, cpra)
     finally:
         store.close()
     with open(_CACHE, "wb") as fh:
