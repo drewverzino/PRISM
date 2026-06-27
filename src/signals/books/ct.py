@@ -102,14 +102,23 @@ class CTBook(BaseBook):
 
     name: str = "ct"
 
-    def compute(self, fs: FeatureStore) -> pd.DataFrame:
-        """Compute CT book scores for all symbols in *fs*.
+    def compute_panels(self, fs: FeatureStore) -> dict[str, pd.DataFrame]:
+        """Build the per-feature signal panels without combining them.
 
         Returns
         -------
-        pd.DataFrame
-            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
-            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        dict[str, pd.DataFrame]
+            Keys are the same feature names as ``CT_PRIOR_WEIGHTS``.
+            Each value is a DataFrame of shape ``(dates × symbols)`` with
+            standardized (pre-tanh) signal values.  This is the input consumed
+            by ``weighted_composite`` inside :meth:`compute`.
+
+        Notes
+        -----
+        Extracted from :meth:`compute` so that the per-book ML pipeline can
+        access individual feature panels and learn aggregation weights without
+        re-running the full pipeline.  :meth:`compute` calls this method and
+        is byte-for-byte identical in output.
         """
         symbols = fs._symbols
 
@@ -307,10 +316,23 @@ class CTBook(BaseBook):
             feature_frames["xs_reversal_7d"][sym]     = xs_reversal_panel[sym] if sym in xs_reversal_panel.columns else pd.Series(np.nan, index=ref_index)
 
         # ── Convert to DataFrames ──────────────────────────────────────────
-        panels: dict[str, pd.DataFrame] = {
+        return {
             fname: pd.DataFrame(sym_dict)
             for fname, sym_dict in feature_frames.items()
         }
+
+    def compute(self, fs: FeatureStore) -> pd.DataFrame:
+        """Compute CT book scores for all symbols in *fs*.
+
+        Returns
+        -------
+        pd.DataFrame
+            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
+            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        """
+        symbols = fs._symbols
+
+        panels = self.compute_panels(fs)
 
         # ── Weighted composite with NaN-aware renormalization ──────────────
         composite = weighted_composite(panels, CT_PRIOR_WEIGHTS)
