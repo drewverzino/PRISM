@@ -73,3 +73,35 @@ def test_cost_panel_reconciles_to_turnover_index(daily_res):
     assert list(panel.index) == list(res.turnover_per_rebal.index)
     assert float(panel.values.sum()) >= 0.0
     assert (panel.fillna(0.0).values >= -1e-15).all()
+
+
+@_needs_db
+def test_emitted_turnover_reflects_drift_correction():
+    """Drift MUST flow into the emitted turnover.
+
+    turnover_per_rebal is built from the same prev_weights the cost charge uses;
+    in daily mode that prev_weights is drift_weights(...) when
+    cost_drift_correction=True. So flipping the flag must change the per-rebalance
+    turnover ON COMMON rebalance dates — proving turnover is on the drift-aware
+    |target - drifted_held| basis, not a stale |target - stale_target| snapshot.
+    """
+    store = DataStore(DB_PATH)
+    try:
+        def _run(drift):
+            fs = FeatureStore(store, DEFAULT_SYMBOLS, "2021-01-01", "2022-09-01")
+            return run_v4_pipeline(fs, list(DEFAULT_SYMBOLS), enable_daily_mode=True,
+                                   enable_cusum_gating=True, cost_drift_correction=drift)
+        off = _run(False).turnover_per_rebal
+        on = _run(True).turnover_per_rebal
+    finally:
+        store.close()
+
+    # Restrict to rebalance dates present in BOTH runs: if the Δw basis ignored
+    # drift, these common-date turnovers would be identical. They must differ.
+    common = off.index.intersection(on.index)
+    assert len(common) >= 5, "need overlapping rebalance dates to compare"
+    diff = (on.reindex(common) - off.reindex(common)).abs()
+    assert diff.max() > 1e-6, (
+        "turnover identical on common rebal dates with drift on vs off — "
+        "drift is NOT flowing into the emitted turnover"
+    )
