@@ -21,6 +21,10 @@ _END = "2022-12-31"
 _N = 365  # 1 year daily
 
 
+# NOTE: This is intentionally a 1-year synthetic window (2022) so the single
+# nested-WF fold in test_nested_wf.py fits inside it. Do NOT merge or unify with
+# the 2-year `fs` fixture in tests/test_signals/conftest.py — the shorter window
+# is deliberate (keeps the single-fold pipeline run fast and self-contained).
 @pytest.fixture(scope="module")
 def fs():
     """FeatureStore backed by an in-memory DataStore with 1 year of synthetic daily data.

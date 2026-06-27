@@ -37,7 +37,7 @@ def select_model(
     n_inner: int = 3,
 ) -> dict:
     """Return {model_name, mean_ic, turnover} chosen on inner forward-chaining CV."""
-    fwd = forward_returns(returns_panel, horizon)
+    fwd = forward_returns(returns_panel, horizon)  # spans full window; read only via fwd.loc[inner_test] (inner_test ⊂ train_dates)
     # Forward-chaining splits over the train window: growing prefix -> next slice.
     fold_size = len(train_dates) // (n_inner + 1)
     results = []
