@@ -1,6 +1,6 @@
 """PRISM Autoresearch — Tier 2 Robustness Evaluation Harness.
 
-Computes IC decay curves, rolling IC stability, and signal turnover for all
+Computes IC decay curves, rolling IC stability, and signal churn for all
 four signal books.  Intended to be run after any experiment marked 'keep' by
 the Tier 1 evaluate.py harness.
 
@@ -8,15 +8,15 @@ Metrics
 -------
 1. IC Decay Curve  — Spearman rank IC at horizons [1d, 3d, 7d, 14d, 28d].
 2. Rolling IC Stability — 63-day rolling IC: mean, std, % of windows positive.
-3. Signal Turnover — Average absolute week-to-week change in signal values,
-   annualized (×52 to convert weekly changes to annual rate).
+3. Signal Churn — Average absolute week-to-week change in raw signal SCORES
+   (NOT traded portfolio turnover), annualized (×52). A signal-stability screen.
 
 Flag thresholds
 ---------------
 IC_HORIZON_CONCENTRATED : 7d IC > 3× average of other horizons
 IC_UNSTABLE             : rolling IC std > 2× |mean IC|
 IC_RARELY_POSITIVE      : < 40% of rolling windows have IC > 0
-HIGH_TURNOVER           : annualized turnover > 500%
+HIGH_SIGNAL_CHURN       : annualized signal-score churn > 500%
 
 Output
 ------
@@ -58,14 +58,14 @@ IC_HORIZONS = [1, 3, 7, 14, 28]  # days
 ROLLING_IC_WINDOW = 63  # days
 
 # Weekly rebalance: signal changes measured week-to-week (5 trading days)
-TURNOVER_STEP = 5  # days between rebalance observations
+SIGNAL_CHURN_STEP = 5  # days between rebalance observations
 TRADING_WEEKS_PER_YEAR = 52
 
 # Flag thresholds
 HORIZON_CONCENTRATION_RATIO = 3.0   # 7d IC > 3× mean of other horizons
 IC_UNSTABLE_RATIO = 2.0             # rolling std > 2× |mean IC|
 IC_RARELY_POSITIVE_THRESHOLD = 0.40  # < 40% windows positive
-HIGH_TURNOVER_THRESHOLD = 5.0       # annualized > 500% (expressed as decimal)
+HIGH_SIGNAL_CHURN_THRESHOLD = 5.0       # annualized > 500% (expressed as decimal)
 
 # All v4 books apply to all assets; BTC/ETH-only features return NaN for alts
 # and are handled by IC weighting renormalization. No SHORT_ONLY_BOOKS in v4.
@@ -92,7 +92,7 @@ class RollingICStats(NamedTuple):
 class BookRobustnessResult(NamedTuple):
     ic_decay: ICDecay
     rolling_ic: RollingICStats
-    turnover: float  # annualized (decimal; 1.0 = 100% per year)
+    signal_churn: float  # annualized signal-score churn (decimal; 1.0 = 100%/yr)
 
 
 # ---------------------------------------------------------------------------
@@ -229,15 +229,17 @@ def _compute_rolling_ic_stats(
     )
 
 
-def _compute_signal_turnover(
+def _compute_signal_churn(
     book_scores: pd.DataFrame,
-    step: int = TURNOVER_STEP,
+    step: int = SIGNAL_CHURN_STEP,
 ) -> float:
-    """Annualized average absolute week-to-week change in signal values.
+    """Annualized average absolute week-to-week change in raw signal SCORES.
 
-    Samples the signal panel at every `step`-day interval (mimicking weekly
-    rebalances) and computes the mean absolute change per step.  Multiplies by
-    TRADING_WEEKS_PER_YEAR to annualize.
+    This is signal churn (a signal-stability diagnostic), NOT traded portfolio
+    turnover — it diffs book scores in [-1,+1], never executed weights, and is
+    not on the transaction-cost Δw basis. Samples the signal panel at every
+    `step`-day interval (mimicking weekly rebalances) and computes the mean
+    absolute change per step.  Multiplies by TRADING_WEEKS_PER_YEAR to annualize.
 
     Parameters
     ----------
@@ -289,12 +291,12 @@ def _compute_book_robustness(
         h28=_compute_ic_at_horizon(book_scores, close_panel, 28),
     )
     rolling_ic = _compute_rolling_ic_stats(book_scores, close_panel, horizon=rolling_horizon)
-    turnover = _compute_signal_turnover(book_scores)
+    signal_churn = _compute_signal_churn(book_scores)
 
     return BookRobustnessResult(
         ic_decay=ic_decay,
         rolling_ic=rolling_ic,
-        turnover=turnover,
+        signal_churn=signal_churn,
     )
 
 
@@ -330,11 +332,11 @@ def _detect_flags(
             f"pct_pos={rolling.pct_positive:.3f}"
         )
 
-    # HIGH_TURNOVER: annualized turnover > 500%
-    if result.turnover > HIGH_TURNOVER_THRESHOLD:
+    # HIGH_SIGNAL_CHURN: annualized signal-score churn > 500%
+    if result.signal_churn > HIGH_SIGNAL_CHURN_THRESHOLD:
         flags.append(
-            f"HIGH_TURNOVER:{book_name} "
-            f"ann={result.turnover:.2f} (>{HIGH_TURNOVER_THRESHOLD:.0f}x)"
+            f"HIGH_SIGNAL_CHURN:{book_name} "
+            f"ann={result.signal_churn:.2f} (>{HIGH_SIGNAL_CHURN_THRESHOLD:.0f}x)"
         )
 
     return flags
@@ -411,7 +413,7 @@ def evaluate_robustness() -> None:
                 results[name] = BookRobustnessResult(
                     ic_decay=ICDecay(0.0, 0.0, 0.0, 0.0, 0.0),
                     rolling_ic=RollingICStats(0.0, 0.0, 0.0),
-                    turnover=0.0,
+                    signal_churn=0.0,
                 )
             else:
                 # Use book-specific IC horizon for rolling IC — mirrors Tier 1 evaluation.
@@ -453,7 +455,7 @@ def evaluate_robustness() -> None:
             f"std={ri.std:.6f} "
             f"pct_pos={ri.pct_positive:.3f}"
         )
-        print(f"{name}_turnover: {r.turnover:.4f}")
+        print(f"{name}_signal_churn: {r.signal_churn:.4f}")
 
     print(f"flags: {flag_str}")
     print("--- END TIER2 ---")
