@@ -176,12 +176,15 @@ def integrity_checks(db_path: str | Path) -> list[str]:
         ).fetchone()[0]
         if bad:
             problems.append(f"ohlcv_spot: {bad} rows violate OHLC invariants")
-        # Date sanity (ms/us bug guard)
+        # Date sanity — guard the ms/us parse bug, which produces impossible dates
+        # (us-parsed-as-ms -> year ~56000). Pre-2017 rows are legitimate: BTC/LTC
+        # yfinance history predates Binance's 2017-08 spot start. Bound at the true
+        # impossibility range (Bitcoin genesis 2009 -> 2030).
         bad_date = conn.execute(
-            "SELECT COUNT(*) FROM ohlcv_spot WHERE date < '2017-01-01' OR date > '2027-12-31'"
+            "SELECT COUNT(*) FROM ohlcv_spot WHERE date < '2009-01-01' OR date > '2030-01-01'"
         ).fetchone()[0]
         if bad_date:
-            problems.append(f"ohlcv_spot: {bad_date} rows with out-of-range dates (ms/us bug?)")
+            problems.append(f"ohlcv_spot: {bad_date} rows with impossible dates (ms/us bug)")
         # Realized vol sanity: non-negative, not absurd (>1000% annualized)
         bad_rv = conn.execute(
             "SELECT COUNT(*) FROM realized_vol WHERE rv_5m < 0 OR rv_5m > 10"

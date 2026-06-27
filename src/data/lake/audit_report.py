@@ -68,6 +68,10 @@ def generate(
                      f"{_i(r.get('gaps_gt2d_now'))} | {_i(r.get('stale_days_now'))} |")
 
     L.append("\n## 3. Full current coverage (all tables)\n")
+    L.append("> Note: `gaps>2d` is calibrated for 24/7 daily crypto series. For weekday-only "
+             "macro (`vix`/`dxy`/`cme_basis`/`tips_10y`/`commodity_prices`) and weekly/monthly "
+             "series (`google_trends`/`recession_prob`), high gap counts reflect the market "
+             "calendar / sampling frequency — they are expected, not data defects.\n")
     L.append("| table | symbol | rows | first | last | gaps>2d | stale_d |")
     L.append("|---|---|--:|---|---|--:|--:|")
     for _, r in cur_cov.sort_values(["table", "symbol"]).iterrows():
@@ -96,11 +100,12 @@ def generate(
     L.append("- Realized volatility: new 5m realized-variance estimator (`realized_vol`).")
     L.append("- Funding: deep history (majors 2020-01) — AVAX/ADA holes (was 2025-10) filled.")
     L.append("- Open interest + long/short: floor extended (~2021-12 / BTC 2020-09) from the prior 2023-10.")
-    L.append("- On-chain: MVRV/NUPL expanded from 2 to 11 assets; active addresses + BTC/ETH exchange flows added.")
+    L.append("- On-chain: MVRV/NUPL expanded from 2 to 12 assets (11 with live data); active addresses + BTC/ETH exchange flows added.")
+    L.append("- Spot/OI/RV freshness: trailing daily files close the monthly-archive lag — current to ~yesterday.")
     L.append("\n**Remaining sparse / not free-fillable (documented, NOT faked):**")
     L.append("- `leverage_ratio`: empty — CoinGlass is paid and no API key is set.")
     L.append("- `liquidations`: ~2023+ floor — Binance publishes no liquidation flat files; Gate (only free source) is itself shallow.")
-    L.append("- On-chain coverage is 11/18 — CoinMetrics community omits sol/avax/near/rune/fil/inj (and DOT lacks free AdrActCnt/MVRV).")
+    L.append("- On-chain coverage is effectively 11/18 — CoinMetrics community omits sol/avax/near/rune/fil/inj; DOT returns data but is FROZEN at 2022-06 (community series discontinued), so it is unusable for current signals.")
     L.append("- `options_chain`: empty — free historical options IV/skew not obtainable; paid (Laevitas) deferred.")
     L.append("- FRED macro (`tips_10y`/`recession_prob`/`credit_spread`): retained at last-backfill state; refresh needs FRED_API_KEY.")
     L.append("- `kraken_ohlcv`/`kraken_funding_rate`: empty — Phase-2 venue tables, outside the signal-data remediation.")

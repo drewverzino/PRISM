@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
@@ -127,6 +127,33 @@ def backfill_spot(symbols: list[str], lake_dir: Path | None = None, verify: bool
         fc.append_manifest_batch(lake_dir, recs)
         summary[sym] = rows
         log.info("spot %s: %d months ok, %d rows", sym, ok, rows)
+    return summary
+
+
+def backfill_spot_recent(symbols: list[str], lake_dir: Path | None = None, verify: bool = True) -> dict:
+    """Fetch trailing DAILY spot 5m files for the current month.
+
+    Binance monthly archives lag (a month is archived only after it ends), so the
+    current calendar month exists only as daily files. Fetching them closes the
+    freshness gap between the last monthly archive and ~yesterday. No overlap with
+    monthly archives (the current month has none yet); refine also dedups defensively.
+    """
+    lake_dir = lake_dir or config.LAKE_DIR
+    seen = fc.manifest_keys(lake_dir)
+    today = _today_utc()
+    first_of_month = today.replace(day=1)
+    periods = src.days_between(first_of_month.isoformat(), today - timedelta(days=1))
+    summary: dict[str, int] = {}
+    for sym in symbols:
+        if sym not in src.SPOT_EARLIEST:
+            continue
+        rows, ok, recs = _download_periods(
+            "spot_klines_5m", sym, periods, src.spot_klines_daily_url, fc.parse_klines_csv,
+            lake_dir, time_col="open_time", verify=verify, seen=seen,
+        )
+        fc.append_manifest_batch(lake_dir, recs)
+        summary[sym] = rows
+        log.info("spot recent %s: %d days ok, %d rows", sym, ok, rows)
     return summary
 
 

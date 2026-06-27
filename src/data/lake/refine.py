@@ -30,8 +30,20 @@ def _glob(lake_dir, dataset: str) -> str:
 
 
 def refine_daily_ohlcv(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFrame:
-    """Aggregate 5m klines to daily OHLCV. Columns: symbol,date,open,high,low,close,volume,source."""
+    """Aggregate 5m klines to daily OHLCV. Columns: symbol,date,open,high,low,close,volume,source.
+
+    A dedup CTE collapses any duplicate (symbol, open_time) bars first, so an
+    overlap between monthly and trailing-daily archives never double-counts volume.
+    """
     q = f"""
+        WITH bars AS (
+            SELECT symbol, open_time,
+                   any_value(open) AS open, any_value(high) AS high,
+                   any_value(low) AS low, any_value(close) AS close,
+                   any_value(volume) AS volume
+            FROM read_parquet('{glob}', hive_partitioning=true)
+            GROUP BY symbol, open_time
+        )
         SELECT symbol,
                CAST(open_time AS DATE)         AS date,
                arg_min(open,  open_time)       AS open,
@@ -39,7 +51,7 @@ def refine_daily_ohlcv(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFram
                min(low)                        AS low,
                arg_max(close, open_time)       AS close,
                sum(volume)                     AS volume
-        FROM read_parquet('{glob}', hive_partitioning=true)
+        FROM bars
         GROUP BY symbol, CAST(open_time AS DATE)
         ORDER BY symbol, date
     """
@@ -54,10 +66,15 @@ def refine_daily_ohlcv(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFram
 def refine_realized_vol(con: duckdb.DuckDBPyConnection, glob: str, window: int = 21) -> pd.DataFrame:
     """Annualized realized vol from 5m returns. Columns: symbol,date,rv_5m,n_bars,source."""
     q = f"""
-        WITH bars AS (
+        WITH dedup AS (
+            SELECT symbol, open_time, any_value(close) AS close
+            FROM read_parquet('{glob}', hive_partitioning=true)
+            GROUP BY symbol, open_time
+        ),
+        bars AS (
             SELECT symbol, open_time, close,
                    ln(close / lag(close) OVER (PARTITION BY symbol ORDER BY open_time)) AS r
-            FROM read_parquet('{glob}', hive_partitioning=true)
+            FROM dedup
         )
         SELECT symbol,
                CAST(open_time AS DATE) AS date,
