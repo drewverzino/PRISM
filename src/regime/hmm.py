@@ -49,6 +49,7 @@ from contextlib import contextmanager
 import numpy as np
 import pandas as pd
 from hmmlearn.hmm import GaussianHMM
+from sklearn.decomposition import PCA
 
 from src.regime.templates import CHOPPY, STRESS, TRENDING
 
@@ -81,7 +82,13 @@ def _quiet_hmmlearn():
 # Feature construction
 # ---------------------------------------------------------------------------
 
-def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
+_KNOWN_EXTRA_EMISSIONS = ("vol_of_vol", "order_flow_imbalance", "cross_asset_corr", "vix_stress")
+
+
+def build_hmm_features(
+    fs, symbols: list[str] | None = None, vol_feature: str = "parkinson",
+    extra_features: tuple[str, ...] = (),
+) -> pd.DataFrame:
     """Build the 5-column feature DataFrame for HMM fitting.
 
     Parameters
@@ -91,6 +98,17 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
     symbols:
         Universe of asset tickers.  Defaults to ``fs._symbols`` (all assets
         registered with the FeatureStore).
+    vol_feature:
+        Vol source for the APMEM innovation feature: ``"parkinson"`` (default,
+        bit-exact) or ``"realized"`` (5m realized vol from the ``realized_vol``
+        table). Only the APMEM column changes; the other four are unaffected.
+    extra_features:
+        Optional extra emission columns to append, from
+        ``("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")``. Default ``()``
+        = base 5 columns (bit-exact). Appended in that order, before the final dropna.
+        ``cross_asset_corr`` is the cross-book systemic co-movement axis (mean
+        off-diagonal of the 63d rolling return-correlation matrix). ``vix_stress`` is a
+        macro fear-surprise (``log(VIX/EWM(VIX,21))``), VIX ffilled onto the crypto clock.
 
     Returns
     -------
@@ -99,6 +117,15 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
         "funding_level", "signed_breadth"]``.
         Index: date strings.  Rows with any NaN dropped.
     """
+    if vol_feature not in ("parkinson", "realized"):
+        raise ValueError(
+            f"vol_feature must be 'parkinson' or 'realized', got {vol_feature!r}"
+        )
+    for _ef in extra_features:
+        if _ef not in _KNOWN_EXTRA_EMISSIONS:
+            raise ValueError(
+                f"extra_features entries must be in {_KNOWN_EXTRA_EMISSIONS}, got {_ef!r}"
+            )
     if symbols is None:
         symbols = list(fs._symbols)
 
@@ -107,7 +134,11 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
     # positive = vol surprise; negative = vol below expectation.
     apmem_cols: list[pd.Series] = []
     for sym in symbols:
-        vol = fs.parkinson_vol(sym, window=21)
+        vol = (
+            fs.realized_vol(sym, window=21)
+            if vol_feature == "realized"
+            else fs.parkinson_vol(sym, window=21)
+        )
         if vol.empty:
             continue
         ewm_vol = vol.ewm(span=21, min_periods=10).mean()
@@ -168,15 +199,79 @@ def build_hmm_features(fs, symbols: list[str] | None = None) -> pd.DataFrame:
     pos_fraction = (ret_14d_panel > 0).mean(axis=1)
     signed_breadth = 2.0 * pos_fraction - 1.0
 
-    return pd.DataFrame(
-        {
-            "apmem_innovation": apmem_innovation,
-            "autocorr_lag5": autocorr_lag5,
-            "xs_dispersion": xs_dispersion,
-            "funding_level": funding_level,
-            "signed_breadth": signed_breadth,
-        }
-    ).dropna()
+    cols = {
+        "apmem_innovation": apmem_innovation,
+        "autocorr_lag5": autocorr_lag5,
+        "xs_dispersion": xs_dispersion,
+        "funding_level": funding_level,
+        "signed_breadth": signed_breadth,
+    }
+
+    if "vol_of_vol" in extra_features:
+        # Regime instability: cross-asset mean coefficient-of-variation of 21d RV.
+        # Causal (trailing windows). Orthogonal to apmem (vol LEVEL innovation).
+        vov_cols: list[pd.Series] = []
+        for sym in symbols:
+            rv = fs.realized_vol(sym, window=21)
+            if rv.empty:
+                continue
+            roll = rv.rolling(21, min_periods=10)
+            vov = (roll.std() / roll.mean().clip(lower=1e-6)).rename(sym)
+            vov_cols.append(vov)
+        cols["vol_of_vol"] = (
+            pd.concat(vov_cols, axis=1).mean(axis=1) if vov_cols else pd.Series(dtype=float)
+        )
+
+    if "order_flow_imbalance" in extra_features:
+        # Aggressive-flow regime: cross-asset mean ewm-smoothed signed taker imbalance.
+        ofi_cols: list[pd.Series] = []
+        for sym in symbols:
+            of = fs.order_flow(sym)
+            if of.empty or "taker_buy_ratio" not in of.columns:
+                continue
+            imb = (of["taker_buy_ratio"] - 0.5).ewm(span=3, min_periods=2).mean().rename(sym)
+            ofi_cols.append(imb)
+        cols["order_flow_imbalance"] = (
+            pd.concat(ofi_cols, axis=1).mean(axis=1) if ofi_cols else pd.Series(dtype=float)
+        )
+
+    if "cross_asset_corr" in extra_features:
+        # Cross-book systemic co-movement (contagion regime): mean off-diagonal of the
+        # 63d rolling pairwise correlation matrix of daily log returns. High = assets
+        # move together (stress / de-risking); low = idiosyncratic / healthy. This is
+        # the one axis none of the existing emissions capture (correlation STRUCTURE).
+        # Price-only -> full history; market-wide scalar (no XS-mean). Causal: trailing
+        # window through t, NaN-aware so pre-2021 it averages over the assets that exist.
+        rets = fs.log_returns_panel(horizon=1)
+        w = 63
+        rc = rets.rolling(w, min_periods=w // 2).corr()
+
+        def _mean_offdiag(block: pd.DataFrame) -> float:
+            a = block.to_numpy()
+            m = a.shape[0]
+            off = a[~np.eye(m, dtype=bool)]
+            off = off[np.isfinite(off)]
+            return float(off.mean()) if off.size else np.nan
+
+        cols["cross_asset_corr"] = rc.groupby(level=0).apply(_mean_offdiag)
+
+    if "vix_stress" in extra_features:
+        # Macro stress framing (TradFi fear surprise): log(VIX / EWM(VIX, 21)) — same
+        # innovation form as the crypto apmem vol-surprise but from an ORTHOGONAL source
+        # (equity-vol / risk-off). VIX is weekday-only; reindex onto the 24/7 crypto
+        # clock and forward-fill (causal: weekend/holiday = last known close, never a
+        # future value; limit=5 bridges weekends/holidays without staling indefinitely).
+        vix = fs.vix()
+        crypto_idx = fs.log_returns_panel(horizon=1).index
+        if vix.empty:
+            cols["vix_stress"] = pd.Series(dtype=float)
+        else:
+            vix_innov = np.log(
+                (vix / vix.ewm(span=21, min_periods=10).mean()).clip(lower=1e-6)
+            )
+            cols["vix_stress"] = vix_innov.reindex(crypto_idx).ffill(limit=5)
+
+    return pd.DataFrame(cols).dropna()
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +321,7 @@ class RegimeHMM:
         means_prior: float = 0.0,     # standardized features -> 0 mean prior
         means_weight: float = 1e-3,   # weak prior on means (don't over-shrink)
         sticky_kappa: float = 10.0,   # extra Dirichlet pseudo-counts on self-transitions
+        pca_components: int | None = None,  # if set, per-fold PCA reduces emissions to k PCs
     ) -> None:
         self.n_states = n_states
         self.n_restarts = n_restarts
@@ -239,6 +335,7 @@ class RegimeHMM:
         self.means_prior = means_prior
         self.means_weight = means_weight
         self.sticky_kappa = sticky_kappa
+        self.pca_components = pca_components
         self._last_params: dict | None = None
 
     # ------------------------------------------------------------------
@@ -312,12 +409,23 @@ class RegimeHMM:
             train_start = refit_idx - self.window_days
             # Standardize using full training window statistics (no lookahead).
             X_train_full = self._standardize(features.iloc[train_start:refit_idx].values)
+            # Optional per-fold PCA: fit on the standardized TRAIN window ONLY (causal),
+            # reducing the emissions to k orthogonal PCs — a better match for the
+            # diagonal-covariance HMM than correlated hand-built features. The fitted
+            # loadings transform the prediction block below. In PC space the named-feature
+            # labeling no longer applies, so fall back to variance-sort (feature_names=None).
+            pca = None
+            fit_feature_names = feature_names
+            if self.pca_components is not None:
+                pca = PCA(n_components=self.pca_components, random_state=0)
+                X_train_full = pca.fit_transform(X_train_full)
+                fit_feature_names = None
             # Thin to every thin_factor-th observation for EM fitting.
             # Reduces autocorrelation in the observation sequence; EM convergence
             # assumes approximately i.i.d. observations within each state.
             X_train = X_train_full[:: self.thin_factor]
 
-            new_model = self._fit_single(X_train, feature_names=feature_names)
+            new_model = self._fit_single(X_train, feature_names=fit_feature_names)
             if new_model is None:
                 model = accepted_model  # fall back to last valid model
             elif accepted_model is not None and not self._post_refit_sanity_checks(
@@ -361,6 +469,8 @@ class RegimeHMM:
                 X_pred,
                 features.iloc[train_start:refit_idx].values,
             )
+            if pca is not None:
+                X_pred_std = pca.transform(X_pred_std)
 
             try:
                 with warnings.catch_warnings():

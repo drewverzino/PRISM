@@ -46,13 +46,38 @@ from src.regime.rule_based import _compute_adx
 from src.validation.bootstrap_ci import sharpe_bootstrap_ci
 from src.validation.cpcv import run_cpcv
 from src.validation.regime_stability import regime_stability_test
-from src.validation.walk_forward import run_walk_forward_cv
+from src.validation.walk_forward import run_walk_forward_cv, DEFAULT_FOLDS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("cost_reval")
 
 START, END = "2019-11-01", "2026-06-26"
 BASELINE = DB_PATH.parent / "prism.db.pre_lake_baseline"
+
+# Extended WFCV folds: the default 3 (2022/23/24) PLUS 2025 (full year) and 2026 (H1,
+# partial — ends at the ~2026-06 data boundary) to use ALL available OOS data. More
+# folds = more OOS power for the near-null assessment. Pass via --extended-folds.
+EXTENDED_FOLDS = list(DEFAULT_FOLDS) + [
+    ("2020-01-01", "2024-12-31", "2025-01-01", "2025-12-31"),
+    ("2020-01-01", "2025-12-31", "2026-01-01", "2026-06-30"),
+]
+
+# Quarterly rolling WFCV folds over 2024-2026 (expanding-window train) to pinpoint the
+# TIMING of the 2026-H1 failure: isolated quarter(s) vs a sustained break. Per-quarter
+# annualized Sharpe is noisy (~13 weekly obs) — read oos_cagr for the per-quarter
+# direction (sign = made/lost money). Pass via --quarterly.
+QUARTERLY_FOLDS = [
+    ("2020-01-01", "2023-12-31", "2024-01-01", "2024-03-31"),
+    ("2020-01-01", "2024-03-31", "2024-04-01", "2024-06-30"),
+    ("2020-01-01", "2024-06-30", "2024-07-01", "2024-09-30"),
+    ("2020-01-01", "2024-09-30", "2024-10-01", "2024-12-31"),
+    ("2020-01-01", "2024-12-31", "2025-01-01", "2025-03-31"),
+    ("2020-01-01", "2025-03-31", "2025-04-01", "2025-06-30"),
+    ("2020-01-01", "2025-06-30", "2025-07-01", "2025-09-30"),
+    ("2020-01-01", "2025-09-30", "2025-10-01", "2025-12-31"),
+    ("2020-01-01", "2025-12-31", "2026-01-01", "2026-03-31"),
+    ("2020-01-01", "2026-03-31", "2026-04-01", "2026-06-30"),
+]
 
 CELLS = {
     "A_old_flat": {"db": str(BASELINE), "label": "A: old data, flat cost",
@@ -62,6 +87,53 @@ CELLS = {
     "C_new_emp10mm": {"db": str(DB_PATH), "label": "C: new data, empirical @ $10MM + 10%ADV cap",
                       "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
                              "participation_cap": 0.10}},
+    "C_realized": {"db": str(DB_PATH),
+                   "label": "C+RV: new data, empirical @ $10MM, realized vol",
+                   "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                          "participation_cap": 0.10, "vol_estimator": "realized"}},
+    "C_rv_regime": {"db": str(DB_PATH),
+                    "label": "C+RVregime: new data, empirical @ $10MM, RV HMM emission",
+                    "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                           "participation_cap": 0.10, "hmm_vol_feature": "realized"}},
+    "C_micro_regime": {"db": str(DB_PATH),
+                       "label": "C+micro: empirical @ $10MM, vol_of_vol+order_flow HMM emissions",
+                       "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                              "participation_cap": 0.10,
+                              "hmm_extra_features": ("vol_of_vol", "order_flow_imbalance")}},
+    "C_micro_xbook": {"db": str(DB_PATH),
+                      "label": "C+micro+xbook: empirical @ $10MM, +cross_asset_corr emission",
+                      "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                             "participation_cap": 0.10,
+                             "hmm_extra_features": ("vol_of_vol", "order_flow_imbalance",
+                                                    "cross_asset_corr")}},
+    # Requested-name aliases (identical kw to C_micro_xbook / C_micro_vix). The task
+    # spec names these C_corr_regime / C_vix_regime; each adds ONE orthogonal emission
+    # on top of the C_micro_regime base (vol_of_vol + order_flow_imbalance).
+    "C_corr_regime": {"db": str(DB_PATH),
+                      "label": "C_corr_regime: C_micro base + cross_asset_corr emission",
+                      "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                             "participation_cap": 0.10,
+                             "hmm_extra_features": ("vol_of_vol", "order_flow_imbalance",
+                                                    "cross_asset_corr")}},
+    "C_vix_regime": {"db": str(DB_PATH),
+                     "label": "C_vix_regime: C_micro base + vix_stress macro emission",
+                     "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                            "participation_cap": 0.10,
+                            "hmm_extra_features": ("vol_of_vol", "order_flow_imbalance",
+                                                   "vix_stress")}},
+    "C_micro_vix": {"db": str(DB_PATH),
+                    "label": "C+micro+vix: empirical @ $10MM, +vix_stress macro emission",
+                    "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                           "participation_cap": 0.10,
+                           "hmm_extra_features": ("vol_of_vol", "order_flow_imbalance",
+                                                  "vix_stress")}},
+    "C_micro_pca": {"db": str(DB_PATH),
+                    "label": "C+PCA: empirical @ $10MM, base5+4extras -> 5 PCs (per-fold PCA)",
+                    "kw": {"cost_model": "empirical", "cost_nav": 10_000_000,
+                           "participation_cap": 0.10,
+                           "hmm_extra_features": ("vol_of_vol", "order_flow_imbalance",
+                                                  "cross_asset_corr", "vix_stress"),
+                           "hmm_pca_components": 5}},
 }
 
 
@@ -97,7 +169,7 @@ def _btc_bh_sharpe(fs: FeatureStore) -> float:
     return float(wk.mean() / (wk.std() + 1e-12) * np.sqrt(52))
 
 
-def run_cell(cell_id: str, cell: dict) -> dict:
+def run_cell(cell_id: str, cell: dict, folds=None) -> dict:
     db = cell["db"]
     out: dict = {"id": cell_id, "label": cell["label"], "db": db, "kw": cell["kw"]}
     if not Path(db).exists():
@@ -146,7 +218,7 @@ def run_cell(cell_id: str, cell: dict) -> dict:
 
     # Walk-forward CV: builds its own FeatureStore per fold; parallel=False = memory-safe.
     log.info("cell %s: walk-forward CV (parallel=False)...", cell_id)
-    wf = run_walk_forward_cv(db, DEFAULT_SYMBOLS, base_kwargs=cell["kw"], parallel=False)
+    wf = run_walk_forward_cv(db, DEFAULT_SYMBOLS, folds=folds, base_kwargs=cell["kw"], parallel=False)
     out["wfcv_n_folds"] = len(wf.fold_results)
     out["wfcv_folds_positive"] = int(sum(1 for f in wf.fold_results if f.oos_sharpe > 0))
     out["wfcv_mean_fold_sharpe"] = wf.mean_fold_sharpe
@@ -183,7 +255,7 @@ def write_markdown(results: list[dict], path: Path) -> None:
         ("WFCV OOS folds + (trust anchor)", "wfcv_folds_positive", "d"),
         ("WFCV OOS mean fold Sharpe", "wfcv_mean_fold_sharpe", ".3f"),
     ]
-    order = ["A_old_flat", "B_new_flat", "C_new_emp10mm"]
+    order = ["A_old_flat", "B_new_flat", "C_new_emp10mm", "C_realized", "C_rv_regime", "C_micro_regime", "C_corr_regime", "C_vix_regime", "C_micro_xbook", "C_micro_vix", "C_micro_pca"]
     present = [cid for cid in order if cid in by_id]
     lines = ["# PRISM Cost Re-Validation — Before/After", "",
              "_Generated by scripts/run_cost_revalidation.py. Net-of-cost, in-sample"
@@ -216,6 +288,8 @@ def main() -> int:
                     choices=list(CELLS), help="subset of cells to run")
     ap.add_argument("--out-json", default="docs/presentation/2026-06-27-cost-revalidation.json")
     ap.add_argument("--out-md", default="docs/presentation/2026-06-27-cost-revalidation.md")
+    ap.add_argument("--extended-folds", action="store_true",
+                    help="add 2025 (full) + 2026 (H1) WFCV folds to the default 2022/23/24")
     args = ap.parse_args()
 
     if args.dry_run:
@@ -225,10 +299,13 @@ def main() -> int:
         return 0
 
     results = []
+    _folds = EXTENDED_FOLDS if args.extended_folds else None
+    if _folds:
+        log.info("WFCV using EXTENDED folds (5): 2022/23/24/25/26-H1")
     for cid in args.cells:                       # SEQUENTIAL — one heavy backtest at a time
         log.info("=== cell %s ===", cid)
         try:
-            results.append(run_cell(cid, CELLS[cid]))
+            results.append(run_cell(cid, CELLS[cid], folds=_folds))
         except Exception as e:                   # one cell failing must not kill the rest
             log.exception("cell %s FAILED: %s", cid, e)
             results.append({"id": cid, "label": CELLS[cid]["label"], "status": "error",

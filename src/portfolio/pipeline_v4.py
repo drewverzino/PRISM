@@ -33,7 +33,7 @@ from src.signals.books.tf import TFBook
 from src.signals.books.ct import CTBook
 from src.signals.books.fc import FCBook
 from src.regime.rule_based import RuleBasedClassifier
-from src.regime.hmm import RegimeHMM, build_hmm_features
+from src.regime.hmm import RegimeHMM, build_hmm_features, _KNOWN_EXTRA_EMISSIONS
 from src.regime.blender import RegimeBlender
 from src.regime.bocpd import compute_bocpd
 from src.portfolio.combiner import (
@@ -157,6 +157,17 @@ def run_v4_pipeline(
     dd_floor: float = 0.10,
     stop_loss_sigma: float = 3.0,
     base_vol_target: float = 0.26,
+    vol_estimator: str = "parkinson",   # "parkinson" (default, bit-exact) | "realized"
+    #   Selects the per-asset SIZING vol estimator only (denominator of vol targeting +
+    #   RiskManager stop-loss). "realized" uses the 5m realized-vol table (252-rescaled).
+    #   Conviction / HMM / rule-based / book signals stay on Parkinson (Phase-1 scope).
+    hmm_vol_feature: str = "parkinson",   # "parkinson" (default, bit-exact) | "realized"
+    #   Selects the HMM APMEM vol-innovation emission source. Independent of vol_estimator
+    #   (sizing). "realized" uses the 5m RV table. Daily mode only (weekly is golden).
+    hmm_extra_features: tuple[str, ...] = (),   # extra HMM emissions (Phase 2b)
+    #   e.g. ("vol_of_vol", "order_flow_imbalance"). Default () = bit-exact. Daily only.
+    hmm_pca_components: Optional[int] = None,   # if set, per-fold PCA reduces the HMM
+    #   emissions to k orthogonal PCs (causal, train-only fit). None = no PCA. Daily only.
     ic_curation_threshold: float = 0.08,
     min_active_assets: int = 1,  # WS0 graceful-degradation: hold cash if fewer
     #   than this many assets carry a position (no-op at 1; raise to ~3 to protect
@@ -231,6 +242,42 @@ def run_v4_pipeline(
             "cost_model='empirical' is supported in daily mode only "
             "(enable_daily_mode=True). Weekly mode stays flat/golden."
         )
+    if vol_estimator not in ("parkinson", "realized"):
+        raise ValueError(
+            f"vol_estimator must be 'parkinson' or 'realized', got {vol_estimator!r}"
+        )
+    if vol_estimator == "realized" and not enable_daily_mode:
+        raise ValueError(
+            "vol_estimator='realized' is supported in daily mode only "
+            "(enable_daily_mode=True); weekly mode stays on Parkinson/golden."
+        )
+    if hmm_vol_feature not in ("parkinson", "realized"):
+        raise ValueError(
+            f"hmm_vol_feature must be 'parkinson' or 'realized', got {hmm_vol_feature!r}"
+        )
+    if hmm_vol_feature == "realized" and not enable_daily_mode:
+        raise ValueError(
+            "hmm_vol_feature='realized' is supported in daily mode only "
+            "(enable_daily_mode=True); weekly mode stays golden."
+        )
+    for _ef in hmm_extra_features:
+        if _ef not in _KNOWN_EXTRA_EMISSIONS:
+            raise ValueError(
+                f"hmm_extra_features entries must be in {_KNOWN_EXTRA_EMISSIONS}, got {_ef!r}"
+            )
+    if hmm_extra_features and not enable_daily_mode:
+        raise ValueError(
+            "hmm_extra_features is supported in daily mode only (weekly is golden)."
+        )
+    if hmm_pca_components is not None:
+        if not isinstance(hmm_pca_components, int) or hmm_pca_components < 1:
+            raise ValueError(
+                f"hmm_pca_components must be a positive int, got {hmm_pca_components!r}"
+            )
+        if not enable_daily_mode:
+            raise ValueError(
+                "hmm_pca_components is supported in daily mode only (weekly is golden)."
+            )
     if enable_daily_mode:
         return _run_daily_mode(
             fs, symbols,
@@ -243,6 +290,10 @@ def run_v4_pipeline(
             dd_floor=dd_floor,
             stop_loss_sigma=stop_loss_sigma,
             base_vol_target=base_vol_target,
+            vol_estimator=vol_estimator,
+            hmm_vol_feature=hmm_vol_feature,
+            hmm_extra_features=hmm_extra_features,
+            hmm_pca_components=hmm_pca_components,
             ic_curation_threshold=ic_curation_threshold,
             min_active_assets=min_active_assets,
             enable_risk_manager=enable_risk_manager,
@@ -784,6 +835,10 @@ def _run_daily_mode(
     dd_floor: float,
     stop_loss_sigma: float,
     base_vol_target: float,
+    vol_estimator: str = "parkinson",
+    hmm_vol_feature: str = "parkinson",
+    hmm_extra_features: tuple[str, ...] = (),
+    hmm_pca_components: Optional[int] = None,
     ic_curation_threshold: float,
     min_active_assets: int,
     enable_risk_manager: bool,
@@ -915,8 +970,12 @@ def _run_daily_mode(
             blended_posterior = blended_posterior.bfill()
         else:
             rule_states = RuleBasedClassifier().compute(fs)
-            features = build_hmm_features(fs)
-            _, hmm_post, hmm_trans = RegimeHMM(n_restarts=20, n_restarts_subsequent=8).fit_predict(features)
+            features = build_hmm_features(
+                fs, vol_feature=hmm_vol_feature, extra_features=hmm_extra_features
+            )
+            _, hmm_post, hmm_trans = RegimeHMM(
+                n_restarts=20, n_restarts_subsequent=8, pca_components=hmm_pca_components
+            ).fit_predict(features)
             blended_posterior = RegimeBlender().blend_v4(
                 rule_states, hmm_post.reindex(rule_states.index),
                 transition_probs=hmm_trans.reindex(rule_states.index),
@@ -1004,9 +1063,19 @@ def _run_daily_mode(
     # would have returned a 0.5 fallback for that symbol. Using per-symbol
     # series with their native (ragged) indices preserves weekly-mode
     # semantics exactly.
-    parkinson_21d_series: dict[str, pd.Series] = {
-        sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
-    }
+    # vol_estimator selects the per-asset SIZING vol at this single chokepoint;
+    # both vol_t (sizing denominator) and the RiskManager stop-loss vol below
+    # consume this dict, so the swap stays consistent. Per-symbol series (NOT a
+    # DataFrame) preserves the ragged-index / dt-membership semantics the 0.5
+    # fallback relies on (see the comment above).
+    if vol_estimator == "realized":
+        sizing_vol_series: dict[str, pd.Series] = {
+            sym: fs.realized_vol(sym, 21) for sym in trading_symbols
+        }
+    else:  # "parkinson" — default, bit-exact with pre-flag behavior
+        sizing_vol_series = {
+            sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
+        }
 
     _N_FULL = len(symbols)
     _N_TRADE = len(trading_symbols)
@@ -1157,8 +1226,8 @@ def _run_daily_mode(
             # during its 21-day burn-in from 2020-04-10 to 2020-04-30).
             vol_t = pd.Series({
                 sym: (
-                    parkinson_21d_series[sym].reindex([dt]).iloc[0]
-                    if dt in parkinson_21d_series[sym].index else 0.5
+                    sizing_vol_series[sym].reindex([dt]).iloc[0]
+                    if dt in sizing_vol_series[sym].index else 0.5
                 )
                 for sym in eligible_t
             })
@@ -1298,8 +1367,8 @@ def _run_daily_mode(
             # to compute a threshold.
             realized_vol_today = pd.Series({
                 sym: (
-                    parkinson_21d_series[sym].reindex([dt]).iloc[0]
-                    if dt in parkinson_21d_series[sym].index else 0.5
+                    sizing_vol_series[sym].reindex([dt]).iloc[0]
+                    if dt in sizing_vol_series[sym].index else 0.5
                 )
                 for sym in trading_symbols
             }).fillna(0.5)

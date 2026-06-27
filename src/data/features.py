@@ -276,6 +276,25 @@ class FeatureStore:
             )
         return self._cache[key]  # type: ignore[return-value]
 
+    def order_flow(self, symbol: str) -> pd.DataFrame:
+        """Daily order-flow for *symbol* (taker_buy_ratio, net_taker_base, quote_volume).
+
+        From the 5m-derived ``order_flow`` table. ``taker_buy_ratio`` in [0,1] is the
+        daily aggressor balance; ``net_taker_base`` is the daily CVD increment.
+        """
+        key = f"order_flow_{symbol}"
+        if key not in self._cache:
+            df = self._store.query(
+                "order_flow", symbol=symbol, start=self._start, end=self._end
+            )
+            cols = ["taker_buy_ratio", "net_taker_base", "quote_volume"]
+            self._cache[key] = (
+                df[cols]
+                if not df.empty
+                else pd.DataFrame(dtype=float, columns=cols)
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
     def long_short_ratio(self, symbol: str) -> pd.Series:
         """Daily long/short account ratio for *symbol* (column: ratio)."""
         key = f"long_short_ratio_{symbol}"
@@ -709,6 +728,55 @@ class FeatureStore:
             self._bulk_load_ohlcv()  # parkinson_vol needs high/low from ohlcv
             self._cache[key] = pd.DataFrame(
                 {sym: self.parkinson_vol(sym, window) for sym in self._symbols}
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def realized_vol(self, symbol: str, window: int = 21) -> pd.Series:
+        """Annualized 5-minute realized volatility for *symbol*, on the 252 clock.
+
+        Reads the precomputed ``realized_vol`` table (``rv_5m`` =
+        ``sqrt(mean(daily realized variance, 21d) * 365)``; Andersen-Bollerslev RV
+        from 5-minute log returns — see ``src/data/lake/refine.py``). The stored
+        value is annualized on the 365-day crypto clock; this accessor rescales by
+        ``sqrt(252/365)`` so it is a drop-in, leverage-neutral replacement for
+        ``parkinson_vol`` (which annualizes on 252). Where ``rv_5m`` is missing for
+        a ``(symbol, date)``, falls back to Parkinson vol so the series has no extra
+        gaps beyond Parkinson's own warm-up.
+
+        Only ``window == 21`` is supported: ``rv_5m`` is already a 21-day rolling
+        annualized vol; other windows would require re-rolling the raw daily
+        variance, which is not stored. Fail fast rather than silently return 21d.
+        """
+        if window != 21:
+            raise NotImplementedError(
+                "realized_vol supports window=21 only (the precomputed rv_5m series); "
+                f"got window={window}. Extend src/data/lake/refine.py for other windows."
+            )
+        key = f"realized_vol_{symbol}_{window}"
+        if key not in self._cache:
+            pk = self.parkinson_vol(symbol, window)  # fallback + warm-up semantics
+            df = self._store.query(
+                "realized_vol", symbol=symbol, start=self._start, end=self._end
+            )
+            if df.empty or "rv_5m" not in df.columns:
+                out = pk
+            else:
+                rv = df["rv_5m"].astype(float) * np.sqrt(252.0 / 365.0)
+                out = rv.combine_first(pk)  # rv where present, parkinson where gapped
+            self._cache[key] = out.rename("realized_vol")
+        return self._cache[key]  # type: ignore[return-value]
+
+    def realized_vol_panel(self, window: int = 21) -> pd.DataFrame:
+        """Wide realized-vol DataFrame: rows=dates, columns=symbols.
+
+        Mirrors ``parkinson_vol_panel``; cached per window. Parkinson fallback
+        inside ``realized_vol`` needs OHLCV, so pre-warm it.
+        """
+        key = f"_realized_vol_panel_{window}"
+        if key not in self._cache:
+            self._bulk_load_ohlcv()
+            self._cache[key] = pd.DataFrame(
+                {sym: self.realized_vol(sym, window) for sym in self._symbols}
             )
         return self._cache[key]  # type: ignore[return-value]
 

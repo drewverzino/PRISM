@@ -417,6 +417,132 @@ class TestDailyMode:
 
 
 # ---------------------------------------------------------------------------
+# vol_estimator flag (Phase 0/1a) — "parkinson" (default) | "realized"
+# ---------------------------------------------------------------------------
+
+def test_vol_estimator_rejects_invalid_value():
+    """vol_estimator must be 'parkinson' or 'realized' (validated before data access)."""
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="vol_estimator"):
+        run_v4_pipeline(fs, ["BTC"], vol_estimator="bogus")
+
+
+def test_vol_estimator_realized_requires_daily_mode():
+    """'realized' is daily-mode only; weekly mode stays on Parkinson/golden."""
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="daily mode"):
+        run_v4_pipeline(fs, ["BTC"], vol_estimator="realized", enable_daily_mode=False)
+
+
+@pytest.mark.integration
+def test_realized_estimator_runs_and_differs_from_parkinson(is_window_fs):
+    """vol_estimator='realized' runs the true-sim daily mode and shifts results.
+
+    Confirms the swap is wired end-to-end: same length/index as the parkinson
+    default, but different values (the estimator actually changed sizing).
+    """
+    base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))                # parkinson default
+    rv = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), vol_estimator="realized")
+    assert rv.weekly_returns is not None and not rv.weekly_returns.dropna().empty
+    assert len(rv.weekly_returns) == len(base.weekly_returns)
+    assert not np.allclose(
+        rv.weekly_returns.fillna(0).values, base.weekly_returns.fillna(0).values
+    )
+
+
+# ---------------------------------------------------------------------------
+# hmm_vol_feature flag (Phase 2a) — "parkinson" (default) | "realized" HMM emission
+# ---------------------------------------------------------------------------
+
+def test_hmm_vol_feature_rejects_invalid_value():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="hmm_vol_feature"):
+        run_v4_pipeline(fs, ["BTC"], hmm_vol_feature="bogus")
+
+
+def test_hmm_vol_feature_realized_requires_daily_mode():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="daily mode"):
+        run_v4_pipeline(fs, ["BTC"], hmm_vol_feature="realized", enable_daily_mode=False)
+
+
+@pytest.mark.integration
+def test_hmm_realized_emission_runs_and_differs(is_window_fs):
+    """hmm_vol_feature='realized' runs daily mode and shifts the regime-routed result."""
+    base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))                  # parkinson emission
+    rv = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), hmm_vol_feature="realized")
+    assert rv.weekly_returns is not None and not rv.weekly_returns.dropna().empty
+    assert len(rv.weekly_returns) == len(base.weekly_returns)
+    assert not np.allclose(
+        rv.weekly_returns.fillna(0).values, base.weekly_returns.fillna(0).values
+    )
+
+
+# ---------------------------------------------------------------------------
+# hmm_extra_features flag (Phase 2b) — microstructure HMM emissions
+# ---------------------------------------------------------------------------
+
+def test_hmm_extra_features_rejects_unknown():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="hmm_extra_features"):
+        run_v4_pipeline(fs, ["BTC"], hmm_extra_features=("bogus",))
+
+
+@pytest.mark.integration
+def test_hmm_extra_features_run_diff_and_orthogonal(is_window_fs):
+    """Extra emissions run end-to-end, shift results, and pass |corr|<0.70 orthogonality."""
+    from src.regime.hmm import build_hmm_features, _KNOWN_EXTRA_EMISSIONS
+    EXTRAS = _KNOWN_EXTRA_EMISSIONS
+    base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))
+    ext = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), hmm_extra_features=EXTRAS)
+    assert len(ext.weekly_returns) == len(base.weekly_returns)
+    assert not np.allclose(ext.weekly_returns.fillna(0).values,
+                           base.weekly_returns.fillna(0).values)
+    # Orthogonality gate (spec §7.2): each new emission |corr| < 0.70 vs the existing 5
+    # AND vs every other new emission.
+    feats = build_hmm_features(is_window_fs, extra_features=EXTRAS)
+    corr = feats.corr().abs()
+    base_cols = ["apmem_innovation", "autocorr_lag5", "xs_dispersion",
+                 "funding_level", "signed_breadth"]
+    for new in EXTRAS:
+        assert corr.loc[new, base_cols].max() < 0.70, (
+            f"{new} fails orthogonality vs base: max|corr|={corr.loc[new, base_cols].max():.3f}"
+        )
+        others = [e for e in EXTRAS if e != new]
+        assert corr.loc[new, others].max() < 0.70, (
+            f"{new} fails orthogonality vs extras: max|corr|={corr.loc[new, others].max():.3f}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# hmm_pca_components (per-fold PCA dimension reduction of HMM emissions)
+# ---------------------------------------------------------------------------
+
+def test_hmm_pca_components_rejects_invalid():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="hmm_pca_components"):
+        run_v4_pipeline(fs, ["BTC"], hmm_pca_components=0)
+
+
+def test_hmm_pca_components_requires_daily_mode():
+    fs = FeatureStore(DataStore(":memory:"), ["BTC"], "2024-01-01", "2024-02-01")
+    with pytest.raises(ValueError, match="daily mode"):
+        run_v4_pipeline(fs, ["BTC"], hmm_pca_components=3, enable_daily_mode=False)
+
+
+@pytest.mark.integration
+def test_hmm_pca_runs_end_to_end(is_window_fs):
+    """Per-fold PCA over the base5+4-extras panel runs the true-sim daily mode."""
+    res = run_v4_pipeline(
+        is_window_fs, list(DEFAULT_SYMBOLS),
+        hmm_extra_features=("vol_of_vol", "order_flow_imbalance",
+                            "cross_asset_corr", "vix_stress"),
+        hmm_pca_components=5,
+    )
+    assert res.weekly_returns is not None and not res.weekly_returns.dropna().empty
+
+
+# ---------------------------------------------------------------------------
 # S31 Track 1 — stop_loss_sigma plumbing tests
 # ---------------------------------------------------------------------------
 

@@ -380,6 +380,12 @@ uv run python -m src live status
 #   monitor status   -> uv run python -m src live status
 # Scheduled wrappers: scripts/scheduled/mac_weekly.sh, scripts/scheduled/mac_daily.sh
 
+# --- Full backtest simulation (true day-by-day NAV sim) ---
+# The canonical sim is run_v4_pipeline daily-mode (combined_e2_bv26); the seminar
+# battery (analysis/seminar/) is the read-only consumer. There is no
+# analysis/full_simulation/run_simulation.py (removed). Cost/gate revalidation:
+uv run python scripts/run_cost_revalidation.py --dry-run   # show the validation plan
+
 # --- Autoresearch (overnight mode) ---
 # Tiered evaluation
 uv run python autoresearch/evaluate.py              # Tier 1: IC + correlation (every experiment)
