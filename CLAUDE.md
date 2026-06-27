@@ -613,24 +613,30 @@ max 30% gross notional per asset, max 2.0× gross leverage.
 
 ### Validation layer (`src/validation/`)
 
-- `cpcv.py` — Combinatorial Purged Cross-Validation: N=6 groups, k=2 test,
-  purge=1wk, embargo=2wk. Generates C(6,2)=15 train-test combinations.
-- `pbo.py` — Probability of backtest overfitting via CSCV with S=8 submatrices.
-  **Pass threshold: PBO < 0.30** (conservative vs. standard 0.50 from López de Prado 2018).
-  **S31 finding:** combined_e2_bv26 is stuck at PBO=0.375 — a structural floor caused by
-  regime-calendar misalignment in CSCV sampling (2020-2021 bull sub-periods dominate IS
-  ranks and collapse OOS in 2022 bear). 27 experiments across 4 tracks confirmed this
-  cannot be broken by portfolio-layer interventions. The standard threshold (0.50) is passed.
-- `dsr.py` — Deflated Sharpe Ratio. Documents trial count across all configurations.
-  Pass threshold: p-value < 0.05. **Current trial count: ~147 (S31 end). At n=200,
-  combined_e2_bv26 still passes (p=0.016). Do not exceed n=300 without re-checking DSR.**
+> **⚠️ VALIDATION POLICY (2026-06-27): DSR and PBO are RETIRED.** Do not gate on, report
+> pass/fail for, run, or budget "trials" against DSR or PBO. The single trusted measure is
+> the **nested walk-forward OOS** (per-fold retrain, purge + embargo), reported with the fold
+> distribution + bootstrap CI + regime coverage + before/after vs the frozen baseline
+> (`data/prism.db.pre_lake_baseline`). CPCV may be used only as a subsample-stability
+> *descriptor*, never a gate. Rationale: DSR was mis-specified (it used CPCV path-dispersion
+> as the Sharpe standard error) and PBO sat at a structural floor (~0.375) that
+> portfolio-layer changes could not move — both were uninformative. See memory
+> `validation-no-dsr-pbo`.
+
+- `cpcv.py` — Combinatorial Purged Cross-Validation: N=6 groups, k=2 test, purge=1wk,
+  embargo=2wk, C(6,2)=15 combos. **Descriptor only (subsample stability), not a gate.**
+- `pbo.py` — Probability of backtest overfitting (CSCV). **RETIRED — not used as a gate or
+  metric.** (Historical: combined_e2_bv26 sat at a structural PBO floor ~0.375, part of why
+  it was retired.)
+- `dsr.py` — Deflated Sharpe Ratio. **RETIRED — not used.** It was mis-specified (CPCV
+  path-dispersion used as the Sharpe SE); no "trial budget" applies.
 - `regime_stability.py` — 2×2 grid: {low vol / high vol} × {positive / negative trend}.
-  Pass: positive Sharpe in ≥3 of 4 cells. (NOT 4×3 — insufficient sample size.)
+  Pass: positive Sharpe in ≥3 of 4 cells. Retained as a supporting descriptor.
 - `holdout.py` — Final holdout evaluation. **Touch exactly once. See rules below.**
-- `walk_forward.py` — **Planned for S32.** Sequential expanding-window CV (3 folds:
-  test 2022, 2023, 2024). Always tests after training — avoids artificial cross-regime
-  CSCV pairs. Supplementary gate; does not replace PBO. Pass criterion: all 3 folds
-  positive OOS Sharpe AND mean OOS Sharpe > 0.50. See `autoresearch/prompts/session32_walk_forward_cv.md`.
+- `walk_forward.py` — **The trust anchor.** Nested / expanding-window walk-forward with
+  per-fold retrain + purge/embargo; always tests after training (avoids artificial
+  cross-regime CSCV pairs). Report the fold OOS distribution (+ bootstrap CI, regime
+  coverage) vs the frozen baseline. This is the gate that replaced DSR/PBO.
 
 ### Persistence (`src/db/`)
 - `signal_db.py` — Book and signal validation results CRUD
@@ -877,8 +883,8 @@ response is NOT to change the weights. It is to investigate why — likely a dat
 or signal construction issue, or a period-specific artifact.
 
 The weights exist to prevent the validation framework from treating them as free
-parameters and deflating the DSR accordingly. Changing them based on backtest results
-destroys this protection.
+parameters (which would inflate overfitting risk and weaken the walk-forward OOS estimate).
+Changing them based on backtest results destroys this protection.
 
 If there is strong theoretical reason to change a weight, amend the spec document first,
 document the rationale, then update the code. Never change weights based on IS results.
@@ -897,10 +903,10 @@ You must not:
 
 When `uv run python -m src report holdout` is called, log the date, the person
 requesting it, and the result. This can only happen after:
-1. CPCV gate passed (PBO < 0.30)
-2. DSR gate passed with documented trial count
-3. Paper trading running for ≥ 4 weeks
-4. Template weights frozen and committed
+1. Nested walk-forward OOS gate passed (positive, stable across folds vs the frozen baseline)
+2. Paper trading running for ≥ 4 weeks
+3. Template weights frozen and committed
+(DSR and PBO gates are RETIRED — see the Validation-layer policy banner.)
 
 If the holdout is run prematurely, note explicitly that the holdout result is
 contaminated and cannot be used as the final honest OOS estimate.
@@ -936,11 +942,11 @@ With 200 weekly IS observations (4 years × 52 weeks × 80% IS pool):
 
 - Minimum detectable annualized Sharpe ≈ 1.0 at 80% power, α=0.05
 - Strategies with annualized Sharpe 0.5–0.7 are statistically indistinguishable from noise
-- A single backtest path means essentially nothing — always report the CPCV distribution
-- PBO < 0.30 can fail for two distinct reasons: (a) the strategy is overfit, OR (b) the
-  IS/OOS regime composition differs structurally (e.g. bull IS vs bear OOS). These require
-  different responses. Diagnose the cause before concluding the strategy is overfit.
-  PRISM's PBO=0.375 is structural reason (b) — confirmed by S31 per-book CPCV decomposition.
+- A single backtest path means essentially nothing — always report the **walk-forward OOS
+  fold distribution** (+ bootstrap CI), not a point estimate
+- Weak OOS can stem from (a) genuine overfit OR (b) structural IS/OOS regime composition
+  differences (bull IS vs bear OOS). Diagnose the cause via per-fold/regime decomposition
+  before concluding overfit. (DSR/PBO are retired — see the Validation-layer policy banner.)
 
 This is not a reason to abandon rigor — it is a reason to fix parameters from literature,
 minimize the trial count, and be appropriately skeptical of strong results.
@@ -987,7 +993,7 @@ minimize the trial count, and be appropriately skeptical of strong results.
 | "The holdout shows..." | Verify it was only touched once (Rule 7) |
 | "Typically, funding rates are around..." | Direct to actual data files |
 | "This is clearly profitable" | Red flag — run full checklist |
-| "Let me just try one more parameter" | Count the trials; check DSR trial count budget |
+| "Let me just try one more parameter" | Stop — validate on the walk-forward OOS, don't over-search |
 | "The signal works better with X days" | Verify this was not found by optimization |
 
 ---
