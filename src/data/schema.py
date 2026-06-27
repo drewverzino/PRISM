@@ -45,6 +45,7 @@ ALL_TABLES: list[str] = [
     "stablecoin_supply",
     "crypto_macro",
     "book_depth",
+    "spread_estimate",
 ]
 
 _SCHEMA_SQL: str = """
@@ -330,6 +331,20 @@ CREATE TABLE IF NOT EXISTS book_depth (
     PRIMARY KEY (symbol, date)
 );
 
+-- Effective bid-ask spread estimates (bps) from OHLC, for realistic cost
+-- modeling. Tick-level L1 history is not freely available (Binance bookTicker
+-- flat files: futures-only, 2023-05..2024-03, then discontinued; ~188MB/day), so
+-- these academic estimators are the principled substitute. Causal (each day uses
+-- only data <= that day), time-varying (widen in stress via high-low ranges).
+CREATE TABLE IF NOT EXISTS spread_estimate (
+    symbol        TEXT    NOT NULL,
+    date          TEXT    NOT NULL,
+    cs_spread_bps REAL,               -- Corwin-Schultz (2012)
+    ar_spread_bps REAL,               -- Abdi-Ranaldo (2017)
+    source        TEXT    NOT NULL DEFAULT 'estimator',
+    PRIMARY KEY (symbol, date)
+);
+
 -- ---------------------------------------------------------------------------
 -- Backfill audit log
 -- ---------------------------------------------------------------------------
@@ -372,6 +387,7 @@ CREATE INDEX IF NOT EXISTS idx_flow_date ON exchange_flow(date);
 CREATE INDEX IF NOT EXISTS idx_orderflow_date ON order_flow(date);
 CREATE INDEX IF NOT EXISTS idx_basis_date ON perp_basis(date);
 CREATE INDEX IF NOT EXISTS idx_bookdepth_date ON book_depth(date);
+CREATE INDEX IF NOT EXISTS idx_spread_date ON spread_estimate(date);
 """
 
 

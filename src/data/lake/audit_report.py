@@ -104,6 +104,14 @@ def generate(
     L.append("- Spot/OI/RV freshness: trailing daily files close the monthly-archive lag — current to ~yesterday.")
     L.append("- Liquidations: deepened from Gate's 2023-10 floor to ~2022-05 (ICP 2021-09) via Coinalyze cross-exchange AGGREGATED data, all 18 assets.")
     L.append("- Macro: FRED `tips_10y` and `recession_prob` deepened to 2010 (API key now set).")
+    L.append("- Microstructure/derived (data layer, not wired to books): `order_flow` (taker imbalance/CVD), "
+             "`perp_basis`, `stablecoin_supply` (2018+), `crypto_macro` (BTC mcap + within-universe dominance + ETH/BTC), "
+             "`book_depth` (order-book imbalance, 2023-06+), `spread_estimate` (Corwin-Schultz + Abdi-Ranaldo from 5m bars).")
+    L.append("\n**Cost-modeling note (real-L1 validation):** Free tick-level L1 (bookTicker) is futures-only, "
+             "2023-05..2024-03, then discontinued. A real-L1 sample shows BTC/ETH *quoted* spreads are ~0.03-0.06 bps "
+             "(negligible). The OHLC spread estimators give 1-10 bps and OVERSTATE the quoted spread ~50x for majors — "
+             "they are an effective-friction/impact proxy (right magnitude + cross-sectional ordering), NOT a quoted-spread "
+             "measurement. Real trading cost for liquid crypto is fee+slippage dominated (the existing COST_BPS basis).")
     L.append("\n**Remaining sparse / not free-fillable (documented, NOT faked):**")
     L.append("- `leverage_ratio`: empty — CoinGlass key is configured but its plan tier returns 'Upgrade plan' on the historical endpoints; needs a CoinGlass plan upgrade.")
     L.append("- On-chain coverage is effectively 11/18 — CoinMetrics community omits sol/avax/near/rune/fil/inj; DOT returns data but is FROZEN at 2022-06 (community series discontinued), so it is unusable for current signals.")
