@@ -370,24 +370,31 @@ class EmpiricalCostModel:
         self.eta = float(eta)
         idx = pd.date_range(start, end, freq="D")
         sigma, adv, half_spread, fee = {}, {}, {}, {}
+
+        def _num_dt(df, col):
+            """df[col] as numeric with a DatetimeIndex (DataStore.query yields a
+            STRING date index — must coerce or .reindex onto a date_range NaNs out)."""
+            if df is None or df.empty or col not in df.columns:
+                return None
+            s = pd.to_numeric(df[col], errors="coerce")
+            s.index = pd.to_datetime(df.index)
+            return s
+
         for sym in self.symbols:
-            rv = store.query("realized_vol", symbol=sym)
-            of = store.query("order_flow", symbol=sym)
-            sp = store.query("spread_estimate", symbol=sym)
-            if rv is not None and not rv.empty:
-                s = pd.to_numeric(rv["rv_5m"], errors="coerce") / math.sqrt(ANNUALIZATION_DAYS)
-                sigma[sym] = s.reindex(idx, method="ffill")
+            rv = _num_dt(store.query("realized_vol", symbol=sym), "rv_5m")
+            of = _num_dt(store.query("order_flow", symbol=sym), "quote_volume")
+            sp = _num_dt(store.query("spread_estimate", symbol=sym), "ar_spread_bps")
+            if rv is not None:
+                sigma[sym] = (rv / math.sqrt(ANNUALIZATION_DAYS)).reindex(idx, method="ffill")
             else:
                 sigma[sym] = pd.Series(float("nan"), index=idx)
-            if of is not None and not of.empty:
-                qv = pd.to_numeric(of["quote_volume"], errors="coerce")
+            if of is not None:
                 # trailing causal mean, then ffill to backtest grid
-                adv[sym] = qv.rolling(adv_window, min_periods=5).mean().reindex(idx, method="ffill")
+                adv[sym] = of.rolling(adv_window, min_periods=5).mean().reindex(idx, method="ffill")
             else:
                 adv[sym] = pd.Series(float("nan"), index=idx)
-            if sp is not None and not sp.empty:
-                hs = 0.5 * pd.to_numeric(sp["ar_spread_bps"], errors="coerce")
-                half_spread[sym] = hs.reindex(idx, method="ffill").fillna(0.0)
+            if sp is not None:
+                half_spread[sym] = (0.5 * sp).reindex(idx, method="ffill").fillna(0.0)
             else:
                 half_spread[sym] = pd.Series(0.0, index=idx)
             fee[sym] = fee_bps(sym)
