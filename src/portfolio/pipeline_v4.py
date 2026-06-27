@@ -1091,6 +1091,18 @@ def _run_daily_mode(
             # so all downstream MTM / cost / weights code keyed on trading_symbols
             # works unchanged.
             target_weights = target_weights.reindex(list(symbols), fill_value=0.0)
+            # --- Participation cap (feasibility at scale) ---
+            # Cap |w_i| so |w_i|*cost_nav <= participation_cap * ADV_i(dt). This is a
+            # FEASIBILITY constraint that alters the realized book at scale (it changes
+            # returns, not just cost) — only active with an empirical model + a cap set.
+            # No-op at retail NAV (10% of $100M ADV >> any position). See
+            # docs/presentation/2026-06-27-cost-capacity-10MM.md.
+            if _emp_cost is not None and participation_cap is not None:
+                max_w = _emp_cost.max_weight_for_participation(dt, participation_cap)
+                for sym in list(target_weights.index):
+                    cap = float(max_w.get(sym, float("inf")))
+                    if pd.notna(cap) and abs(target_weights[sym]) > cap:
+                        target_weights[sym] = float(np.sign(target_weights[sym])) * cap
             pre_gran_nonzero = int((target_weights.abs() > 1e-9).sum())
             # Granularity threshold: match weekly mode's frozen-NAV semantics.
             # Weekly mode uses nav_start ($20k) for the $50 minimum-position

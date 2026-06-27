@@ -710,3 +710,24 @@ def test_empirical_at_10mm_costs_more_than_flat():
         store.close()
     # Invariant: empirical at scale can only LOWER net returns (impact + alt undercosting).
     assert _ann_sharpe(emp.weekly_returns) <= _ann_sharpe(flat.weekly_returns) + 1e-9
+
+
+@_needs_db
+def test_participation_cap_reduces_illiquid_alt_exposure():
+    store = DataStore(DB_PATH)
+    try:
+        fs = FeatureStore(store, DEFAULT_SYMBOLS, "2019-11-01", "2026-06-26")
+        uncapped = run_v4_pipeline(fs, DEFAULT_SYMBOLS, cost_model="empirical",
+                                   cost_nav=10_000_000)
+        fs2 = FeatureStore(store, DEFAULT_SYMBOLS, "2019-11-01", "2026-06-26")
+        capped = run_v4_pipeline(fs2, DEFAULT_SYMBOLS, cost_model="empirical",
+                                 cost_nav=10_000_000, participation_cap=0.10)
+    finally:
+        store.close()
+    # (1) Cap can only REDUCE exposure, never increase it — for every asset.
+    u, c = uncapped.daily_weights, capped.daily_weights
+    for sym in c.columns:
+        assert c[sym].abs().max() <= u[sym].abs().max() + 1e-9, f"{sym} grew under cap"
+    # (2) The cap must actually BIND at $10MM (illiquid alts trimmed): total gross
+    #     leverage is strictly lower under the cap.
+    assert c.abs().sum(axis=1).sum() < u.abs().sum(axis=1).sum() - 1e-6
