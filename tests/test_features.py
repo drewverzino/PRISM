@@ -347,3 +347,42 @@ def test_featurestore_exposes_store(tmp_path):
     fs = FeatureStore(store, ["BTC"], "2022-01-01", "2022-02-01")
     assert fs.store is store
     store.close()
+
+
+# ---------------------------------------------------------------------------
+# realized_vol (5m RV accessor; 252-rescaled, parkinson fallback)
+# ---------------------------------------------------------------------------
+
+def test_realized_vol_rescales_365_to_252(store):
+    """rv_5m is stored on the 365-day clock; the accessor rescales to 252."""
+    dates = pd.date_range("2024-01-01", periods=60, freq="D").strftime("%Y-%m-%d").tolist()
+    rv_df = pd.DataFrame({
+        "symbol": "BTC", "date": dates,
+        "rv_5m": np.full(60, 0.80),      # 80% annualized on the 365 clock
+        "n_bars": 288, "source": "binance_global",
+    })
+    store.upsert("realized_vol", rv_df)
+    fs = FeatureStore(store, ["BTC", "ETH"], "2024-01-01", "2024-03-01")
+    rv = fs.realized_vol("BTC", 21).dropna()
+    assert np.isclose(rv.iloc[-1], 0.80 * np.sqrt(252.0 / 365.0), atol=1e-9)
+
+
+def test_realized_vol_falls_back_to_parkinson_when_missing(store):
+    """No realized_vol rows for ETH -> identical to parkinson_vol."""
+    fs = FeatureStore(store, ["BTC", "ETH"], "2024-01-01", "2024-03-01")
+    rv = fs.realized_vol("ETH", 21)
+    pk = fs.parkinson_vol("ETH", 21)
+    pd.testing.assert_series_equal(rv, pk, check_names=False)
+
+
+def test_realized_vol_rejects_nondefault_window(store):
+    fs = FeatureStore(store, ["BTC"], "2024-01-01", "2024-03-01")
+    with pytest.raises(NotImplementedError):
+        fs.realized_vol("BTC", 30)
+
+
+def test_realized_vol_panel_shape(store):
+    fs = FeatureStore(store, ["BTC", "ETH"], "2024-01-01", "2024-03-01")
+    panel = fs.realized_vol_panel(21)
+    assert list(panel.columns) == ["BTC", "ETH"]
+    assert len(panel) > 0
