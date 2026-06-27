@@ -76,6 +76,33 @@ def test_cost_panel_reconciles_to_turnover_index(daily_res):
 
 
 @_needs_db
+def test_turnover_is_executed_weight_churn_not_signal(daily_res):
+    """turnover_per_rebal is Σ|Δw| of EXECUTED PORTFOLIO WEIGHTS (the weights that
+    drive NAV and pay bps), NOT raw signal-score change.
+
+    Under the default flat-held convention, the per-rebalance turnover must equal
+    the change in the recorded executed weights (`daily_weights`) at each rebal
+    date — bit-exact, except the first (entry-from-cash) rebalance which
+    daily_weights.diff() cannot see (no prior row)."""
+    res = daily_res
+    tpr = res.turnover_per_rebal
+    dw = res.daily_weights.fillna(0.0)
+    dw.index = pd.to_datetime(dw.index)
+
+    weight_churn_at_rebal = dw.diff().abs().sum(axis=1).reindex(tpr.index)
+    # exclude the first (entry) rebalance — daily_weights has no prior row there
+    gap = (tpr.iloc[1:] - weight_churn_at_rebal.iloc[1:]).abs()
+    assert gap.max() < 1e-9, "turnover_per_rebal is not the executed-weight change"
+
+    # And these are SIZED weights (leverage-capped), not raw [-1,1] signals:
+    gross = dw.abs().sum(axis=1)
+    assert gross.max() <= 2.0 + 1e-6, "gross leverage exceeds cap — not executed weights?"
+    # the raw signal aggregate is a different, larger object (signal space)
+    sig = res.net_forecast.abs().sum(axis=1)
+    assert sig.max() > gross.max(), "net_forecast magnitude should exceed sized gross weight"
+
+
+@_needs_db
 def test_emitted_turnover_reflects_drift_correction():
     """Drift MUST flow into the emitted turnover.
 
