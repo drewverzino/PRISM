@@ -37,6 +37,9 @@ ALL_TABLES: list[str] = [
     "options_chain",
     "kraken_funding_rate",
     "kraken_ohlcv",
+    "realized_vol",
+    "addr_active",
+    "exchange_flow",
 ]
 
 _SCHEMA_SQL: str = """
@@ -228,6 +231,41 @@ CREATE TABLE IF NOT EXISTS kraken_ohlcv (
 );
 
 -- ---------------------------------------------------------------------------
+-- Intraday flat-file lake derived tables (Spec #2 — data remediation 2026-06-26)
+-- ---------------------------------------------------------------------------
+
+-- Annualized realized volatility from 5-minute returns (sum of squared 5m log
+-- returns over the UTC day, rolled and annualized on the 365-day crypto clock).
+-- Principled upgrade to Parkinson vol; consumed via FeatureStore.realized_vol().
+CREATE TABLE IF NOT EXISTS realized_vol (
+    symbol  TEXT    NOT NULL,
+    date    TEXT    NOT NULL,
+    rv_5m   REAL    NOT NULL,
+    n_bars  INTEGER NOT NULL,   -- # 5m bars contributing that day (quality flag)
+    source  TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- On-chain active addresses (CoinMetrics community, free 12-asset cohort).
+CREATE TABLE IF NOT EXISTS addr_active (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    active_addresses REAL   NOT NULL,
+    source          TEXT    NOT NULL DEFAULT 'coinmetrics',
+    PRIMARY KEY (symbol, date)
+);
+
+-- On-chain exchange flows (CoinMetrics community, free for BTC/ETH only).
+CREATE TABLE IF NOT EXISTS exchange_flow (
+    symbol       TEXT   NOT NULL,
+    date         TEXT   NOT NULL,
+    flow_in_usd  REAL,
+    flow_out_usd REAL,
+    source       TEXT   NOT NULL DEFAULT 'coinmetrics',
+    PRIMARY KEY (symbol, date)
+);
+
+-- ---------------------------------------------------------------------------
 -- Backfill audit log
 -- ---------------------------------------------------------------------------
 
@@ -263,6 +301,9 @@ CREATE INDEX IF NOT EXISTS idx_nupl_date ON nupl(date);
 CREATE INDEX IF NOT EXISTS idx_dvol_date ON dvol(date);
 CREATE INDEX IF NOT EXISTS idx_kraken_fund_date ON kraken_funding_rate(date);
 CREATE INDEX IF NOT EXISTS idx_kraken_ohlcv_date ON kraken_ohlcv(date);
+CREATE INDEX IF NOT EXISTS idx_rv_date ON realized_vol(date);
+CREATE INDEX IF NOT EXISTS idx_addr_date ON addr_active(date);
+CREATE INDEX IF NOT EXISTS idx_flow_date ON exchange_flow(date);
 """
 
 

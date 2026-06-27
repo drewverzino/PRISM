@@ -136,7 +136,36 @@ BINANCE_SYMBOL_MAP = {
     "SOL":  "SOLUSDT",
     "AVAX": "AVAXUSDT",
     "LINK": "LINKUSDT",
+    # Extended to the full 18-asset universe for the flat-file lake (S2 remediation).
+    "XRP":  "XRPUSDT",
+    "DOT":  "DOTUSDT",
+    "DOGE": "DOGEUSDT",
+    "LTC":  "LTCUSDT",
+    "ADA":  "ADAUSDT",
+    "BCH":  "BCHUSDT",
+    "UNI":  "UNIUSDT",
+    "NEAR": "NEARUSDT",
+    "RUNE": "RUNEUSDT",
+    "ICP":  "ICPUSDT",
+    "AAVE": "AAVEUSDT",
+    "FIL":  "FILUSDT",
+    "INJ":  "INJUSDT",
 }
+
+# ---------------------------------------------------------------------------
+# Intraday flat-file lake (Spec #2 — data remediation, 2026-06-26)
+# ---------------------------------------------------------------------------
+# Raw 5-minute klines / 8h funding / 5m OI-metrics from Binance public flat-file
+# CDNs. Binance GLOBAL (data.binance.vision) is the primary depth source and the
+# ONLY source of futures funding/OI; Binance.US (data.binance.us) is a US-clean
+# spot QC cross-check only (shallow for alts). Funding/OI are GLOBAL-perp PROXY
+# data, NOT the live tradable venue (Coinbase CFM / Kraken Futures).
+LAKE_DIR = PROJECT_ROOT / "data" / "lake"
+BINANCE_VISION_BASE = "https://data.binance.vision/data"
+BINANCE_US_BASE = "https://data.binance.us/public_data"
+BINANCE_S3_LIST = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+BINANCE_GLOBAL_TAG = "binance_global"
+BINANCE_US_TAG = "binance_us"
 
 # --- Deribit symbol mapping ---
 DERIBIT_SYMBOL_MAP = {
