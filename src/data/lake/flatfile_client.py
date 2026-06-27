@@ -277,7 +277,15 @@ def write_parquet(df: pd.DataFrame, dataset: str, symbol: str, lake_dir: Path, t
         out_dir = lake_dir / dataset / f"symbol={symbol}" / f"year={int(year)}"
         out_dir.mkdir(parents=True, exist_ok=True)
         out = grp.drop(columns="__year")
-        out.to_parquet(out_dir / "part.parquet", compression="zstd", index=False)
+        path = out_dir / "part.parquet"
+        # MERGE, do not clobber: a later write to an existing (symbol, year)
+        # partition (e.g. trailing-daily after monthly) must preserve prior rows.
+        # Concat with any existing data and dedup on the time column.
+        if path.exists():
+            existing = pd.read_parquet(path)
+            out = pd.concat([existing, out], ignore_index=True)
+            out = out.drop_duplicates(subset=[time_col], keep="last").sort_values(time_col)
+        out.to_parquet(path, compression="zstd", index=False)
         total += len(out)
     return total
 
