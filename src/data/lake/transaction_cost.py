@@ -372,6 +372,28 @@ class EmpiricalCostModel:
             total += float(w) * one_way_bps / 1e4
         return float(total)
 
+    def turnover_cost_breakdown(self, date: pd.Timestamp, abs_delta_w: pd.Series) -> pd.Series:
+        """Per-asset one-way turnover cost (fraction of NAV) for this rebalance.
+
+        Sums to :meth:`turnover_cost`. Used for emission/attribution; the
+        scalar charge stays computed by ``turnover_cost`` to remain bit-exact.
+        """
+        dw = abs_delta_w.abs()
+        sig = self._sigma.reindex([date], method="ffill").iloc[0]
+        adv = self._adv.reindex([date], method="ffill").iloc[0]
+        hs = self._half_spread.reindex([date], method="ffill").iloc[0]
+        out: dict[str, float] = {}
+        for sym, w in dw.items():
+            if w <= 0:
+                continue
+            q = self.cost_nav * float(w)
+            impact = sqrt_impact_bps(q, float(sig.get(sym, float("nan"))),
+                                     float(adv.get(sym, 0.0) or 0.0), self.eta)
+            one_way_bps = float(self._fee.get(sym, FEE_BPS_BY_VENUE["CFM"])) \
+                + float(hs.get(sym, 0.0) or 0.0) + impact
+            out[sym] = float(w) * one_way_bps / 1e4
+        return pd.Series(out, dtype=float, name="cost")
+
     def max_weight_for_participation(self, date: pd.Timestamp, cap_frac: float) -> pd.Series:
         """Max |weight| per symbol so that |w|·cost_nav <= cap_frac · ADV."""
         adv = self._adv.reindex([date], method="ffill").iloc[0]

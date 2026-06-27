@@ -131,6 +131,22 @@ def test_cost_model_turnover_matches_estimate_cost(tmp_path):
     assert charge == pytest.approx(ref["total_bps"] / 1e4, rel=1e-6)
 
 
+def test_turnover_cost_breakdown_sums_to_turnover_cost(tmp_path):
+    """Per-asset breakdown sums to the scalar turnover_cost (within float eps)."""
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        cm = EmpiricalCostModel(store, ["BTC"], "2024-01-01", "2024-03-01", cost_nav=1.0e7)
+        dt = pd.Timestamp("2024-02-01")
+        adw = pd.Series({"BTC": 0.05})
+        total = cm.turnover_cost(dt, adw)
+        breakdown = cm.turnover_cost_breakdown(dt, adw)
+    finally:
+        store.close()
+    assert float(breakdown.sum()) == pytest.approx(total, abs=1e-12)
+    assert (breakdown >= 0).all()
+    assert breakdown["BTC"] == pytest.approx(total, abs=1e-12)  # single asset
+
+
 def test_cost_model_impact_zero_at_retail_nav(tmp_path):
     store = _seed_cost_db(tmp_path / "c.db")
     try:
