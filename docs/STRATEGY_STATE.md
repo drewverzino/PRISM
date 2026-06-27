@@ -64,23 +64,42 @@ Robust, calibrated, size- and regime-aware cost model (`transaction_cost`). Full
 
 ---
 
-## 3. Strategy performance — NOT YET ESTABLISHED on the new data
+## 3. Strategy performance — ESTABLISHED on the new data (2026-06-27 re-validation)
 
-**This is the critical honesty point.** The data foundation under the strategy was completely
-rebuilt this session (price source yfinance→Binance, deep funding/OI, new features). Therefore:
+The deferred re-validation gate has been run. The empirical, size/regime-aware transaction-cost
+model is wired into the backtest (`cost_model="empirical"`, daily mode, flag-gated; flat path
+bit-exact). Full before/after battery: **`docs/presentation/2026-06-27-cost-revalidation.md`**
+(JSON: `…-cost-revalidation.json`). Reproduce: `uv run python scripts/run_cost_revalidation.py`.
 
-- Prior figures — **IS Sharpe ~0.85 arith / 0.70 geo, CAGR ~20.5%, MaxDD −20.6%, CPCV 15/15,
-  bootstrap-lower 0.275 (fails), WFCV-18 4/4** (the 2026-06-24 audit-remediated numbers in
-  `CLAUDE.md`) — **pre-date this data overhaul and are now STALE.** They describe the
-  old (yfinance, shallow-derivatives) dataset, not the current one.
-- The strategy has **not been re-run** on the new data (deferred by directive — this was a
-  data-only phase). **There is currently no validated performance number for the new dataset.**
-- The frozen pre-overhaul baseline is preserved at `data/prism.db.pre_lake_baseline` for an
-  honest before/after comparison.
+**Established net-of-cost numbers** — period 2020-02-09→2026-06-14, **n=332 weekly**, daily-mode
+pipeline, causal IC curation, vs BTC buy-and-hold Sharpe **0.77** over the same window. The
+**trust anchor is the nested walk-forward OOS** (per memory `validation-no-dsr-pbo`: DSR and PBO
+are dropped; CPCV is a subsample-stability *descriptor*, not a gate):
 
-**Do not present a Sharpe as "current."** The honest statement is: *"the edge was marginal on
-the old data (Sharpe ~0.85, with the bootstrap lower bound failing); the data is now far richer
-and cleaner; performance on the new data is pending re-validation."*
+| Cell | IS Sharpe | CAGR | MaxDD | **WFCV OOS (folds+ / mean)** | Boot 95% lo | Regime cells+ | CPCV mean (%pos)* |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| A: **old** data, flat | 0.854 | 17.6% | −18.8% | **3/3 / 0.98** | +0.255 | 4/4 | 0.87 (100%) |
+| B: **new** data, flat | 0.531 | 10.9% | −27.5% | **3/3 / 0.42** | −0.297 | 2/4 | 0.46 (73%) |
+| C: **new** data, **empirical @ $10MM + cap** | **0.377** | **6.0%** | **−30.1%** | **3/3 / 0.27** | −0.462 | 2/4 | 0.34 (67%) |
+
+_*CPCV = subsample-stability descriptor, not a gate. WFCV per-fold (2022/23/24): A 1.11/1.11/0.72;
+B 0.47/0.34/0.44; C 0.14/0.30/0.38._
+
+- **Cell A reproduces the documented old-data ~0.85** → the harness is trustworthy.
+- **Data swap (A→B) roughly halves the edge** (0.85→0.53): the old Sharpe was substantially a
+  property of the old (yfinance, shallow-derivatives) data, not the strategy.
+- **Realistic $10MM costs (B→C) take another ~0.15** (0.53→0.38), as required (cost only lowers
+  returns). Alt-driven (RUNE/ICP/INJ 40–105 bps; majors ~12–13 bps).
+- **Cell C is the honest institutional headline and it is a near-null result:** nested
+  walk-forward OOS is consistently positive (3/3 folds, 2022/23/24) but **weak (mean Sharpe 0.27)**
+  and **below BTC buy-and-hold (0.77)**; the in-sample bootstrap 95% CI **includes zero/negative**
+  (−0.46); regime-stability is 2/4.
+
+**Do not present cell C as a winning strategy.** The defensible claim is a **disciplined near-null
+result**: on clean data and real costs at scale, this signal set is not a statistically
+distinguishable alpha (n=332 / Sharpe ~0.4 — indistinguishable from noise, Rule 9; the bootstrap CI
+confirms it). The one genuine positive is consistently-positive (if weak) walk-forward OOS. This is
+the validation framework doing its job before capital is risked.
 
 ---
 

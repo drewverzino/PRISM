@@ -11,10 +11,13 @@ Cell "old data x empirical" is INFEASIBLE: the frozen baseline lacks the
 microstructure tables (realized_vol / order_flow / spread_estimate), so the
 empirical model would silently degrade to fee-only. We report it as N/A.
 
-Per cell: IS metrics, CPCV, PBO, bootstrap CI, DSR (derived), regime-stability,
-and walk-forward CV (parallel=False = memory-safe). Net-of-cost only. Emits JSON
-+ a markdown before/after report. Report numbers with full context per Rule 4;
-do NOT cite any single Sharpe without its CPCV distribution / OOS verdict.
+Per cell: IS metrics, bootstrap CI, regime-stability, and nested walk-forward OOS
+(parallel=False = memory-safe). CPCV is reported as a subsample-stability DESCRIPTOR
+only — not a gate. DSR and PBO are intentionally NOT computed: the user dropped them
+as gates (memory `validation-no-dsr-pbo`, 2026-06-27) — DSR was mis-specified and PBO
+sat at a structural floor. The trust anchor is the nested walk-forward OOS. Net-of-cost
+only. Report numbers with full context per Rule 4; cite the WFCV per-fold distribution
+and bootstrap CI, never a bare in-sample Sharpe.
 
 Run:
     uv run python scripts/run_cost_revalidation.py --dry-run     # show the plan
@@ -42,8 +45,6 @@ from src.portfolio.pipeline_v4 import run_v4_pipeline
 from src.regime.rule_based import _compute_adx
 from src.validation.bootstrap_ci import sharpe_bootstrap_ci
 from src.validation.cpcv import run_cpcv
-from src.validation.dsr import deflated_sharpe_ratio
-from src.validation.pbo import compute_pbo
 from src.validation.regime_stability import regime_stability_test
 from src.validation.walk_forward import run_walk_forward_cv
 
@@ -52,10 +53,6 @@ log = logging.getLogger("cost_reval")
 
 START, END = "2019-11-01", "2026-06-26"
 BASELINE = DB_PATH.parent / "prism.db.pre_lake_baseline"
-# DSR trial budget: ~147 used through S31 (CLAUDE.md). This re-validation is a
-# single config swap (flat->empirical), not a parameter sweep, so it adds ~0 trials.
-# We report DSR at the documented budget for context, clearly labelled approximate.
-DSR_TRIALS = 150
 
 CELLS = {
     "A_old_flat": {"db": str(BASELINE), "label": "A: old data, flat cost",
@@ -82,9 +79,18 @@ def _weekly_metrics(wr: pd.Series) -> dict:
             "max_dd": max_dd, "calmar": calmar, "total_ret": total}
 
 
+def _to_dt(s: pd.Series) -> pd.Series:
+    """FeatureStore raw accessors return a STRING/object index — coerce to datetime
+    so .resample / .reindex(datetime) work (the pipeline's weekly_returns is already
+    DatetimeIndex, but fs.close/fs.ohlcv/fs.parkinson_vol are not)."""
+    s = s.copy()
+    s.index = pd.to_datetime(s.index)
+    return s
+
+
 def _btc_bh_sharpe(fs: FeatureStore) -> float:
     """BTC buy-and-hold annualized Sharpe over the same window (benchmark context)."""
-    close = fs.close("BTC").dropna()
+    close = _to_dt(fs.close("BTC").dropna())
     if close.empty:
         return float("nan")
     wk = close.resample("W-FRI").last().pct_change().dropna()
@@ -109,17 +115,14 @@ def run_cell(cell_id: str, cell: dict) -> dict:
         out["period"] = [str(wr.index[0]), str(wr.index[-1])]
         out["btc_bh_sharpe"] = _btc_bh_sharpe(fs)
 
-        log.info("cell %s: CPCV...", cell_id)
+        # CPCV — subsample-stability DESCRIPTOR only (not a gate; see validation-no-dsr-pbo).
+        log.info("cell %s: CPCV (descriptor)...", cell_id)
         cpcv = run_cpcv(wr, cost_per_period=0.0)  # costs already in the pipeline
         out["cpcv_mean_sharpe"] = cpcv["mean_sharpe"]
         out["cpcv_std_sharpe"] = cpcv["std_sharpe"]
         out["cpcv_positive"] = cpcv["positive_paths"]
         out["cpcv_total"] = cpcv["total_paths"]
         out["cpcv_pass_rate"] = cpcv["pass_rate"]
-
-        pbo = compute_pbo(cpcv["path_sharpes"])
-        out["pbo"] = pbo["pbo"]
-        out["pbo_pass"] = bool(pbo["passed"])
 
         log.info("cell %s: bootstrap CI...", cell_id)
         boot = sharpe_bootstrap_ci(wr, n_reps=10_000, block_length=6)
@@ -128,17 +131,12 @@ def run_cell(cell_id: str, cell: dict) -> dict:
         out["boot_hi"] = boot["ci_upper"]
         out["boot_pass"] = bool(boot["passed"])
 
-        dsr = deflated_sharpe_ratio(
-            observed_sharpe=cpcv["mean_sharpe"], n_trials=DSR_TRIALS,
-            n_obs=len(wr), sharpe_std=cpcv["std_sharpe"])
-        out["dsr_pvalue"] = dsr["p_value"]
-        out["dsr_pass"] = bool(dsr["passed"])
-        out["dsr_trials"] = DSR_TRIALS
-
         log.info("cell %s: regime-stability...", cell_id)
         ohlcv = fs.ohlcv("BTC")
-        adx = _compute_adx(ohlcv["high"], ohlcv["low"], ohlcv["close"]).reindex(wr.index, method="ffill")
-        vol30 = fs.parkinson_vol("BTC", 30).reindex(wr.index, method="ffill")
+        adx_raw = _to_dt(_compute_adx(ohlcv["high"], ohlcv["low"], ohlcv["close"]))
+        vol_raw = _to_dt(fs.parkinson_vol("BTC", 30))
+        adx = adx_raw.reindex(wr.index, method="ffill")
+        vol30 = vol_raw.reindex(wr.index, method="ffill")
         regime = regime_stability_test(wr, vol30, adx)
         out["regime_positive_cells"] = regime["positive_cells"]
         out["regime_eligible_cells"] = regime["eligible_cells"]
@@ -178,14 +176,12 @@ def write_markdown(results: list[dict], path: Path) -> None:
         ("Max drawdown", "max_dd", "+.1%"),
         ("Calmar", "calmar", ".2f"),
         ("BTC B&H Sharpe", "btc_bh_sharpe", ".3f"),
-        ("CPCV mean Sharpe", "cpcv_mean_sharpe", ".3f"),
-        ("CPCV %positive", "cpcv_pass_rate", ".0%"),
-        ("PBO (<0.30 pass)", "pbo", ".3f"),
+        ("CPCV mean Sharpe (descriptor)", "cpcv_mean_sharpe", ".3f"),
+        ("CPCV %positive (descriptor)", "cpcv_pass_rate", ".0%"),
         ("Bootstrap 95% lower", "boot_lo", ".3f"),
-        ("DSR p-value", "dsr_pvalue", ".4f"),
-        ("Regime cells +", "regime_positive_cells", "d"),
-        ("WFCV folds +", "wfcv_folds_positive", "d"),
-        ("WFCV mean fold Sharpe", "wfcv_mean_fold_sharpe", ".3f"),
+        ("Regime cells + (≥3/4 pass)", "regime_positive_cells", "d"),
+        ("WFCV OOS folds + (trust anchor)", "wfcv_folds_positive", "d"),
+        ("WFCV OOS mean fold Sharpe", "wfcv_mean_fold_sharpe", ".3f"),
     ]
     order = ["A_old_flat", "B_new_flat", "C_new_emp10mm"]
     present = [cid for cid in order if cid in by_id]
