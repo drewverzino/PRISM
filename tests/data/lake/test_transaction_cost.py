@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import math
 
+import pandas as pd
 import pytest
 
-from src.data.lake.transaction_cost import book_walk_impact_frac, fee_bps, sqrt_impact_bps
+from src.data.lake.transaction_cost import (
+    book_walk_impact_frac,
+    estimate_cost,
+    fee_bps,
+    sqrt_impact_bps,
+)
+from src.data.store import DataStore
 
 
 def test_sqrt_impact_scales_with_sqrt_notional():
@@ -47,3 +54,62 @@ def test_fee_bps_by_venue():
     # BTC routes to CFM, a Phase-2 asset routes to Kraken (different fee)
     assert fee_bps("BTC") > 0
     assert fee_bps("UNI") > 0
+
+
+def _seed_cost_db(path) -> DataStore:
+    """Minimal DB with the four cost-input tables for BTC over 60 days."""
+    store = DataStore(str(path))
+    dates = pd.date_range("2024-01-01", periods=60, freq="D")
+    d = [x.date().isoformat() for x in dates]
+    # realized_vol.n_bars and order_flow.{taker_buy_ratio,net_taker_base} are
+    # NOT NULL in the schema, so they are supplied here even though estimate_cost
+    # only reads rv_5m and quote_volume.
+    store.upsert("realized_vol", pd.DataFrame(
+        {"symbol": "BTC", "date": d, "rv_5m": 0.60, "n_bars": 288}))  # 60% annualized
+    store.upsert("order_flow", pd.DataFrame(
+        {"symbol": "BTC", "date": d, "taker_buy_ratio": 0.5,
+         "net_taker_base": 0.0, "quote_volume": 1.0e10}))             # $10B/day
+    store.upsert("spread_estimate", pd.DataFrame(
+        {"symbol": "BTC", "date": d, "ar_spread_bps": 2.0}))   # 2 bps eff. spread
+    store.upsert("funding_rate", pd.DataFrame(
+        {"symbol": "BTC", "date": d, "rate": 0.0001}))         # 1 bp / 8h
+    return store
+
+
+def test_estimate_cost_components_and_total(tmp_path):
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        r = estimate_cost("BTC", "2024-02-01", trade_notional=1.0e7, store=store)
+    finally:
+        store.close()
+    assert r["fee_bps"] == 10.0                 # BTC -> CFM taker
+    assert r["half_spread_bps"] == pytest.approx(1.0)   # 0.5 * 2.0
+    assert r["impact_bps"] > 0.0                 # $10M trade is non-trivial
+    assert r["total_bps"] == pytest.approx(
+        r["fee_bps"] + r["half_spread_bps"] + r["impact_bps"])
+    assert r["funding_bps"] == pytest.approx(0.0001 * 7 * 1e4)  # holding cost, reported
+
+
+def test_estimate_cost_impact_scales_with_size(tmp_path):
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        small = estimate_cost("BTC", "2024-02-01", 2_500.0, store=store)
+        big = estimate_cost("BTC", "2024-02-01", 25_000_000.0, store=store)
+    finally:
+        store.close()
+    assert small["impact_bps"] < 0.1            # retail ~ 0
+    assert big["impact_bps"] > 50 * small["impact_bps"]  # size-aware
+
+
+def test_estimate_cost_is_causal(tmp_path):
+    """A future ADV spike must NOT change the estimate at an earlier date."""
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        base = estimate_cost("BTC", "2024-01-20", 1.0e7, store=store)
+        store.upsert("order_flow", pd.DataFrame(
+            {"symbol": "BTC", "date": ["2024-02-15"], "taker_buy_ratio": [0.5],
+             "net_taker_base": [0.0], "quote_volume": [1.0e15]}))
+        after = estimate_cost("BTC", "2024-01-20", 1.0e7, store=store)
+    finally:
+        store.close()
+    assert after["impact_bps"] == pytest.approx(base["impact_bps"])

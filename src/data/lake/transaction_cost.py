@@ -51,6 +51,95 @@ def sqrt_impact_bps(notional: float, sigma_daily: float, dollar_adv: float,
     return float(eta * sigma_daily * math.sqrt(notional / dollar_adv) * 1e4)
 
 
+def estimate_cost(
+    symbol: str,
+    date: str | pd.Timestamp,
+    trade_notional: float,
+    *,
+    store: DataStore | None = None,
+    db_path=None,
+    holding_days: float = 7.0,
+    adv_window: int = 30,
+    eta: float = IMPACT_ETA,
+) -> dict[str, float]:
+    """Causal, size-aware one-way cost breakdown for a single trade.
+
+    All inputs use ONLY data with index ``<= date`` (causal). Returns the
+    component breakdown in basis points:
+
+        total_bps = fee_bps + half_spread_bps + impact_bps        (turnover cost)
+        funding_bps                                               (holding cost, reported)
+
+    ``impact_bps`` is the Almgren square-root law evaluated at the ACTUAL
+    ``trade_notional`` (NOT the $2,500 reference baked into the
+    ``transaction_cost`` table). ``funding_bps`` is reported for transparency
+    but is a holding cost — the backtest accrues it separately via
+    ``compute_funding_carry`` and must NOT add it to the turnover charge.
+
+    Pass either an open ``store`` (preferred, reused) or a ``db_path``.
+    """
+    ts = pd.Timestamp(date)
+    own = False
+    if store is None:
+        store = DataStore(db_path or DB_PATH)
+        own = True
+    try:
+        rv = store.query("realized_vol", symbol=symbol)
+        of = store.query("order_flow", symbol=symbol)
+        sp = store.query("spread_estimate", symbol=symbol)
+        fr = store.query("funding_rate", symbol=symbol)
+    finally:
+        if own:
+            store.close()
+
+    def _causal_series(df: pd.DataFrame, col: str) -> pd.Series:
+        """Return ``df[col]`` as a numeric series restricted to index ``<= ts``.
+
+        ``DataStore.query`` returns a *string* ``date`` index, so we coerce the
+        index to a ``DatetimeIndex`` before the ``.loc[:ts]`` causal slice —
+        slicing a string index with a ``Timestamp`` would raise ``TypeError``.
+        """
+        if df is None or df.empty or col not in df.columns:
+            return pd.Series(dtype=float)
+        s = pd.to_numeric(df[col], errors="coerce")
+        s.index = pd.to_datetime(df.index)
+        return s.loc[:ts].dropna()
+
+    def _causal_last(df: pd.DataFrame, col: str) -> float:
+        s = _causal_series(df, col)
+        return float(s.iloc[-1]) if len(s) else float("nan")
+
+    rv_ann = _causal_last(rv, "rv_5m")
+    sigma_daily = rv_ann / math.sqrt(ANNUALIZATION_DAYS) if math.isfinite(rv_ann) else float("nan")
+
+    qv = _causal_series(of, "quote_volume")
+    adv = float(qv.tail(adv_window).mean()) if len(qv) else float("nan")
+
+    half_spread = 0.0
+    ar = _causal_last(sp, "ar_spread_bps")
+    if math.isfinite(ar):
+        half_spread = 0.5 * ar
+
+    fee = fee_bps(symbol)
+    impact = sqrt_impact_bps(trade_notional, sigma_daily, adv if math.isfinite(adv) else 0.0, eta)
+
+    funding = 0.0
+    rate = _causal_last(fr, "rate")
+    if math.isfinite(rate):
+        funding = abs(rate) * holding_days * 1e4
+
+    total = fee + half_spread + impact
+    return {
+        "fee_bps": float(fee),
+        "half_spread_bps": float(half_spread),
+        "impact_bps": float(impact),
+        "funding_bps": float(funding),
+        "total_bps": float(total),
+        "sigma_daily": float(sigma_daily) if math.isfinite(sigma_daily) else float("nan"),
+        "adv": float(adv) if math.isfinite(adv) else float("nan"),
+    }
+
+
 def book_walk_impact_frac(bands: dict[float, float], notional: float) -> float:
     """Fraction price impact to fill *notional* by walking cumulative depth *bands*.
 
