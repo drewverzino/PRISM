@@ -51,8 +51,8 @@ Data engineering + quality validation only — no backtest, no gating.
 | realized_vol | RUNE | 0 | 2102 | +2102 | 2020-09-24 | 2026-06-26 | 0 | 1 |
 | addr_active | AAVE | 0 | 2102 | +2102 | 2020-09-24 | 2026-06-26 | 0 | 1 |
 | realized_vol | UNI | 0 | 2089 | +2089 | 2020-10-07 | 2026-06-26 | 0 | 1 |
-| nupl | AAVE | 0 | 2086 | +2086 | 2020-10-10 | 2026-06-26 | 0 | 1 |
 | mvrv | AAVE | 0 | 2086 | +2086 | 2020-10-10 | 2026-06-26 | 0 | 1 |
+| nupl | AAVE | 0 | 2086 | +2086 | 2020-10-10 | 2026-06-26 | 0 | 1 |
 | funding_rate | ADA | 252 | 2337 | +2085 | 2020-01-19 | 2026-06-12 | 0 | 15 |
 | realized_vol | AVAX | 0 | 2084 | +2084 | 2020-10-12 | 2026-06-26 | 0 | 1 |
 | realized_vol | NEAR | 0 | 2062 | +2062 | 2020-11-03 | 2026-06-26 | 0 | 1 |
@@ -61,49 +61,67 @@ Data engineering + quality validation only — no backtest, no gating.
 | realized_vol | INJ | 0 | 2055 | +2055 | 2020-11-10 | 2026-06-26 | 0 | 1 |
 | funding_rate | AVAX | 182 | 2090 | +1908 | 2020-09-22 | 2026-06-12 | 0 | 15 |
 | addr_active | ICP | 0 | 1878 | +1878 | 2021-05-06 | 2026-06-26 | 0 | 1 |
-| nupl | ICP | 0 | 1873 | +1873 | 2021-05-11 | 2026-06-26 | 0 | 1 |
 | mvrv | ICP | 0 | 1873 | +1873 | 2021-05-11 | 2026-06-26 | 0 | 1 |
+| nupl | ICP | 0 | 1873 | +1873 | 2021-05-11 | 2026-06-26 | 0 | 1 |
 | realized_vol | ICP | 0 | 1853 | +1853 | 2021-05-31 | 2026-06-26 | 0 | 1 |
 | open_interest | BTC | 976 | 2125 | +1149 | 2020-09-01 | 2026-06-26 | 0 | 1 |
 | long_short_ratio | BTC | 976 | 2106 | +1130 | 2020-09-01 | 2026-06-26 | 1 | 1 |
 | addr_active | DOT | 0 | 739 | +739 | 2020-05-26 | 2022-06-03 | 0 | 1485 |
 | commodity_prices | (market) | 1662 | 2384 | +722 | 2017-01-03 | 2026-06-26 | 494 | 1 |
-| open_interest | FIL | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | XRP | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | UNI | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | ADA | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | SOL | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | AVAX | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
 | open_interest | RUNE | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | BCH | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | AVAX | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
 | open_interest | DOGE | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | DOT | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | NEAR | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | ETH | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| open_interest | LTC | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | BCH | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
 | open_interest | AAVE | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | SOL | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | ADA | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | FIL | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | UNI | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | XRP | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | ETH | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | DOT | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
 | open_interest | LINK | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
-| long_short_ratio | DOGE | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | LINK | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | DOT | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | ETH | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| open_interest | LTC | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
+| open_interest | NEAR | 976 | 1669 | +693 | 2021-12-01 | 2026-06-26 | 0 | 1 |
 | long_short_ratio | FIL | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | BCH | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | AVAX | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | NEAR | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | LTC | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | SOL | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | DOGE | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
 | long_short_ratio | UNI | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | XRP | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | ADA | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| long_short_ratio | AAVE | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | SOL | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
 | long_short_ratio | RUNE | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
-| nupl | DOT | 0 | 653 | +653 | 2020-08-20 | 2022-06-03 | 0 | 1485 |
+| long_short_ratio | NEAR | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | ADA | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | LTC | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | LINK | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | AAVE | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | AVAX | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | XRP | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | BCH | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | ETH | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
+| long_short_ratio | DOT | 976 | 1650 | +674 | 2021-12-01 | 2026-06-26 | 1 | 1 |
 | mvrv | DOT | 0 | 653 | +653 | 2020-08-20 | 2022-06-03 | 0 | 1485 |
+| nupl | DOT | 0 | 653 | +653 | 2020-08-20 | 2022-06-03 | 0 | 1485 |
 | fear_greed | (market) | 2415 | 3065 | +650 | 2018-02-01 | 2026-06-27 | 1 | 0 |
+| liquidations | ICP | 976 | 1622 | +646 | 2021-09-24 | 2026-06-27 | 1 | 0 |
+| liquidations | RUNE | 976 | 1594 | +618 | 2022-02-09 | 2026-06-27 | 1 | 0 |
+| liquidations | UNI | 976 | 1552 | +576 | 2022-03-25 | 2026-06-27 | 0 | 0 |
+| liquidations | NEAR | 976 | 1545 | +569 | 2022-04-02 | 2026-06-27 | 0 | 0 |
+| liquidations | AAVE | 976 | 1541 | +565 | 2022-04-02 | 2026-06-27 | 1 | 0 |
+| liquidations | FIL | 976 | 1531 | +555 | 2022-04-17 | 2026-06-27 | 0 | 0 |
+| liquidations | DOT | 976 | 1519 | +543 | 2022-05-01 | 2026-06-27 | 0 | 0 |
+| liquidations | AVAX | 976 | 1516 | +540 | 2022-05-02 | 2026-06-27 | 0 | 0 |
+| liquidations | SOL | 976 | 1505 | +529 | 2022-05-15 | 2026-06-27 | 0 | 0 |
+| liquidations | LTC | 976 | 1504 | +528 | 2022-05-15 | 2026-06-27 | 0 | 0 |
+| liquidations | BCH | 976 | 1504 | +528 | 2022-05-15 | 2026-06-27 | 0 | 0 |
+| liquidations | DOGE | 976 | 1503 | +527 | 2022-05-17 | 2026-06-27 | 0 | 0 |
+| liquidations | LINK | 976 | 1503 | +527 | 2022-05-17 | 2026-06-27 | 0 | 0 |
+| liquidations | ADA | 976 | 1503 | +527 | 2022-05-17 | 2026-06-27 | 0 | 0 |
+| liquidations | BTC | 976 | 1502 | +526 | 2022-05-18 | 2026-06-27 | 0 | 0 |
+| liquidations | ETH | 976 | 1502 | +526 | 2022-05-18 | 2026-06-27 | 0 | 0 |
+| liquidations | XRP | 976 | 1502 | +526 | 2022-05-18 | 2026-06-27 | 0 | 0 |
 | funding_rate | RUNE | 1667 | 2108 | +441 | 2020-09-04 | 2026-06-12 | 0 | 15 |
 | open_interest | INJ | 976 | 1410 | +434 | 2022-08-17 | 2026-06-26 | 0 | 1 |
 | long_short_ratio | INJ | 976 | 1410 | +434 | 2022-08-17 | 2026-06-26 | 0 | 1 |
+| liquidations | INJ | 976 | 1405 | +429 | 2022-08-17 | 2026-06-27 | 1 | 0 |
 | open_interest | ICP | 976 | 1375 | +399 | 2021-12-23 | 2026-06-26 | 3 | 1 |
 | long_short_ratio | ICP | 976 | 1373 | +397 | 2021-12-23 | 2026-06-26 | 3 | 1 |
 | nupl | BTC | 5653 | 5823 | +170 | 2010-07-18 | 2026-06-26 | 0 | 1 |
@@ -112,31 +130,13 @@ Data engineering + quality validation only — no backtest, no gating.
 | funding_rate | LINK | 2231 | 2339 | +108 | 2020-01-17 | 2026-06-12 | 0 | 15 |
 | funding_rate | AAVE | 1973 | 2066 | +93 | 2020-10-16 | 2026-06-12 | 0 | 15 |
 | ohlcv_spot | ETH | 3148 | 3236 | +88 | 2017-08-17 | 2026-06-26 | 0 | 1 |
-| funding_rate | BTC | 2329 | 2399 | +70 | 2019-11-18 | 2026-06-12 | 0 | 15 |
 | funding_rate | DOGE | 2096 | 2166 | +70 | 2020-07-08 | 2026-06-12 | 0 | 15 |
-| funding_rate | LTC | 2290 | 2360 | +70 | 2019-12-27 | 2026-06-12 | 0 | 15 |
-| funding_rate | UNI | 2025 | 2095 | +70 | 2020-09-17 | 2026-06-12 | 0 | 15 |
 | funding_rate | XRP | 2290 | 2360 | +70 | 2019-12-27 | 2026-06-12 | 0 | 15 |
+| funding_rate | BTC | 2329 | 2399 | +70 | 2019-11-18 | 2026-06-12 | 0 | 15 |
+| funding_rate | UNI | 2025 | 2095 | +70 | 2020-09-17 | 2026-06-12 | 0 | 15 |
+| funding_rate | LTC | 2290 | 2360 | +70 | 2019-12-27 | 2026-06-12 | 0 | 15 |
 | dvol | ETH | 1907 | 1922 | +15 | 2021-03-24 | 2026-06-27 | 0 | 0 |
-| liquidations | DOT | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | INJ | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | LINK | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | LTC | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | NEAR | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | RUNE | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | SOL | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | UNI | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | XRP | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | ETH | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | BTC | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | DOGE | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | BCH | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | AVAX | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | ADA | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | AAVE | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | ICP | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
 | dvol | BTC | 1907 | 1922 | +15 | 2021-03-24 | 2026-06-27 | 0 | 0 |
-| liquidations | FIL | 976 | 991 | +15 | 2023-10-11 | 2026-06-27 | 0 | 0 |
 | credit_spread | (market) | 786 | 798 | +12 | 2023-06-12 | 2026-06-25 | 147 | 2 |
 | ohlcv_spot | DOT | 2133 | 2139 | +6 | 2020-08-18 | 2026-06-26 | 0 | 1 |
 | ohlcv_spot | UNI | 2104 | 2109 | +5 | 2020-09-17 | 2026-06-26 | 0 | 1 |
@@ -215,30 +215,30 @@ Data engineering + quality validation only — no backtest, no gating.
 | kraken_funding_rate | (empty) | 0 | nan | nan | 0 | 0 |
 | kraken_ohlcv | (empty) | 0 | nan | nan | 0 | 0 |
 | leverage_ratio | (empty) | 0 | nan | nan | 0 | 0 |
-| liquidations | AAVE | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | ADA | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
+| liquidations | AAVE | 1541 | 2022-04-02 | 2026-06-27 | 1 | 0 |
+| liquidations | ADA | 1503 | 2022-05-17 | 2026-06-27 | 0 | 0 |
 | liquidations | ALGO | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
 | liquidations | ATOM | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
-| liquidations | AVAX | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | BCH | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | BTC | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | DOGE | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | DOT | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
+| liquidations | AVAX | 1516 | 2022-05-02 | 2026-06-27 | 0 | 0 |
+| liquidations | BCH | 1504 | 2022-05-15 | 2026-06-27 | 0 | 0 |
+| liquidations | BTC | 1502 | 2022-05-18 | 2026-06-27 | 0 | 0 |
+| liquidations | DOGE | 1503 | 2022-05-17 | 2026-06-27 | 0 | 0 |
+| liquidations | DOT | 1519 | 2022-05-01 | 2026-06-27 | 0 | 0 |
 | liquidations | ETC | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
-| liquidations | ETH | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | FIL | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
+| liquidations | ETH | 1502 | 2022-05-18 | 2026-06-27 | 0 | 0 |
+| liquidations | FIL | 1531 | 2022-04-17 | 2026-06-27 | 0 | 0 |
 | liquidations | HBAR | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
-| liquidations | ICP | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | INJ | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | LINK | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | LTC | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | NEAR | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | RUNE | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
-| liquidations | SOL | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
+| liquidations | ICP | 1622 | 2021-09-24 | 2026-06-27 | 1 | 0 |
+| liquidations | INJ | 1405 | 2022-08-17 | 2026-06-27 | 1 | 0 |
+| liquidations | LINK | 1503 | 2022-05-17 | 2026-06-27 | 0 | 0 |
+| liquidations | LTC | 1504 | 2022-05-15 | 2026-06-27 | 0 | 0 |
+| liquidations | NEAR | 1545 | 2022-04-02 | 2026-06-27 | 0 | 0 |
+| liquidations | RUNE | 1594 | 2022-02-09 | 2026-06-27 | 1 | 0 |
+| liquidations | SOL | 1505 | 2022-05-15 | 2026-06-27 | 0 | 0 |
 | liquidations | TRX | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
-| liquidations | UNI | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
+| liquidations | UNI | 1552 | 2022-03-25 | 2026-06-27 | 0 | 0 |
 | liquidations | XLM | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
-| liquidations | XRP | 991 | 2023-10-11 | 2026-06-27 | 0 | 0 |
+| liquidations | XRP | 1502 | 2022-05-18 | 2026-06-27 | 0 | 0 |
 | liquidations | XTZ | 977 | 2023-10-11 | 2026-06-13 | 0 | 14 |
 | long_short_ratio | AAVE | 1650 | 2021-12-01 | 2026-06-26 | 1 | 1 |
 | long_short_ratio | ADA | 1650 | 2021-12-01 | 2026-06-26 | 1 | 1 |
@@ -406,11 +406,12 @@ Daily-close abs % difference over the overlap window. Small = sources agree.
 - Open interest + long/short: floor extended (~2021-12 / BTC 2020-09) from the prior 2023-10.
 - On-chain: MVRV/NUPL expanded from 2 to 12 assets (11 with live data); active addresses + BTC/ETH exchange flows added.
 - Spot/OI/RV freshness: trailing daily files close the monthly-archive lag — current to ~yesterday.
+- Liquidations: deepened from Gate's 2023-10 floor to ~2022-05 (ICP 2021-09) via Coinalyze cross-exchange AGGREGATED data, all 18 assets.
+- Macro: FRED `tips_10y` and `recession_prob` deepened to 2010 (API key now set).
 
 **Remaining sparse / not free-fillable (documented, NOT faked):**
-- `leverage_ratio`: empty — CoinGlass is paid and no API key is set.
-- `liquidations`: ~2023+ floor — Binance publishes no liquidation flat files; Gate (only free source) is itself shallow.
 - On-chain coverage is effectively 11/18 — CoinMetrics community omits sol/avax/near/rune/fil/inj; DOT returns data but is FROZEN at 2022-06 (community series discontinued), so it is unusable for current signals.
 - `options_chain`: empty — free historical options IV/skew not obtainable; paid (Laevitas) deferred.
-- FRED macro (`tips_10y`/`recession_prob`/`credit_spread`): retained at last-backfill state; refresh needs FRED_API_KEY.
+- `credit_spread` (BAMLH0A0HYM2): capped at ~3yr (2023-06+) by ICE-BofA's FRED redistribution licensing — confirmed via direct API probe, not fixable from FRED.
+- Liquidations have no pre-2021/2022 history anywhere free — the derivatives-liquidation datasets industry-wide do not extend earlier.
 - `kraken_ohlcv`/`kraken_funding_rate`: empty — Phase-2 venue tables, outside the signal-data remediation.

@@ -42,6 +42,19 @@ DEFAULT_SYMBOLS: list[str] = PHASE1_SYMBOLS + PHASE2_SELECTED
 # --- API Keys (optional — fetchers check these at runtime) ---
 FRED_API_KEY: str | None = os.getenv("FRED_API_KEY") or None
 COINGLASS_API_KEY: str | None = os.getenv("COINGLASS_API_KEY") or None
+COINALYZE_API_KEY: str | None = os.getenv("COINALYZE_API_KEY") or None
+
+# --- Coinalyze symbol mapping ---
+# Cross-exchange AGGREGATED perpetual symbols (".A" suffix). Coinalyze provides
+# aggregated liquidation / long-short / funding / OI history. Used to deepen the
+# liquidations table beyond Gate's 2023-10 floor (Coinalyze covers ~2022-05+,
+# aggregated across exchanges). Verified live 2026-06-27.
+COINALYZE_SYMBOL_MAP: dict[str, str] = {
+    s: f"{s}USDT_PERP.A" for s in (
+        "BTC", "ETH", "SOL", "AVAX", "LINK", "XRP", "DOT", "DOGE", "LTC",
+        "ADA", "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ",
+    )
+}
 
 # --- yfinance symbol mapping ---
 YF_SYMBOL_MAP = {
