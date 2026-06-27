@@ -88,6 +88,20 @@ indistinguishable from noise (Rule 9).
 | **Sample size (Rule 9)** | 332 weekly obs. At Sharpe ~0.4 indistinguishable from noise; negative bootstrap lower bounds for B and C confirm the IS edge is not distinguishable from zero. |
 | **Regime coverage** | Pass — window spans the 2022 bear (BTC −77%) and recovery; WFCV tests 2022/23/24 OOS explicitly. |
 
+## Honest caveats on the cost estimate (independent review, 2026-06-27)
+
+- **½-spread is mildly understated.** `spread_estimate.ar_spread_bps` stores genuine `0.0` on
+  ~25–30% of asset-days (an upstream OHLC-estimator limitation), so the half-spread term is 0 on
+  those rebalances. Cost is therefore a touch **optimistic** there → returns marginally overstated.
+  This is **second-order** (the 10 bps fee + 10–50 bps alt impact dominate the ~1–3 bps spread), and
+  the near-null conclusion is robust to it — but cell C's cost is a floor, not a ceiling.
+- **The participation cap binds on the least-liquid-by-spot-ADV names (AAVE-class), not RUNE.** ADV
+  here is **spot-only** `order_flow.quote_volume` (conservative vs the capacity doc's spot+perp), so
+  the tightest cap is ~0.11 (AAVE) and it binds on only a handful of dates. It is **direction-safe**
+  (the cap can only *shrink* positions → only *lower* returns), so it cannot inflate the result.
+- **ADV is spot-only** (matches the calibration, conservative); adding perp ADV would lower impact
+  and raise capacity — a future refinement, not a correction.
+
 ## Statistical context (Rule 4 framing for any number quoted from this table)
 Any Sharpe here is: *over 2020-02→2026-06, n = 332 weekly obs, net-of-cost, **in-sample** unless the
 row says WFCV/OOS, vs BTC buy-and-hold Sharpe 0.77 over the same window.* Cite the WFCV per-fold
