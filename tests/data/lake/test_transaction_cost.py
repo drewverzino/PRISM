@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from src.data.lake.transaction_cost import (
+    EmpiricalCostModel,
     book_walk_impact_frac,
     estimate_cost,
     fee_bps,
@@ -113,3 +114,43 @@ def test_estimate_cost_is_causal(tmp_path):
     finally:
         store.close()
     assert after["impact_bps"] == pytest.approx(base["impact_bps"])
+
+
+def test_cost_model_turnover_matches_estimate_cost(tmp_path):
+    """Vectorized turnover charge must match the per-point estimate_cost (ex-funding)."""
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        cm = EmpiricalCostModel(store, ["BTC"], "2024-01-01", "2024-03-01", cost_nav=1.0e7)
+        dt = pd.Timestamp("2024-02-01")
+        dw = pd.Series({"BTC": 1.0})            # |Δw| = 1.0  -> Q = cost_nav * 1.0 = $10M
+        charge = cm.turnover_cost(dt, dw)       # fraction of NAV
+        ref = estimate_cost("BTC", dt, trade_notional=1.0e7, store=store)
+    finally:
+        store.close()
+    # charge = |dw| * total_bps/1e4 = 1.0 * total/1e4
+    assert charge == pytest.approx(ref["total_bps"] / 1e4, rel=1e-6)
+
+
+def test_cost_model_impact_zero_at_retail_nav(tmp_path):
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        retail = EmpiricalCostModel(store, ["BTC"], "2024-01-01", "2024-03-01", cost_nav=20_000)
+        inst = EmpiricalCostModel(store, ["BTC"], "2024-01-01", "2024-03-01", cost_nav=1.0e7)
+        dt = pd.Timestamp("2024-02-01")
+        dw = pd.Series({"BTC": 0.3})
+        c_retail = retail.turnover_cost(dt, dw)
+        c_inst = inst.turnover_cost(dt, dw)
+    finally:
+        store.close()
+    # retail ~ fee+half_spread only (impact sub-bp); institutional strictly higher.
+    assert c_inst > c_retail
+
+
+def test_cost_model_adv_at_is_trailing_mean(tmp_path):
+    store = _seed_cost_db(tmp_path / "c.db")
+    try:
+        cm = EmpiricalCostModel(store, ["BTC"], "2024-01-01", "2024-03-01", cost_nav=1.0e7)
+        adv = cm.adv_at(pd.Timestamp("2024-02-01"))["BTC"]
+    finally:
+        store.close()
+    assert adv == pytest.approx(1.0e10, rel=1e-6)

@@ -281,3 +281,98 @@ def build_transaction_cost_table(db_path=None, reference_notional: float = 2500.
         store.close()
     log.info("transaction_cost: %d rows (ref_notional=$%.0f, eta=%.3f)", total_rows, reference_notional, eta)
     return total_rows
+
+
+# Presentation baseline AUM for the size-aware impact term (task §4). The
+# empirical cost path defaults cost_nav to this when not given. Retail is
+# recovered by passing a small cost_nav explicitly.
+DEFAULT_COST_NAV: float = 10_000_000.0
+
+
+class EmpiricalCostModel:
+    """Vectorized, causal empirical cost charger for the backtest.
+
+    Preloads per-(symbol, date) causal panels — daily sigma, trailing dollar
+    ADV, half-spread (bps), and the per-venue fee (bps) — and charges a
+    one-way turnover cost ``Σ_i |Δw_i| · bps_i(date, Q_i)/1e4`` where the
+    impact term is recomputed at the actual trade notional
+    ``Q_i = cost_nav · |Δw_i|``. Mechanism matches
+    ``costs.compute_tiered_cost`` (charge on |Δw|), but bps is now
+    time-varying and size-aware.
+
+    Causality: ADV is a trailing rolling mean (window ``adv_window``); sigma
+    and spread panels are the raw daily series reindexed forward-fill to the
+    backtest dates, so a lookup at date ``d`` never sees ``> d`` data.
+
+    Funding is NOT included here — it is a holding cost accrued separately by
+    ``costs.compute_funding_carry``.
+    """
+
+    def __init__(self, store: DataStore, symbols: list[str], start: str, end: str,
+                 *, cost_nav: float, adv_window: int = 30, eta: float = IMPACT_ETA) -> None:
+        self.symbols = list(symbols)
+        self.cost_nav = float(cost_nav)
+        self.eta = float(eta)
+        idx = pd.date_range(start, end, freq="D")
+        sigma, adv, half_spread, fee = {}, {}, {}, {}
+
+        def _num_dt(df, col):
+            """df[col] as numeric with a DatetimeIndex (DataStore.query yields a
+            STRING date index — must coerce or .reindex onto a date_range NaNs out)."""
+            if df is None or df.empty or col not in df.columns:
+                return None
+            s = pd.to_numeric(df[col], errors="coerce")
+            s.index = pd.to_datetime(df.index)
+            return s
+
+        for sym in self.symbols:
+            rv = _num_dt(store.query("realized_vol", symbol=sym), "rv_5m")
+            of = _num_dt(store.query("order_flow", symbol=sym), "quote_volume")
+            sp = _num_dt(store.query("spread_estimate", symbol=sym), "ar_spread_bps")
+            if rv is not None:
+                sigma[sym] = (rv / math.sqrt(ANNUALIZATION_DAYS)).reindex(idx, method="ffill")
+            else:
+                sigma[sym] = pd.Series(float("nan"), index=idx)
+            if of is not None:
+                adv[sym] = of.rolling(adv_window, min_periods=5).mean().reindex(idx, method="ffill")
+            else:
+                adv[sym] = pd.Series(float("nan"), index=idx)
+            if sp is not None:
+                half_spread[sym] = (0.5 * sp).reindex(idx, method="ffill").fillna(0.0)
+            else:
+                half_spread[sym] = pd.Series(0.0, index=idx)
+            fee[sym] = fee_bps(sym)
+        self._sigma = pd.DataFrame(sigma)
+        self._adv = pd.DataFrame(adv)
+        self._half_spread = pd.DataFrame(half_spread)
+        self._fee = pd.Series(fee)
+
+    def adv_at(self, date: pd.Timestamp) -> pd.Series:
+        return self._adv.reindex([date], method="ffill").iloc[0]
+
+    def turnover_cost(self, date: pd.Timestamp, abs_delta_w: pd.Series) -> float:
+        """Total one-way turnover cost (fraction of NAV) for this rebalance.
+
+        ``abs_delta_w`` is |Δw| per symbol (can be signed; abs() is taken).
+        Q_i = cost_nav · |Δw_i|; impact_i = eta·σ_i·sqrt(Q_i/ADV_i)·1e4.
+        """
+        dw = abs_delta_w.abs()
+        sig = self._sigma.reindex([date], method="ffill").iloc[0]
+        adv = self._adv.reindex([date], method="ffill").iloc[0]
+        hs = self._half_spread.reindex([date], method="ffill").iloc[0]
+        total = 0.0
+        for sym, w in dw.items():
+            if w <= 0:
+                continue
+            q = self.cost_nav * float(w)
+            impact = sqrt_impact_bps(q, float(sig.get(sym, float("nan"))),
+                                     float(adv.get(sym, 0.0) or 0.0), self.eta)
+            one_way_bps = float(self._fee.get(sym, FEE_BPS_BY_VENUE["CFM"])) \
+                + float(hs.get(sym, 0.0) or 0.0) + impact
+            total += float(w) * one_way_bps / 1e4
+        return float(total)
+
+    def max_weight_for_participation(self, date: pd.Timestamp, cap_frac: float) -> pd.Series:
+        """Max |weight| per symbol so that |w|·cost_nav <= cap_frac · ADV."""
+        adv = self._adv.reindex([date], method="ffill").iloc[0]
+        return (cap_frac * adv / self.cost_nav).reindex(self.symbols)
