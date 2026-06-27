@@ -82,6 +82,71 @@ def test_refine_daily_funding(tmp_path):
     assert out[out["date"] == "2024-01-02"]["rate"].iloc[0] == pytest.approx(0.0005)
 
 
+def _write(tmp_path, dataset, sym, df, year=2024):
+    d = tmp_path / dataset / f"symbol={sym}" / f"year={year}"
+    d.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(d / "part.parquet", index=False)
+
+
+def test_refine_order_flow(tmp_path):
+    # 2 bars on 2024-01-01: taker_buy_base 0.8 and 0.2 of volume 1.0 each.
+    df = pd.DataFrame({
+        "open_time": pd.to_datetime(["2024-01-01 00:00", "2024-01-01 00:05"]),
+        "open": 100.0, "high": 100.0, "low": 100.0, "close": 100.0,
+        "volume": [1.0, 1.0], "quote_volume": [100.0, 100.0],
+        "trade_count": [10, 20], "taker_buy_base": [0.8, 0.2],
+    })
+    _write(tmp_path, "spot_klines_5m", "BTC", df)
+    con = duckdb.connect()
+    out = refine.refine_order_flow(con, f"{tmp_path}/spot_klines_5m/**/*.parquet")
+    row = out.iloc[0]
+    assert row["taker_buy_ratio"] == pytest.approx((0.8 + 0.2) / 2.0)   # 0.5
+    assert row["net_taker_base"] == pytest.approx(2 * 1.0 - 2.0)         # 2*sum(tbb)-sum(vol)=0
+    assert row["n_trades"] == 30
+    assert row["quote_volume"] == pytest.approx(200.0)
+
+
+def test_refine_perp_basis(tmp_path):
+    spot = pd.DataFrame({
+        "open_time": pd.to_datetime(["2024-01-01 23:55", "2024-01-02 23:55"]),
+        "open": 100.0, "high": 100.0, "low": 100.0,
+        "close": [100.0, 200.0], "volume": 1.0, "quote_volume": 100.0,
+        "trade_count": 5, "taker_buy_base": 0.5,
+    })
+    perp = pd.DataFrame({
+        "open_time": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+        "open": 100.0, "high": 100.0, "low": 100.0,
+        "close": [101.0, 199.0], "volume": 1.0, "quote_volume": 100.0,
+        "trade_count": 5, "taker_buy_base": 0.5,
+    })
+    _write(tmp_path, "spot_klines_5m", "BTC", spot)
+    _write(tmp_path, "perp_klines_1d", "BTC", perp)
+    con = duckdb.connect()
+    out = refine.refine_perp_basis(con, f"{tmp_path}/perp_klines_1d/**/*.parquet",
+                                   f"{tmp_path}/spot_klines_5m/**/*.parquet")
+    d1 = out[out["date"] == "2024-01-01"].iloc[0]
+    assert d1["basis"] == pytest.approx((101.0 - 100.0) / 100.0)   # +1%
+    d2 = out[out["date"] == "2024-01-02"].iloc[0]
+    assert d2["basis"] == pytest.approx((199.0 - 200.0) / 200.0)   # -0.5%
+
+
+def test_refine_book_depth(tmp_path):
+    # one snapshot: bids (pct<0) notional 300, asks (pct>0) notional 100 -> imbalance 0.5
+    df = pd.DataFrame({
+        "timestamp": pd.to_datetime(["2024-01-02 00:00:09"] * 4),
+        "percentage": [-2, -1, 1, 2],
+        "depth": [1.0, 1.0, 1.0, 1.0],
+        "notional": [200.0, 100.0, 60.0, 40.0],
+    })
+    _write(tmp_path, "book_depth_raw", "BTC", df)
+    con = duckdb.connect()
+    out = refine.refine_book_depth(con, f"{tmp_path}/book_depth_raw/**/*.parquet")
+    row = out.iloc[0]
+    assert row["bid_notional"] == pytest.approx(300.0)
+    assert row["ask_notional"] == pytest.approx(100.0)
+    assert row["depth_imbalance"] == pytest.approx((300 - 100) / (300 + 100))  # 0.5
+
+
 def test_refine_daily_oi_takes_last(tmp_path):
     times = pd.to_datetime(["2024-01-01 00:00", "2024-01-01 23:55", "2024-01-02 00:00"])
     df = pd.DataFrame({"create_time": times, "symbol": "BTC",

@@ -175,6 +175,21 @@ def parse_metrics_csv(raw: bytes) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
+def parse_bookdepth_csv(raw: bytes) -> pd.DataFrame:
+    """Parse a Binance USD-M bookDepth CSV.
+
+    Columns: ``timestamp`` (UTC datetime), ``percentage`` (-5..-1 bid side,
+    +1..+5 ask side), ``depth`` (base qty), ``notional`` (USD). Has a header row.
+    """
+    df = _read_csv(raw, ["timestamp", "percentage", "depth", "notional"])
+    if df.empty:
+        return pd.DataFrame(columns=["timestamp", "percentage", "depth", "notional"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True).dt.tz_localize(None)
+    for c in ["percentage", "depth", "notional"]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    return df.reset_index(drop=True)
+
+
 def verify_checksum(data: bytes, checksum_line: str) -> bool:
     """Return True iff ``sha256(data)`` matches the hash in *checksum_line*.
 

@@ -120,6 +120,20 @@ def metrics_url(sym: str, ymd: str) -> str:
     return f"{BINANCE_VISION_BASE}/futures/um/daily/metrics/{p}/{p}-metrics-{ymd}.zip"
 
 
+def perp_klines_1d_url(sym: str, ym: str) -> str:
+    """Monthly perp 1d klines (tiny — for the basis series)."""
+    return perp_klines_url(sym, ym, interval="1d")
+
+
+def bookdepth_url(sym: str, ymd: str) -> str:
+    p = PAIR(sym)
+    return f"{BINANCE_VISION_BASE}/futures/um/daily/bookDepth/{p}/{p}-bookDepth-{ymd}.zip"
+
+
+# Binance futures bookDepth coverage begins ~2023. Conservative common floor.
+BOOKDEPTH_FLOOR = "2023-06-01"
+
+
 def s3_list_url(prefix: str, marker: str | None = None) -> str:
     url = f"{BINANCE_S3_LIST}?delimiter=/&prefix={prefix}"
     if marker:

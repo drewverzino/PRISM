@@ -198,6 +198,49 @@ def backfill_metrics(symbols: list[str], lake_dir: Path | None = None, verify: b
     return summary
 
 
+def backfill_perp_klines_1d(symbols: list[str], lake_dir: Path | None = None, verify: bool = True) -> dict:
+    """Perp 1d klines (monthly, tiny) -> lake 'perp_klines_1d' for the basis series."""
+    lake_dir = lake_dir or config.LAKE_DIR
+    seen = fc.manifest_keys(lake_dir)
+    cur = _current_month()
+    summary: dict[str, int] = {}
+    for sym in symbols:
+        earliest = src.PERP_EARLIEST.get(sym)
+        if earliest is None:
+            continue
+        periods = src.months_between(earliest, cur)
+        rows, ok, recs = _download_periods(
+            "perp_klines_1d", sym, periods, src.perp_klines_1d_url, fc.parse_klines_csv,
+            lake_dir, time_col="open_time", verify=verify, seen=seen,
+        )
+        fc.append_manifest_batch(lake_dir, recs)
+        summary[sym] = rows
+        log.info("perp 1d %s: %d months ok, %d rows", sym, ok, rows)
+    return summary
+
+
+def backfill_book_depth(symbols: list[str], lake_dir: Path | None = None, verify: bool = False) -> dict:
+    """Order-book depth daily files (~2023-06+) -> lake 'book_depth_raw'.
+
+    verify defaults False (daily-file volume; ZIP decode + refine asserts guard
+    integrity, matching the metrics policy).
+    """
+    lake_dir = lake_dir or config.LAKE_DIR
+    seen = fc.manifest_keys(lake_dir)
+    yesterday = _today_utc() - timedelta(days=1)
+    summary: dict[str, int] = {}
+    for sym in symbols:
+        periods = src.days_between(src.BOOKDEPTH_FLOOR, yesterday)
+        rows, ok, recs = _download_periods(
+            "book_depth_raw", sym, periods, src.bookdepth_url, fc.parse_bookdepth_csv,
+            lake_dir, time_col="timestamp", verify=verify, seen=seen,
+        )
+        fc.append_manifest_batch(lake_dir, recs)
+        summary[sym] = rows
+        log.info("book_depth %s: %d days ok, %d rows", sym, ok, rows)
+    return summary
+
+
 # ---------------------------------------------------------------------------
 # Refine lake -> SQLite store
 # ---------------------------------------------------------------------------
@@ -215,6 +258,18 @@ def refine_all(lake_dir: Path | None = None, db_path: str | Path | None = None) 
             out["ohlcv_spot"] = store.upsert("ohlcv_spot", ohlcv)
             rv = rf.refine_realized_vol(con, spot_glob, window=21)
             out["realized_vol"] = store.upsert("realized_vol", rv)
+            of = rf.refine_order_flow(con, spot_glob)
+            out["order_flow"] = store.upsert("order_flow", of)
+
+        perp1d_glob = rf._glob(lake_dir, "perp_klines_1d")
+        if (Path(lake_dir) / "perp_klines_1d").exists() and (Path(lake_dir) / "spot_klines_5m").exists():
+            basis = rf.refine_perp_basis(con, perp1d_glob, spot_glob)
+            out["perp_basis"] = store.upsert("perp_basis", basis)
+
+        bd_glob = rf._glob(lake_dir, "book_depth_raw")
+        if (Path(lake_dir) / "book_depth_raw").exists():
+            bd = rf.refine_book_depth(con, bd_glob)
+            out["book_depth"] = store.upsert("book_depth", bd)
 
         fund_glob = rf._glob(lake_dir, "perp_funding")
         if (Path(lake_dir) / "perp_funding").exists():

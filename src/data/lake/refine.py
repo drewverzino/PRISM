@@ -102,6 +102,101 @@ def refine_realized_vol(con: duckdb.DuckDBPyConnection, glob: str, window: int =
     return out
 
 
+def refine_order_flow(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFrame:
+    """Daily taker imbalance / CVD-delta from 5m spot klines.
+
+    Columns: symbol, date, taker_buy_ratio, net_taker_base, quote_volume, n_trades, source.
+    ``net_taker_base`` = 2*taker_buy_base - volume (the day's CVD increment in base units;
+    cumulative CVD is a cumsum of this at feature time).
+    """
+    q = f"""
+        WITH bars AS (
+            SELECT symbol, open_time,
+                   any_value(volume) AS volume, any_value(quote_volume) AS qv,
+                   any_value(taker_buy_base) AS tbb, any_value(trade_count) AS tc
+            FROM read_parquet('{glob}', hive_partitioning=true)
+            GROUP BY symbol, open_time
+        )
+        SELECT symbol,
+               CAST(open_time AS DATE)                         AS date,
+               sum(tbb) / nullif(sum(volume), 0)              AS taker_buy_ratio,
+               2 * sum(tbb) - sum(volume)                      AS net_taker_base,
+               sum(qv)                                         AS quote_volume,
+               sum(tc)                                         AS n_trades
+        FROM bars
+        GROUP BY symbol, CAST(open_time AS DATE)
+        ORDER BY symbol, date
+    """
+    df = con.execute(q).fetch_df()
+    if df.empty:
+        return df
+    df = df.dropna(subset=["taker_buy_ratio"])
+    df["date"] = df["date"].astype(str)
+    df["n_trades"] = df["n_trades"].fillna(0).astype("int64")
+    df["source"] = BINANCE_GLOBAL_TAG
+    return df
+
+
+def refine_perp_basis(con: duckdb.DuckDBPyConnection, perp_glob: str, spot_glob: str) -> pd.DataFrame:
+    """Daily perp-spot basis. Columns: symbol, date, perp_close, spot_close, basis, source.
+
+    Perp daily close from perp 1d klines; spot daily close from 5m spot klines
+    (last 5m close of the UTC day). basis = (perp_close - spot_close) / spot_close.
+    """
+    perp = con.execute(f"""
+        SELECT symbol, CAST(open_time AS DATE) AS date, arg_max(close, open_time) AS perp_close
+        FROM read_parquet('{perp_glob}', hive_partitioning=true)
+        GROUP BY symbol, CAST(open_time AS DATE)
+    """).fetch_df()
+    spot = con.execute(f"""
+        WITH b AS (SELECT symbol, open_time, any_value(close) AS close
+                   FROM read_parquet('{spot_glob}', hive_partitioning=true) GROUP BY symbol, open_time)
+        SELECT symbol, CAST(open_time AS DATE) AS date, arg_max(close, open_time) AS spot_close
+        FROM b GROUP BY symbol, CAST(open_time AS DATE)
+    """).fetch_df()
+    if perp.empty or spot.empty:
+        return pd.DataFrame(columns=["symbol", "date", "perp_close", "spot_close", "basis", "source"])
+    m = perp.merge(spot, on=["symbol", "date"], how="inner")
+    m = m[m["spot_close"] > 0].copy()
+    m["basis"] = (m["perp_close"] - m["spot_close"]) / m["spot_close"]
+    m["date"] = m["date"].astype(str)
+    m["source"] = BINANCE_GLOBAL_TAG
+    return m[["symbol", "date", "perp_close", "spot_close", "basis", "source"]].sort_values(["symbol", "date"]).reset_index(drop=True)
+
+
+def refine_book_depth(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFrame:
+    """Daily order-book depth imbalance from bookDepth snapshots.
+
+    Columns: symbol, date, bid_notional, ask_notional, depth_imbalance, source.
+    Per snapshot: bid = sum notional at percentage<0, ask = sum at percentage>0;
+    daily values are the mean across snapshots.
+    """
+    q = f"""
+        WITH per_ts AS (
+            SELECT symbol, timestamp,
+                   sum(CASE WHEN percentage < 0 THEN notional ELSE 0 END) AS bid,
+                   sum(CASE WHEN percentage > 0 THEN notional ELSE 0 END) AS ask
+            FROM read_parquet('{glob}', hive_partitioning=true)
+            GROUP BY symbol, timestamp
+        )
+        SELECT symbol,
+               CAST(timestamp AS DATE)               AS date,
+               avg(bid)                              AS bid_notional,
+               avg(ask)                              AS ask_notional,
+               (avg(bid) - avg(ask)) / nullif(avg(bid) + avg(ask), 0) AS depth_imbalance
+        FROM per_ts
+        GROUP BY symbol, CAST(timestamp AS DATE)
+        ORDER BY symbol, date
+    """
+    df = con.execute(q).fetch_df()
+    if df.empty:
+        return df
+    df = df.dropna(subset=["depth_imbalance"])
+    df["date"] = df["date"].astype(str)
+    df["source"] = BINANCE_GLOBAL_TAG
+    return df
+
+
 def refine_daily_funding(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFrame:
     """Mean of the (<=3) 8h funding events per UTC day. Columns: symbol,date,rate,source."""
     q = f"""

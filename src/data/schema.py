@@ -40,6 +40,11 @@ ALL_TABLES: list[str] = [
     "realized_vol",
     "addr_active",
     "exchange_flow",
+    "order_flow",
+    "perp_basis",
+    "stablecoin_supply",
+    "crypto_macro",
+    "book_depth",
 ]
 
 _SCHEMA_SQL: str = """
@@ -266,6 +271,66 @@ CREATE TABLE IF NOT EXISTS exchange_flow (
 );
 
 -- ---------------------------------------------------------------------------
+-- Tier-1/2 data expansion (2026-06-27): microstructure, basis, stablecoins,
+-- crypto-macro, order-book depth. Daily series derived from the 5m lake or
+-- free APIs. NOT wired into the strategy books (data layer only).
+-- ---------------------------------------------------------------------------
+
+-- (1) Order flow / taker imbalance, derived from 5m spot klines.
+CREATE TABLE IF NOT EXISTS order_flow (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    taker_buy_ratio REAL    NOT NULL,   -- sum(taker_buy_base)/sum(volume), 0..1
+    net_taker_base  REAL    NOT NULL,   -- 2*taker_buy_base - volume (daily CVD delta, base units)
+    quote_volume    REAL,               -- daily USD volume
+    n_trades        INTEGER,
+    source          TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- (2) Perp-spot basis. Small for perpetuals (funding is the primary carry); the
+-- premium's level/volatility still carries directional/stress information.
+CREATE TABLE IF NOT EXISTS perp_basis (
+    symbol      TEXT    NOT NULL,
+    date        TEXT    NOT NULL,
+    perp_close  REAL    NOT NULL,
+    spot_close  REAL    NOT NULL,
+    basis       REAL    NOT NULL,   -- (perp_close - spot_close) / spot_close
+    source      TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- (3) Stablecoin circulating supply (liquidity / dry-powder regime). Market-wide.
+CREATE TABLE IF NOT EXISTS stablecoin_supply (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    usdt    REAL,
+    usdc    REAL,
+    total   REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'coinmetrics'
+);
+
+-- (4) Crypto-macro conditioners. btc_dominance_proxy is BTC's share of the
+-- 18-asset universe mcap (NOT true all-market dominance — that needs paid data).
+CREATE TABLE IF NOT EXISTS crypto_macro (
+    date                 TEXT   NOT NULL PRIMARY KEY,
+    btc_mcap_usd         REAL,
+    btc_dominance_proxy  REAL,   -- BTC mcap / sum(universe mcap), within-universe proxy
+    eth_btc              REAL,   -- ETH/BTC price ratio
+    source               TEXT   NOT NULL DEFAULT 'coinmetrics'
+);
+
+-- (5) Order-book depth imbalance from Binance bookDepth (perp, ~2023-06+).
+CREATE TABLE IF NOT EXISTS book_depth (
+    symbol          TEXT    NOT NULL,
+    date            TEXT    NOT NULL,
+    bid_notional    REAL,               -- mean USD depth on bid side (within +/-5%)
+    ask_notional    REAL,               -- mean USD depth on ask side
+    depth_imbalance REAL,               -- (bid - ask) / (bid + ask)
+    source          TEXT    NOT NULL DEFAULT 'binance_global',
+    PRIMARY KEY (symbol, date)
+);
+
+-- ---------------------------------------------------------------------------
 -- Backfill audit log
 -- ---------------------------------------------------------------------------
 
@@ -304,6 +369,9 @@ CREATE INDEX IF NOT EXISTS idx_kraken_ohlcv_date ON kraken_ohlcv(date);
 CREATE INDEX IF NOT EXISTS idx_rv_date ON realized_vol(date);
 CREATE INDEX IF NOT EXISTS idx_addr_date ON addr_active(date);
 CREATE INDEX IF NOT EXISTS idx_flow_date ON exchange_flow(date);
+CREATE INDEX IF NOT EXISTS idx_orderflow_date ON order_flow(date);
+CREATE INDEX IF NOT EXISTS idx_basis_date ON perp_basis(date);
+CREATE INDEX IF NOT EXISTS idx_bookdepth_date ON book_depth(date);
 """
 
 
