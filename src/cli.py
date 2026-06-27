@@ -54,6 +54,10 @@ logging.basicConfig(
     format="%(asctime)s  %(levelname)-8s  %(name)s  %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+# httpx logs full request URLs at INFO, which leaks API keys passed as query
+# params (e.g. FRED's ?api_key=...). Silence it to WARNING so secrets never reach
+# the console or log files. (The data-lake scripts already do this.)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("prism.cli")
 
 
