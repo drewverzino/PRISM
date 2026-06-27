@@ -1,0 +1,215 @@
+[
+  {
+    "id": "C_new_emp10mm",
+    "label": "C: new data, empirical @ $10MM + 10%ADV cap",
+    "db": "/Users/amv10802/Desktop/PRISM/.claude/worktrees/vol-regime-upgrade/data/prism.db",
+    "kw": {
+      "cost_model": "empirical",
+      "cost_nav": 10000000,
+      "participation_cap": 0.1
+    },
+    "n_weeks": 332,
+    "sharpe": 0.3765463883759982,
+    "cagr": 0.05965808903664738,
+    "max_dd": -0.30098719661343276,
+    "calmar": 0.19820806236242708,
+    "total_ret": 0.44621706577394615,
+    "period": [
+      "2020-02-09 00:00:00",
+      "2026-06-14 00:00:00"
+    ],
+    "btc_bh_sharpe": 0.7675131176424691,
+    "cpcv_mean_sharpe": 0.34342122281691867,
+    "cpcv_std_sharpe": 0.5607509877432607,
+    "cpcv_positive": 10,
+    "cpcv_total": 15,
+    "cpcv_pass_rate": 0.6666666666666666,
+    "boot_point": 0.3765463883888631,
+    "boot_lo": -0.4617466375133268,
+    "boot_hi": 1.1523875863761277,
+    "boot_pass": false,
+    "regime_positive_cells": 2,
+    "regime_eligible_cells": 4,
+    "regime_pass": false,
+    "wfcv_n_folds": 3,
+    "wfcv_folds_positive": 3,
+    "wfcv_mean_fold_sharpe": 0.2740463660072614,
+    "wfcv_pct_positive": 1.0,
+    "wfcv_per_fold": [
+      {
+        "test": [
+          "2022-01-01",
+          "2022-12-31"
+        ],
+        "oos_sharpe": 0.13819056947502115,
+        "oos_cagr": 0.026416242389072586,
+        "oos_max_dd": -0.1959744245646867
+      },
+      {
+        "test": [
+          "2023-01-01",
+          "2023-12-31"
+        ],
+        "oos_sharpe": 0.30400153809209157,
+        "oos_cagr": 0.05026568228468875,
+        "oos_max_dd": -0.22265038922485428
+      },
+      {
+        "test": [
+          "2024-01-01",
+          "2024-12-31"
+        ],
+        "oos_sharpe": 0.3799469904546715,
+        "oos_cagr": 0.07620598524208422,
+        "oos_max_dd": -0.2220377471838999
+      }
+    ],
+    "status": "ok",
+    "elapsed_s": 46.1
+  },
+  {
+    "id": "C_micro_regime",
+    "label": "C+micro: empirical @ $10MM, vol_of_vol+order_flow HMM emissions",
+    "db": "/Users/amv10802/Desktop/PRISM/.claude/worktrees/vol-regime-upgrade/data/prism.db",
+    "kw": {
+      "cost_model": "empirical",
+      "cost_nav": 10000000,
+      "participation_cap": 0.1,
+      "hmm_extra_features": [
+        "vol_of_vol",
+        "order_flow_imbalance"
+      ]
+    },
+    "n_weeks": 332,
+    "sharpe": 0.39069902289958935,
+    "cagr": 0.06279533889378164,
+    "max_dd": -0.29869241133808166,
+    "calmar": 0.2102341288567433,
+    "total_ret": 0.47369674918095384,
+    "period": [
+      "2020-02-09 00:00:00",
+      "2026-06-14 00:00:00"
+    ],
+    "btc_bh_sharpe": 0.7675131176424691,
+    "cpcv_mean_sharpe": 0.35681141436221303,
+    "cpcv_std_sharpe": 0.5848165087108982,
+    "cpcv_positive": 10,
+    "cpcv_total": 15,
+    "cpcv_pass_rate": 0.6666666666666666,
+    "boot_point": 0.39069902291295594,
+    "boot_lo": -0.44417639456410385,
+    "boot_hi": 1.1688823507772,
+    "boot_pass": false,
+    "regime_positive_cells": 2,
+    "regime_eligible_cells": 4,
+    "regime_pass": false,
+    "wfcv_n_folds": 3,
+    "wfcv_folds_positive": 3,
+    "wfcv_mean_fold_sharpe": 0.2971443600696084,
+    "wfcv_pct_positive": 1.0,
+    "wfcv_per_fold": [
+      {
+        "test": [
+          "2022-01-01",
+          "2022-12-31"
+        ],
+        "oos_sharpe": 0.12154324987053361,
+        "oos_cagr": 0.023275847018489504,
+        "oos_max_dd": -0.19553285523820832
+      },
+      {
+        "test": [
+          "2023-01-01",
+          "2023-12-31"
+        ],
+        "oos_sharpe": 0.3816964457053632,
+        "oos_cagr": 0.0663981913410796,
+        "oos_max_dd": -0.22183301203979783
+      },
+      {
+        "test": [
+          "2024-01-01",
+          "2024-12-31"
+        ],
+        "oos_sharpe": 0.3881933846329284,
+        "oos_cagr": 0.07753526870907157,
+        "oos_max_dd": -0.20882887423746532
+      }
+    ],
+    "status": "ok",
+    "elapsed_s": 46.9
+  },
+  {
+    "id": "C_micro_xbook",
+    "label": "C+micro+xbook: empirical @ $10MM, +cross_asset_corr emission",
+    "db": "/Users/amv10802/Desktop/PRISM/.claude/worktrees/vol-regime-upgrade/data/prism.db",
+    "kw": {
+      "cost_model": "empirical",
+      "cost_nav": 10000000,
+      "participation_cap": 0.1,
+      "hmm_extra_features": [
+        "vol_of_vol",
+        "order_flow_imbalance",
+        "cross_asset_corr"
+      ]
+    },
+    "n_weeks": 332,
+    "sharpe": 0.39206806175629916,
+    "cagr": 0.06311612168019054,
+    "max_dd": -0.2942742749571985,
+    "calmar": 0.21448059532003141,
+    "total_ret": 0.476531171636855,
+    "period": [
+      "2020-02-09 00:00:00",
+      "2026-06-14 00:00:00"
+    ],
+    "btc_bh_sharpe": 0.7675131176424691,
+    "cpcv_mean_sharpe": 0.3591181973953144,
+    "cpcv_std_sharpe": 0.5802985682417958,
+    "cpcv_positive": 10,
+    "cpcv_total": 15,
+    "cpcv_pass_rate": 0.6666666666666666,
+    "boot_point": 0.39206806176970416,
+    "boot_lo": -0.45018996174066694,
+    "boot_hi": 1.170077292391549,
+    "boot_pass": false,
+    "regime_positive_cells": 2,
+    "regime_eligible_cells": 4,
+    "regime_pass": false,
+    "wfcv_n_folds": 3,
+    "wfcv_folds_positive": 3,
+    "wfcv_mean_fold_sharpe": 0.29101278735619057,
+    "wfcv_pct_positive": 1.0,
+    "wfcv_per_fold": [
+      {
+        "test": [
+          "2022-01-01",
+          "2022-12-31"
+        ],
+        "oos_sharpe": 0.10588497797347506,
+        "oos_cagr": 0.020181953653557017,
+        "oos_max_dd": -0.1982139318028895
+      },
+      {
+        "test": [
+          "2023-01-01",
+          "2023-12-31"
+        ],
+        "oos_sharpe": 0.46422512861521015,
+        "oos_cagr": 0.08040200575667944,
+        "oos_max_dd": -0.2089754105679566
+      },
+      {
+        "test": [
+          "2024-01-01",
+          "2024-12-31"
+        ],
+        "oos_sharpe": 0.3029282554798865,
+        "oos_cagr": 0.06038888319230207,
+        "oos_max_dd": -0.22939972003523018
+      }
+    ],
+    "status": "ok",
+    "elapsed_s": 47.5
+  }
+]
