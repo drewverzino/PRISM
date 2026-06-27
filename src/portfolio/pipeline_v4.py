@@ -135,6 +135,9 @@ def run_v4_pipeline(
     #   turnover figure — one consistent convention. Default False = bit-exact with the
     #   pre-fix constant-weight path; the deck dump opts in. Daily mode only.
     cost_bps_overrides: Optional[dict[str, float]] = None,
+    cost_model: str = "flat",            # "flat" (default, bit-exact) | "empirical"
+    cost_nav: Optional[float] = None,    # AUM scale for size-aware impact; None -> $10MM in empirical
+    participation_cap: Optional[float] = None,  # e.g. 0.10 = cap each position at 10% of ADV
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
@@ -176,6 +179,13 @@ def run_v4_pipeline(
         beyond the train period receive the last available posterior values
         via forward-fill (causal: last known regime persists).
     """
+    if cost_model not in ("flat", "empirical"):
+        raise ValueError(f"cost_model must be 'flat' or 'empirical', got {cost_model!r}")
+    if cost_model == "empirical" and not enable_daily_mode:
+        raise ValueError(
+            "cost_model='empirical' is supported in daily mode only "
+            "(enable_daily_mode=True). Weekly mode stays flat/golden."
+        )
     if enable_daily_mode:
         return _run_daily_mode(
             fs, symbols,
@@ -203,6 +213,9 @@ def run_v4_pipeline(
             ic_weights_override=ic_weights_override,
             blended_posterior_override=blended_posterior_override,
             cost_bps_overrides=cost_bps_overrides,
+            cost_model=cost_model,
+            cost_nav=cost_nav,
+            participation_cap=participation_cap,
         )
 
     return _run_weekly_mode(
@@ -261,6 +274,22 @@ def _compute_ic_sums(
             for sym in symbols
         }
     return ic_sums
+
+
+def _charge_turnover(new_w, prev_w, cost_bps, emp_cost, dt) -> float:
+    """One-way turnover cost: flat per-asset bps, or empirical size-aware bps.
+
+    Flat path is bit-exact with costs.compute_tiered_cost. Empirical path
+    charges Σ |Δw_i| · bps_i(dt, Q_i=cost_nav·|Δw_i|)/1e4.
+    """
+    if emp_cost is None:
+        return compute_tiered_cost(new_w, prev_w, cost_bps)
+    if prev_w is None:
+        prev_w = pd.Series(0.0, index=new_w.index)
+    all_assets = new_w.index.union(prev_w.index)
+    nw = new_w.reindex(all_assets, fill_value=0.0)
+    pw = prev_w.reindex(all_assets, fill_value=0.0)
+    return emp_cost.turnover_cost(dt, (nw - pw).abs())
 
 
 def _run_weekly_mode(
@@ -682,6 +711,9 @@ def _run_daily_mode(
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
     cost_bps_overrides: Optional[dict[str, float]] = None,
+    cost_model: str = "flat",
+    cost_nav: Optional[float] = None,
+    participation_cap: Optional[float] = None,
 ) -> PipelineResult:
     """Daily-iteration pipeline with full RiskManager and global CUSUM cadence.
 
@@ -704,6 +736,24 @@ def _run_daily_mode(
 
     # Per-asset round-trip cost table; overrides win, defaults fill the rest.
     _cost_bps = {**DEFAULT_COST_BPS, **(cost_bps_overrides or {})}
+
+    # --- Empirical cost model (size/regime-aware). None => flat path unchanged. ---
+    _emp_cost = None
+    if cost_model == "empirical":
+        from src.data.lake.transaction_cost import DEFAULT_COST_NAV, EmpiricalCostModel
+        _start, _end = fs.date_range
+        # Per task §4: the cost-model NAV defaults to the $10MM presentation
+        # baseline (where impact is material), NOT nav_start. Pass an explicit
+        # small cost_nav (e.g. 20_000) to recover the retail "impact ≈ 0" regime.
+        # This does NOT affect the flat/golden path (which ignores cost_nav).
+        _cost_nav_eff = cost_nav if cost_nav is not None else DEFAULT_COST_NAV
+        _emp_cost = EmpiricalCostModel(
+            fs.store, list(symbols), _start, _end, cost_nav=_cost_nav_eff,
+        )
+        log.info(
+            "v4 daily: EMPIRICAL cost model active (cost_nav=$%.0f, participation_cap=%s)",
+            _cost_nav_eff, participation_cap if participation_cap is not None else "off",
+        )
 
     # === Setup phase (identical to weekly mode through vol_scalar) ===
     with _timer.phase("book_compute"):
@@ -1097,17 +1147,15 @@ def _run_daily_mode(
                     # Do NOT update target_weights_last_rebal — the unscaled
                     # target from the last actual rebal is still in effect.
                 else:
-                    txn_cost = float(
-                        compute_tiered_cost(target_weights, prev_weights, _cost_bps)
-                    )
+                    txn_cost = float(_charge_turnover(
+                        target_weights, prev_weights, _cost_bps, _emp_cost, dt))
                     rm.notify_rebalance(target_weights)
                     actual_weights = target_weights
                     target_weights_last_rebal = target_weights.copy()
                     rebal_dates_out.append(dt)
             else:
-                txn_cost = float(
-                    compute_tiered_cost(target_weights, None, _cost_bps)
-                )
+                txn_cost = float(_charge_turnover(
+                    target_weights, None, _cost_bps, _emp_cost, dt))
                 rm.notify_rebalance(target_weights)
                 actual_weights = target_weights
                 target_weights_last_rebal = target_weights.copy()

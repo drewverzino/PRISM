@@ -647,3 +647,66 @@ class TestRegimeConditionalCusum:
             f"Got: low={events_low_stress}, high={events_high_stress}, "
             f"stress_days={len(stress_days)}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Empirical cost model wiring (size/regime-aware turnover charge in daily mode)
+# ---------------------------------------------------------------------------
+# These tests exercise the `cost_model` flag added to run_v4_pipeline. The flat
+# path (default) must remain bit-exact with the pre-change pipeline; the
+# empirical path must (a) be gated to daily mode and (b) charge MORE at the
+# $10MM presentation scale, where market impact is material. The DB-backed tests
+# run FULL backtests over the canonical window and are slow (several minutes).
+
+_needs_db = pytest.mark.skipif(not DB_PATH.exists(), reason="needs data/prism.db")
+
+
+def _ann_sharpe(r) -> float:
+    """Annualized (weekly) Sharpe of a return series, additive-mean convention."""
+    return float(r.mean() / (r.std() + 1e-12) * np.sqrt(52))
+
+
+def test_empirical_requires_daily_mode():
+    """cost_model='empirical' is daily-mode only; weekly mode must raise.
+
+    The guard fires BEFORE touching `fs`, so passing a bare ``object()`` for the
+    FeatureStore proves the ValueError is raised purely from the flag check.
+    """
+    with pytest.raises(ValueError, match="empirical.*daily"):
+        run_v4_pipeline(object(), ["BTC"], cost_model="empirical",
+                        enable_daily_mode=False)
+
+
+@_needs_db
+def test_empirical_flat_default_is_bit_exact():
+    """The default (cost_model='flat') and an explicit 'flat' must be identical.
+
+    This is the bit-exact guardrail for the flat charge path: wiring the new
+    flag must not perturb the existing turnover accounting by even one bit.
+    """
+    store = DataStore(DB_PATH)
+    try:
+        fs = FeatureStore(store, DEFAULT_SYMBOLS, "2019-11-01", "2026-06-26")
+        a = run_v4_pipeline(fs, DEFAULT_SYMBOLS)                       # default cost_model="flat"
+        fs2 = FeatureStore(store, DEFAULT_SYMBOLS, "2019-11-01", "2026-06-26")
+        b = run_v4_pipeline(fs2, DEFAULT_SYMBOLS, cost_model="flat")
+    finally:
+        store.close()
+    assert np.array_equal(a.weekly_returns.values, b.weekly_returns.values)
+
+
+@_needs_db
+def test_empirical_at_10mm_costs_more_than_flat():
+    """At the $10MM cost-NAV, size-aware impact + alt undercosting can only
+    LOWER net returns relative to the flat 12-18bps charge, never raise them."""
+    store = DataStore(DB_PATH)
+    try:
+        fs = FeatureStore(store, DEFAULT_SYMBOLS, "2019-11-01", "2026-06-26")
+        flat = run_v4_pipeline(fs, DEFAULT_SYMBOLS, cost_model="flat")
+        fs2 = FeatureStore(store, DEFAULT_SYMBOLS, "2019-11-01", "2026-06-26")
+        emp = run_v4_pipeline(fs2, DEFAULT_SYMBOLS, cost_model="empirical",
+                              cost_nav=10_000_000)
+    finally:
+        store.close()
+    # Invariant: empirical at scale can only LOWER net returns (impact + alt undercosting).
+    assert _ann_sharpe(emp.weekly_returns) <= _ann_sharpe(flat.weekly_returns) + 1e-9
