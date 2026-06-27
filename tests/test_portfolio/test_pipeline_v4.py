@@ -23,16 +23,20 @@ from src.portfolio.pipeline_v4 import PipelineResult, run_v4_pipeline
 
 
 # ---------------------------------------------------------------------------
-# Golden values — pinned from autoresearch/notes/pre_v5_cli_run.log
-# Captured from cli.py._run_pipeline_v4 on IS window (first 80% of data)
-# before the Phase 2 extraction. These must match bit-exact after the refactor.
+# Golden values — weekly mode, IS window (first 80% of data), SIMPLE-return basis.
+# Re-baselined 2026-06-27 for the simple-return migration (weekly_returns and the
+# _compute_metrics helper switched from log to simple aggregation). The jump from
+# the prior pin (n_weeks=247, Sharpe=0.880611) is dominated by DATA DRIFT since the
+# DB grew (old→current data, both log basis: Sharpe 0.881→1.484); the migration
+# itself contributes only +0.05 Sharpe (current data, log→simple: 1.484→1.536).
+# NOTE: this golden queries the live DB, so it re-drifts whenever data is backfilled.
 # ---------------------------------------------------------------------------
 
-GOLDEN_N_WEEKS = 247
-GOLDEN_SHARPE = 0.880611  # S33: updated after HMM n_iter=500 + n_restarts_subsequent=2
-GOLDEN_CAGR = 0.316008   # S32: 18-asset universe (placeholder — update from test run)
-GOLDEN_MAX_DD = -0.382948  # S32: 18-asset universe
-GOLDEN_REALIZED_VOL = 0.307750  # S32: 18-asset universe
+GOLDEN_N_WEEKS = 256
+GOLDEN_SHARPE = 1.536461       # simple-return basis, current data
+GOLDEN_CAGR = 0.443618         # simple-return basis, current data
+GOLDEN_MAX_DD = -0.249082      # simple-return basis, current data
+GOLDEN_REALIZED_VOL = 0.260570 # simple-return basis, current data
 
 # HMM is stochastic (random restarts, EM convergence). Sharpe tolerance
 # widened from 1e-5 to 0.02 to accommodate HMM seed sensitivity while
@@ -82,10 +86,11 @@ def _compute_metrics(rets: pd.Series) -> dict:
     sharpe = mean / std * np.sqrt(52.0) if std > 1e-10 else 0.0
 
     n_years = n_weeks / 52.0
-    cum = float(np.exp(np.sum(arr)))
+    # weekly_returns are SIMPLE returns → equity compounds as Π(1 + r).
+    cum = float(np.prod(1.0 + arr))
     cagr = cum ** (1.0 / n_years) - 1.0 if n_years > 0 and cum > 0 else 0.0
 
-    cum_series = np.exp(np.cumsum(arr))
+    cum_series = np.cumprod(1.0 + arr)
     running_max = np.maximum.accumulate(cum_series)
     dd = cum_series / running_max - 1.0
     max_dd = float(np.min(dd))
@@ -189,11 +194,13 @@ class TestDailyMode:
         uv run pytest tests/test_portfolio/test_pipeline_v4.py::TestDailyMode -m integration
     """
 
-    def test_daily_mode_nav_tracking_matches_exp_sum_returns(self, is_window_fs):
-        """NAV evolution must equal nav_start * exp(sum(daily_returns)) to 1e-6.
+    def test_daily_mode_nav_tracking_matches_compounded_simple_returns(self, is_window_fs):
+        """NAV evolution must equal nav_start * Π(1 + daily_returns) to 1e-6.
 
-        This is the core integrity check for the daily loop's mark-to-market
-        step. It runs with RiskManager and CUSUM OFF so only the basic daily
+        daily_returns are SIMPLE (arithmetic) portfolio returns, so NAV compounds
+        multiplicatively as Π(1 + r) — NOT exp(Σ r), which would only hold for log
+        returns. This is the core integrity check for the daily loop's
+        mark-to-market step. RiskManager and CUSUM are OFF so only the basic daily
         iteration mechanics are exercised.
         """
         nav_start = 10_000.0
@@ -212,7 +219,7 @@ class TestDailyMode:
         )
 
         arr = np.asarray(result.daily_returns.values, dtype=float)
-        expected_final_nav = nav_start * float(np.exp(np.sum(arr)))
+        expected_final_nav = nav_start * float(np.prod(1.0 + arr))
         actual_final_nav = float(result.daily_nav.iloc[-1])
         rel_err = abs(actual_final_nav - expected_final_nav) / max(abs(expected_final_nav), 1.0)
         assert rel_err < 1e-6, (

@@ -312,7 +312,7 @@ uv pip install -e ".[dev]"
 uv run pytest tests/ -v
 
 # Run a single test
-uv run pytest tests/test_books.py::test_tfl_signal -v
+uv run pytest tests/test_portfolio/test_labels.py::TestLabelBook::test_tfl_uses_long_side -v
 
 # End-to-end smoke test
 uv run pytest tests/test_e2e.py -s
@@ -324,33 +324,36 @@ uv run python -m src --help
 # Backfill all sources
 uv run python -m src data backfill --start 2022-01-01 --end 2026-01-01
 
-# Backfill a single source
+# Backfill a single source (--source must be a FETCHER_REGISTRY key: yfinance, gate,
+# binance, coinmetrics, coinalyze, deribit, alternative, pytrends, fred, coinglass,
+# commodities, kraken — see src/data/fetchers/__init__.py)
 uv run python -m src data backfill --source coinmetrics --symbols BTC ETH
 uv run python -m src data backfill --source coinglass --symbols BTC ETH SOL AVAX LINK
-uv run python -m src data backfill --source gate_funding --symbols BTC ETH SOL AVAX LINK
+uv run python -m src data backfill --source gate --symbols BTC ETH SOL AVAX LINK
 
 # Data QC report
 uv run python -m src data qc --symbols BTC ETH SOL AVAX LINK
 
 # --- Signals (individual book runs) ---
-uv run python -m src signals run-book --book tfl --symbols BTC ETH SOL AVAX LINK
-uv run python -m src signals run-book --book tfs --symbols BTC ETH
-uv run python -m src signals run-book --book ctl --symbols BTC ETH
-uv run python -m src signals run-book --book cts --symbols BTC ETH
+# v4 architecture has 3 books: tf (Trend Following), ct (Contrarian), fc (Funding Carry).
+uv run python -m src signals run-book --book tf --symbols BTC ETH SOL AVAX LINK
+uv run python -m src signals run-book --book ct --symbols BTC ETH
+uv run python -m src signals run-book --book fc --symbols BTC ETH
 uv run python -m src signals run-all  --symbols BTC ETH SOL AVAX LINK
 
 # Signal IC report (information coefficient vs next-week returns)
-uv run python -m src signals ic-report --book tfl
+uv run python -m src signals ic-report --book tf
 
 # --- Regime ---
-uv run python -m src regime fit-hmm --window 504   # 2-year rolling window in days
-uv run python -m src regime evaluate                # rule-based vs HMM agreement
-uv run python -m src regime plot-states
+# (HMM refit is internal/automatic — there is no standalone fit-hmm subcommand.)
+uv run python -m src regime evaluate     # compute regime states (rule-based + HMM blend)
+uv run python -m src regime plot-states  # print regime state distribution
 
 # --- Portfolio ---
-uv run python -m src portfolio construct --nav 20000 --vol-target 0.15
-uv run python -m src portfolio backtest  --start 2022-01-01 --end 2025-01-01
-uv run python -m src portfolio full-backtest  # includes regime conditioning and all risk layers
+uv run python -m src portfolio construct   --nav 20000 --vol-target 0.15
+uv run python -m src portfolio backtest    --start 2022-01-01 --end 2025-01-01  # v3 weekly IS backtest
+uv run python -m src portfolio backtest-v4 --nav 20000 --start 2022-01-01 --end 2025-01-01  # v4 architecture IS backtest
+uv run python -m src portfolio compare     --start 2022-01-01 --end 2025-01-01  # side-by-side v3 vs v4 IS
 
 # --- Validation ---
 uv run python -m src validate cpcv        # CPCV N=6 k=2
@@ -360,23 +363,22 @@ uv run python -m src validate regime-grid # 2x2 regime stability
 uv run python -m src validate full        # All validation gates in sequence
 
 # --- Reports ---
-uv run python -m src report book   --book tfl
-uv run python -m src report portfolio --latest
-uv run python -m src report holdout  # TOUCH ONLY ONCE — see holdout discipline below
+# There is no `report` subcommand. Use the real commands instead:
+#   book IC report      -> uv run python -m src signals ic-report --book tf
+#   portfolio backtest  -> uv run python -m src portfolio backtest-v4
+#   PRISM vs benchmarks -> uv run python -m src validate benchmark
+# Holdout has no wired CLI command — observe holdout discipline (Rule 7) before any run.
 
 # --- Paper trading ---
 uv run python -m src live compute-rebalance --nav 20000
 uv run python -m src live status
 
 # --- Paper trading infrastructure (src/paper_trading/) ---
-uv run python -m src.paper_trading.rebalance_engine   # weekly rebalance signal generator
-uv run python -m src.paper_trading.position_tracker   # position and P&L tracker
-uv run python -m src.paper_trading.mcp_server         # MCP server for external access
-# Scheduled tasks (3 active): weekly_rebalance, daily_pnl_update, data_backfill
-# See scripts/scheduled/ for cron configs
-
-# --- Full simulation ---
-uv run python analysis/full_simulation/run_simulation.py   # $1K→$2,288 equity curve
+# Library modules (NOT runnable as `-m` scripts): runner.py (run_weekly_rebalance),
+# monitor.py, store.py, config.py. Drive them via the `live` CLI above:
+#   weekly rebalance -> uv run python -m src live compute-rebalance --nav 20000
+#   monitor status   -> uv run python -m src live status
+# Scheduled wrappers: scripts/scheduled/mac_weekly.sh, scripts/scheduled/mac_daily.sh
 
 # --- Autoresearch (overnight mode) ---
 # Tiered evaluation
@@ -412,6 +414,26 @@ Three primary layers: **Data → Signals → Validation**, with a portfolio comb
 layer on top. All operations use a **daily bar clock** (crypto trades 365 days/year).
 The rebalance cadence is weekly; all features are computed on daily bars and sampled
 at each Friday rebalance.
+
+**Returns convention:** Use **simple (arithmetic) returns** for any return series that
+is **aggregated across assets or reported as performance** — portfolio period returns,
+the weighted book combination, PnL, and equity curves. Rationale: simple returns are
+cross-sectionally additive (portfolio return = Σ wᵢ·rᵢ); log returns are not, so
+weighting-and-summing log returns across the book is only a small-horizon approximation.
+**Implemented (2026-06-27 migration):** `FeatureStore` still stores per-asset returns as
+log returns (`log_returns` / `log_returns_panel`), but PnL aggregation converts each leg
+to simple via `pipeline_v4.weighted_simple_return` (`Σ wᵢ·(exp(ℓᵢ)−1)`) at the single
+conversion point. `pipeline_v4` daily mode marks-to-market with simple returns and
+compounds NAV as `(1+r)` (not `exp`); weekly mode and the daily→weekly bucket compound
+simple returns; `walk_forward.py` CAGR/MaxDD/resample + BTC/SPY benchmarks are all on the
+simple basis. The golden weekly Sharpe was re-baselined accordingly.
+**Log is correct here — do NOT change:** Parkinson vol (`ln(H/L)` range), HMM
+vol-innovation, BOCPD, DFA log-log slope, the spread estimator, IC/correlation estimation,
+and momentum features that are immediately z-scored (log vs simple is a near-monotone
+transform there).
+**Known remaining log-aggregation site (follow-up, NOT yet migrated):** the live
+paper-trading path `paper_trading/runner.py::_compute_period_returns` sums per-asset daily
+log returns; align it to simple if its output is weight-summed for live P&L/equity.
 
 ### Data layer (`src/data/`)
 

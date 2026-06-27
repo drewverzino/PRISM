@@ -75,6 +75,43 @@ S30_REGIME_CUSUM: dict[str, float] = {
 }
 
 
+def weighted_simple_return(
+    weights: pd.Series,
+    asset_log_returns: pd.Series,
+) -> float:
+    """Aggregate per-asset LOG returns into a portfolio SIMPLE return.
+
+    .. math:: R_p = \\sum_i w_i \\cdot (e^{\\ell_i} - 1)
+
+    where :math:`\\ell_i` is asset *i*'s cumulative log return over the interval.
+    Each leg is converted to a simple (arithmetic) return via ``expm1`` BEFORE the
+    weighted sum, because simple returns are cross-sectionally additive — a
+    portfolio's return is the weighted sum of its constituents' simple returns —
+    while log returns are not. The pipeline stores per-asset returns as log returns
+    (:meth:`FeatureStore.log_returns`); this is the single conversion point for
+    PnL/equity aggregation. IC, volatility, correlation, and momentum features
+    deliberately stay in log space and must NOT use this helper.
+
+    Parameters
+    ----------
+    weights:
+        Position weights, indexed by asset. Defines the position universe; returns
+        are aligned to this index. Assets in ``weights`` but missing from
+        ``asset_log_returns`` are treated as a 0% bar.
+    asset_log_returns:
+        Per-asset cumulative log returns over the aggregation interval.
+
+    Returns
+    -------
+    float
+        Portfolio simple return over the interval.
+    """
+    if weights.empty:
+        return 0.0
+    simple = np.expm1(asset_log_returns.reindex(weights.index).fillna(0.0))
+    return float(weights.dot(simple))
+
+
 @dataclass
 class PipelineResult:
     """Full output of a v4 pipeline run.
@@ -496,9 +533,12 @@ def _run_weekly_mode(
             weekly_rets.append(0.0)
             continue
 
+        # period_total[i] = Σ daily log returns over (dt, next_dt] = asset i's
+        # cumulative LOG return for the holding period. Aggregate into a portfolio
+        # SIMPLE return (cross-sectionally additive) via weighted_simple_return.
         period_total = period_rets.sum()
         _aw = actual_weights.reindex(trading_symbols, fill_value=0.0)
-        port_ret = float(_aw.dot(period_total.reindex(trading_symbols, fill_value=0.0)))
+        port_ret = weighted_simple_return(_aw, period_total)
         fund_idx = funding_panel.index.searchsorted(dt, side="right") - 1
         fund_rates = (
             funding_panel.iloc[fund_idx]
@@ -1030,7 +1070,7 @@ def _run_daily_mode(
     for day_idx, dt in enumerate(dates):
         if dt in returns_panel.index:
             # fillna(0) is load-bearing: even `0.0 * NaN` is NaN, which would
-            # poison the port_log_ret sum whenever any universe asset has a
+            # poison the port_simple_ret sum whenever any universe asset has a
             # missing return (common at universe edges and during outages).
             asset_rets_today = returns_panel.loc[dt].fillna(0.0)
         else:
@@ -1039,15 +1079,18 @@ def _run_daily_mode(
         # --- Step 0: apply yesterday's rebal cost (pending_cost) ---
         # Cost is carried from the rebal day to the first day of the new
         # period to match weekly mode's (dt, next_dt] bin semantics.
-        port_log_ret = -pending_cost
+        # port_simple_ret accumulates the day's portfolio SIMPLE return
+        # (MTM + funding − cost); NAV compounds via (1 + port_simple_ret) below.
+        port_simple_ret = -pending_cost
         pending_cost = 0.0
 
         # --- Step 1: mark-to-market yesterday's position ---
         if prev_weights is not None:
             _pw = prev_weights.reindex(trading_symbols, fill_value=0.0)
-            _ar = asset_rets_today.reindex(trading_symbols, fill_value=0.0)
-            mtm = float(_pw.dot(_ar))
-            port_log_ret += mtm
+            # SIMPLE-return MTM: convert each asset's daily LOG return to a simple
+            # return (expm1) before the weighted sum. See weighted_simple_return.
+            mtm = weighted_simple_return(_pw, asset_rets_today)
+            port_simple_ret += mtm
 
         # --- Step 2: daily funding carry accrual ---
         # costs.compute_funding_carry(weights, funding_rates_ann, periods_per_year=365)
@@ -1065,7 +1108,7 @@ def _run_daily_mode(
                 # fall back to default if the signature differs.
                 funding_today = float(compute_funding_carry(prev_weights, fund_rates_today))
                 funding_today = funding_today * (52.0 / 365.0)  # normalize to daily
-            port_log_ret += funding_today
+            port_simple_ret += funding_today
 
         # --- Step 3: rebalance decision ---
         is_first_rebal = (prev_weights is None)
@@ -1271,14 +1314,16 @@ def _run_daily_mode(
             )
 
         # --- Step 5: NAV and state update ---
-        # Guard: if port_log_ret ended up non-finite after all the steps,
+        # Guard: if port_simple_ret ended up non-finite after all the steps,
         # treat this day as a 0 return rather than poisoning NAV forever.
-        if not np.isfinite(port_log_ret):
-            port_log_ret = 0.0
-        current_nav = current_nav * float(np.exp(port_log_ret))
+        if not np.isfinite(port_simple_ret):
+            port_simple_ret = 0.0
+        # SIMPLE-return compounding: NAV *= (1 + r), not exp(r). port_simple_ret
+        # is the day's arithmetic portfolio return (MTM + funding − cost).
+        current_nav = current_nav * (1.0 + port_simple_ret)
         if not np.isfinite(current_nav) or current_nav <= 0:
             current_nav = nav_start  # hard reset on corruption (shouldn't happen)
-        daily_returns_out.append(port_log_ret)
+        daily_returns_out.append(port_simple_ret)
         daily_nav_out.append(current_nav)
         if actual_weights is not None:
             for sym in trading_symbols:
@@ -1314,9 +1359,12 @@ def _run_daily_mode(
 
     # Weekly aggregation using weekly mode's EXACT binning:
     # weekly_rets[i] covers (dt_i, dt_{i+1}] where dt_i = dates[i*7].
-    # This matches the `period_mask = (idx > dt) & (idx <= next_dt)` semantics
-    # in cli._run_pipeline_v4 (pre-v5) and is bit-exact comparable to weekly
-    # mode when enable_cusum_gating=False (since the 7-day cadence is the same).
+    # daily_returns are SIMPLE (arithmetic) portfolio returns, so the weekly
+    # return COMPOUNDS them: Π(1 + r_day) − 1 (NOT a sum, which is only valid in
+    # log space). This matches the per-day NAV path. NOTE: simple returns are not
+    # time-additive, so daily mode is no longer bit-exact with weekly mode even at
+    # a matched 7-day cadence (the log-space bit-exact equivalence was lost in the
+    # 2026-06 simple-return migration — see weighted_simple_return).
     rebal_buckets = dt_index[::7]
     weekly_rets_list: list[float] = []
     weekly_idx_list: list[pd.Timestamp] = []
@@ -1326,7 +1374,9 @@ def _run_daily_mode(
         mask = (daily_returns_series.index > bucket_start) & (
             daily_returns_series.index <= bucket_end
         )
-        weekly_rets_list.append(float(daily_returns_series.loc[mask].sum()))
+        weekly_rets_list.append(
+            float((1.0 + daily_returns_series.loc[mask]).prod() - 1.0)
+        )
         weekly_idx_list.append(bucket_start)
     weekly_returns = pd.Series(
         weekly_rets_list,

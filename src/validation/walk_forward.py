@@ -127,23 +127,28 @@ def _annualized_sharpe(returns: pd.Series, periods_per_year: float = 52.0) -> fl
 
 
 def _annualized_cagr(returns: pd.Series, periods_per_year: float = 52.0) -> float:
-    """Compute annualized CAGR from log returns."""
+    """Compute annualized CAGR from a SIMPLE (arithmetic) return series."""
     if len(returns) == 0:
         return 0.0
-    total_log_ret = returns.sum()
     n_years = len(returns) / periods_per_year
     if n_years < 1e-6:
         return 0.0
-    return float(np.exp(total_log_ret / n_years) - 1)
+    total_growth = float((1.0 + returns).prod())
+    if total_growth <= 0:
+        return -1.0
+    return total_growth ** (1.0 / n_years) - 1.0
 
 
 def _max_drawdown(returns: pd.Series) -> float:
-    """Compute max drawdown from log returns (returned as a negative number)."""
+    """Compute max drawdown from a SIMPLE return series (negative number).
+
+    Equity compounds as Π(1 + r); drawdown is equity / running_max − 1.
+    """
     if len(returns) == 0:
         return 0.0
-    cumret = returns.cumsum()
-    running_max = cumret.cummax()
-    dd = cumret - running_max
+    equity = (1.0 + returns).cumprod()
+    running_max = equity.cummax()
+    dd = equity / running_max - 1.0
     return float(dd.min())
 
 
@@ -160,19 +165,23 @@ def _compute_benchmark_weekly_returns(
     test_start: str,
     test_end: str,
 ) -> pd.Series:
-    """Get weekly log returns for a benchmark symbol from DataStore."""
+    """Get weekly SIMPLE returns for a benchmark symbol from DataStore.
+
+    Simple basis to match the strategy's simple-return convention so the
+    BTC/SPY comparison is apples-to-apples. Weekly = Π(1 + r_day) − 1.
+    """
     df = store.query("ohlcv_spot", symbol=symbol, start=test_start, end=test_end)
     if df.empty or "close" not in df.columns:
         return pd.Series(dtype=float)
 
     close = df["close"].astype(float)
-    daily_ret = np.log(close / close.shift(1)).dropna()
-    daily_ret.index = pd.to_datetime(daily_ret.index)
-    return daily_ret.resample("W-FRI").sum().dropna()
+    daily_simple = close.pct_change().dropna()
+    daily_simple.index = pd.to_datetime(daily_simple.index)
+    return ((1.0 + daily_simple).resample("W-FRI").prod() - 1.0).dropna()
 
 
 def _fetch_spy_weekly_returns(test_start: str, test_end: str) -> pd.Series:
-    """Download SPY data via yfinance and return weekly log returns."""
+    """Download SPY data via yfinance and return weekly SIMPLE returns."""
     try:
         import yfinance as yf
         end_dt = pd.Timestamp(test_end) + pd.Timedelta(days=3)
@@ -184,8 +193,8 @@ def _fetch_spy_weekly_returns(test_start: str, test_end: str) -> pd.Series:
             return pd.Series(dtype=float)
         close = spy_raw["Close"].squeeze()
         close.index = pd.to_datetime(close.index).normalize()
-        daily_ret = np.log(close / close.shift(1)).dropna()
-        return daily_ret.resample("W-FRI").sum().dropna()
+        daily_simple = close.pct_change().dropna()
+        return ((1.0 + daily_simple).resample("W-FRI").prod() - 1.0).dropna()
     except Exception as e:
         log.warning("SPY download failed: %s", e)
         return pd.Series(dtype=float)
@@ -247,8 +256,9 @@ def _run_single_fold(
         log.warning("WFCV fold %d: no OOS daily returns in [%s, %s]", fold_id + 1, test_start, test_end)
         return None
 
-    oos_weekly = oos_daily.resample("W-FRI").sum().dropna()
-    oos_weekly_simple = np.exp(oos_weekly) - 1
+    # daily_returns are SIMPLE returns → compound (not sum) to weekly.
+    oos_weekly = ((1.0 + oos_daily).resample("W-FRI").prod() - 1.0).dropna()
+    oos_weekly_simple = oos_weekly  # already simple
 
     n_rebal = sum(
         1 for d in result.rebal_dates
@@ -269,7 +279,7 @@ def _run_single_fold(
         btc_weekly = _compute_benchmark_weekly_returns(store2, "BTC", test_start, test_end)
     finally:
         store2.close()
-    btc_weekly_simple = np.exp(btc_weekly) - 1 if not btc_weekly.empty else pd.Series(dtype=float)
+    btc_weekly_simple = btc_weekly  # benchmark helper already returns simple weekly
     btc_metrics = compute_strategy_metrics(btc_weekly_simple, rf_annual=0.05) if not btc_weekly.empty else {}
     btc_bh_sharpe = btc_metrics.get("Sharpe Ratio", 0.0)
     btc_bh_cagr = btc_metrics.get("CAGR", 0.0)
@@ -281,7 +291,7 @@ def _run_single_fold(
     )
 
     spy_weekly = _fetch_spy_weekly_returns(test_start, test_end)
-    spy_weekly_simple = np.exp(spy_weekly) - 1 if not spy_weekly.empty else pd.Series(dtype=float)
+    spy_weekly_simple = spy_weekly  # benchmark helper already returns simple weekly
     spy_metrics = compute_strategy_metrics(spy_weekly_simple, rf_annual=0.05) if not spy_weekly.empty else {}
     spy_bh_sharpe = spy_metrics.get("Sharpe Ratio", 0.0)
     spy_bh_cagr = spy_metrics.get("CAGR", 0.0)
@@ -435,8 +445,8 @@ def run_walk_forward_cv(
     min_sharpe = float(np.min([f.oos_sharpe for f in fold_results]))
     pct_positive = float(np.mean([f.oos_sharpe > 0 for f in fold_results]))
 
-    # Aggregate strategy metrics
-    all_oos_simple = np.exp(all_oos_weekly) - 1
+    # Aggregate strategy metrics (oos_return_series is already simple weekly)
+    all_oos_simple = all_oos_weekly
     agg_strategy_metrics = compute_strategy_metrics(all_oos_simple, rf_annual=0.05)
     agg_sortino = agg_strategy_metrics.get("Sortino Ratio", 0.0)
     agg_calmar = agg_strategy_metrics.get("Calmar Ratio", 0.0)
