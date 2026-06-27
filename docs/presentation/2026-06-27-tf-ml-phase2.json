@@ -1,0 +1,100 @@
+{
+  "book": "tf",
+  "framing": "Phase-2 allocated-pool vs Phase-1 null; measurement, not rescue",
+  "holdout_warning": "Extended to 2025/2026 (user-authorized 2026-06-27). 2025 is the Rule-7 HOLDOUT \u2014 this run SPENDS it; the 2025 fold is contaminated and is NOT a clean final OOS estimate. 2026 is a partial year + the live paper-trading period (indicative only). Phase-1 reference still covers 2022-2024 only, so the increment for 2025/2026 has no Phase-1 per-fold counterpart.",
+  "n_allocated_features": 18,
+  "allocated_features": [
+    "btc_dominance_change_21d",
+    "depth_imbalance_trend_7d",
+    "dvol_z_504",
+    "eth_btc_momentum_14d",
+    "funding_carry_14d",
+    "funding_carry_28d",
+    "mvrv_z_504",
+    "oi_momentum_14d",
+    "perp_basis_level_14d",
+    "rv_level_21d",
+    "spread_bps_z_7d",
+    "stablecoin_growth_28d",
+    "taker_buy_ratio_trend_7d",
+    "tsmom_14d",
+    "tsmom_28d",
+    "tsmom_7d",
+    "vix_momentum_21d",
+    "xsmom_21d"
+  ],
+  "orthogonality": {
+    "mean_within_book_abscorr": 0.2412364198512967,
+    "mean_cross_book_abscorr": 0.10156612411629196,
+    "n_within_pairs": 158,
+    "n_cross_pairs": 11
+  },
+  "phase2": {
+    "n_folds_positive_net_of_cost": 3,
+    "mean_oos_sharpe_net": -0.18025942702669262,
+    "beats_baseline_folds": 2,
+    "n_ic_eligible_folds": 3,
+    "folds": [
+      {
+        "status": "ok",
+        "test_period": "2022-01-01..2022-12-31",
+        "model_name": "ridge",
+        "last_train_date": "2021-12-12",
+        "oos_sharpe_net": 1.518287635454071,
+        "oos_ic_ml": 0.07705538355693155,
+        "oos_ic_baseline": -0.009431257883270266,
+        "btc_bh_sharpe": -1.6803737192195918
+      },
+      {
+        "status": "ok",
+        "test_period": "2023-01-01..2023-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2022-12-12",
+        "oos_sharpe_net": -2.2181167066437686,
+        "oos_ic_ml": 0.007768604517830524,
+        "oos_ic_baseline": -0.034090127278981766,
+        "btc_bh_sharpe": 1.6812458918769029
+      },
+      {
+        "status": "ok",
+        "test_period": "2024-01-01..2024-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2023-12-12",
+        "oos_sharpe_net": 1.368985932021397,
+        "oos_ic_ml": NaN,
+        "oos_ic_baseline": -0.036274080998487744,
+        "btc_bh_sharpe": 1.5966729501505397
+      },
+      {
+        "status": "ok",
+        "test_period": "2025-01-01..2025-12-31",
+        "model_name": "lasso",
+        "last_train_date": "2024-12-12",
+        "oos_sharpe_net": 0.6479592848636256,
+        "oos_ic_ml": NaN,
+        "oos_ic_baseline": 0.052740511409242054,
+        "btc_bh_sharpe": -0.17794837180008816,
+        "note": "HOLDOUT (Rule 7) \u2014 contaminated by this run; NOT a clean final OOS"
+      },
+      {
+        "status": "ok",
+        "test_period": "2026-01-01..2026-06-30",
+        "model_name": "ridge",
+        "last_train_date": "2025-12-12",
+        "oos_sharpe_net": -2.218413280828788,
+        "oos_ic_ml": -0.037139702882376946,
+        "oos_ic_baseline": -0.03182374541003671,
+        "btc_bh_sharpe": -1.6651961249341598,
+        "note": "PARTIAL year (~H1) + live paper-trading period; indicative only"
+      }
+    ]
+  },
+  "phase1_reference": {
+    "mean_oos_sharpe_net": -0.5491408136737425,
+    "beats_baseline_folds": 2
+  },
+  "increment": {
+    "d_mean_oos_sharpe_net": 0.36888138664704984,
+    "d_beats_baseline_folds": 0
+  }
+}
