@@ -100,7 +100,7 @@ def main() -> None:
     log.info("path-Sharpe regime decomposition...")
     stats["path_sharpe_regime"] = disp.path_sharpe_regime_decomp(weekly, rule_states)
     log.info("PnL decomposition...")
-    stats["pnl"] = disp.pnl_decomposition(daily_returns, daily_weights, rule_states)
+    stats["pnl"] = disp.pnl_decomposition(daily_returns, res.turnover_per_rebal, rule_states)
     log.info("forecast->return OLS battery...")
     stats["forecast_regression"] = disp.forecast_return_regression(net_forecast, simple_panel, horizon=7)
 

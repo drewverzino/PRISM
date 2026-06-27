@@ -114,12 +114,14 @@ def path_sharpe_regime_decomp(weekly_returns: pd.Series, rule_states: pd.Series,
     }
 
 
-def pnl_decomposition(daily_returns: pd.Series, daily_weights: pd.DataFrame,
+def pnl_decomposition(daily_returns: pd.Series, turnover_per_rebal: pd.Series,
                       rule_states: pd.Series, periods_per_year: float = 365.0) -> dict:
     """PnL/turnover battery (Smirnov S3) + per-regime split.
 
-    Win rate, avg win/loss, profit factor, annualized turnover (sum|Δw| per rebalance
-    times rebalances/year), implied holding period, and per-regime mean/Sharpe.
+    ``turnover_per_rebal`` is the pipeline's authoritative per-rebalance traded
+    turnover (Σ|Δw| keyed by executed rebalance date, == the cost-charge basis).
+    Win rate, avg win/loss, profit factor, annualized turnover (mean per-rebal
+    turnover × rebalances/year), implied holding period, and per-regime mean/Sharpe.
     """
     r = daily_returns.dropna()
     wins, losses = r[r > 0], r[r < 0]
@@ -128,11 +130,10 @@ def pnl_decomposition(daily_returns: pd.Series, daily_weights: pd.DataFrame,
     avg_loss = float(losses.mean()) if len(losses) else 0.0
     profit_factor = float(wins.sum() / -losses.sum()) if losses.sum() < 0 else float("inf")
 
-    if daily_weights is not None and not daily_weights.empty:
-        dw = daily_weights.fillna(0.0).diff().abs().sum(axis=1)
-        rebal_turn = dw[dw > 1e-9]
-        mean_turnover = float(rebal_turn.mean()) if len(rebal_turn) else 0.0
-        n_rebals = int(len(rebal_turn))
+    if turnover_per_rebal is not None and len(turnover_per_rebal) > 0:
+        t = turnover_per_rebal.dropna()
+        mean_turnover = float(t.mean()) if len(t) else 0.0
+        n_rebals = int(len(t))
     else:
         mean_turnover, n_rebals = 0.0, 0
     span_years = max((r.index[-1] - r.index[0]).days / 365.0, 1e-9)
