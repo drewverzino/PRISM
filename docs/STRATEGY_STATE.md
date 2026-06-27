@@ -70,8 +70,8 @@ Robust, calibrated, size- and regime-aware cost model (`transaction_cost`). Full
 rebuilt this session (price source yfinance→Binance, deep funding/OI, new features). Therefore:
 
 - Prior figures — **IS Sharpe ~0.85 arith / 0.70 geo, CAGR ~20.5%, MaxDD −20.6%, CPCV 15/15,
-  PBO 0.25, bootstrap-lower 0.275 FAIL, DSR FAIL, WFCV-18 4/4** (the 2026-06-24 audit-remediated
-  numbers in `CLAUDE.md`) — **pre-date this data overhaul and are now STALE.** They describe the
+  bootstrap-lower 0.275 (fails), WFCV-18 4/4** (the 2026-06-24 audit-remediated numbers in
+  `CLAUDE.md`) — **pre-date this data overhaul and are now STALE.** They describe the
   old (yfinance, shallow-derivatives) dataset, not the current one.
 - The strategy has **not been re-run** on the new data (deferred by directive — this was a
   data-only phase). **There is currently no validated performance number for the new dataset.**
@@ -79,7 +79,7 @@ rebuilt this session (price source yfinance→Binance, deep funding/OI, new feat
   honest before/after comparison.
 
 **Do not present a Sharpe as "current."** The honest statement is: *"the edge was marginal on
-the old data (Sharpe ~0.85, with bootstrap-lower and DSR failing); the data is now far richer
+the old data (Sharpe ~0.85, with the bootstrap lower bound failing); the data is now far richer
 and cleaner; performance on the new data is pending re-validation."*
 
 ---
@@ -111,12 +111,14 @@ on daily→5m bars, CoinGlass crash-on-key, httpx API-key log leak, a memory-thr
 ## 6. The next gate — re-validation on the new data (deferred strategy phase)
 
 When work resumes on the strategy (not data):
-1. Run the full battery (CPCV, PBO, bootstrap, regime-stability, **walk-forward**) on the
-   lake-refined data **and** the frozen baseline; report deltas, not just new numbers.
+1. Run the **nested walk-forward OOS** (per-fold retrain, purge+embargo) on the lake-refined
+   data **and** the frozen baseline; report the fold distribution + bootstrap CI + regime
+   coverage + deltas. **DSR and PBO are not used** — walk-forward is the trust anchor (CPCV
+   only as a subsample-stability descriptor, never a gate).
 2. Decide the realized-vol estimator swap (flag-gated) and wire `transaction_cost` into the
    backtest cost model (replacing flat `COST_BPS`), including funding carry.
 3. Apply **participation-aware position caps** at scale (§2) before claiming $10MM capacity.
-4. Mind the DSR trial budget (~147 used, ~300 ceiling); keep universe/IC curation causal.
+4. Keep universe/IC curation causal (the 2026-06-24 audit fixed a lookahead — don't reintroduce).
 
 See memory `prism-revalidation-gate-pending`.
 

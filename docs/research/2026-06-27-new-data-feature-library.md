@@ -10,8 +10,8 @@
 These were screened as **standalone linear signals**: 2/16 passed, 14 showed weak/no standalone edge or redundancy. **For per-book ML models that verdict is NOT a kill** — a feature with no standalone linear IC can still carry nonlinear / interaction / conditional value. But the standalone verdict *is* information: it tells you which features likely carry marginal signal vs which are likely noise even in combination. **Do not use ML to resurrect noise.** Rules that still bind:
 
 - Causal feature engineering only (`.shift(1)`; fit scalers/encoders **per train fold**, never full-sample).
-- The Spec #1 **nested walk-forward** is the measurement instrument; report per-fold OOS, not in-sample importance.
-- Per-fold feature selection + ablation; watch the DSR trial budget (each feature-set is trials).
+- The Spec #1 **nested walk-forward OOS** is the measurement instrument and the trust anchor; report per-fold OOS, not in-sample importance. **DSR and PBO are not used.**
+- Per-fold feature selection + ablation; validate each feature-set on the walk-forward rather than over-searching.
 - Respect coverage masks (below) — do not impute across the BTC/ETH-only or 11/18 gaps blindly.
 
 

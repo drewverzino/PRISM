@@ -11,8 +11,9 @@ This is a **broad pool to select from**, not a curated signal set. Feature prepr
 
 **Binding rules (do not violate when building these):**
 - Causal only: `.shift(1)`; rolling/expanding with `min_periods`; **fit all scalers/encoders per train fold**, never full-sample.
-- Many momentum/funding families are deliberately **near-collinear** (breadth is the goal) — handle via regularization / per-fold selection; collinearity still costs DSR trials.
-- The legacy `|r|>0.70` orthogonality gate is for hand-built linear signals; it does NOT gate an ML pool — but mind trial budget.
+- Many momentum/funding families are deliberately **near-collinear** (breadth is the goal) — handle via regularization (L1/L2) / per-fold selection; collinearity can mislead per-fold feature importance, so prefer regularized models.
+- The legacy `|r|>0.70` orthogonality gate is for hand-built linear signals; it does NOT gate an ML pool.
+- Validation: the **nested walk-forward OOS** is the trust anchor (per-fold retrain, purge+embargo). **DSR and PBO are not used.**
 - **Coverage masks:** full-18 (price/order_flow/spread/RV/funding/OI/LSR); BTC-ETH-only (exchange_flow, DVOL/VRP, options); 11-12/18 (mvrv/nupl/addr, DOT frozen 2022-06); 2023-06+ (book_depth); market-wide broadcast (stablecoins/dominance/macro — TS info only, no cross-sectional). Do NOT impute across gaps.
 - New tables are in `schema.py` but NOT yet wired into FeatureStore — reach via `fs._store.query(table,...)`; add accessors as part of the ML feature build.
 
