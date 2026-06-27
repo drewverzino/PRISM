@@ -33,7 +33,7 @@ from src.signals.books.tf import TFBook
 from src.signals.books.ct import CTBook
 from src.signals.books.fc import FCBook
 from src.regime.rule_based import RuleBasedClassifier
-from src.regime.hmm import RegimeHMM, build_hmm_features
+from src.regime.hmm import RegimeHMM, build_hmm_features, _KNOWN_EXTRA_EMISSIONS
 from src.regime.blender import RegimeBlender
 from src.regime.bocpd import compute_bocpd
 from src.portfolio.combiner import (
@@ -127,6 +127,8 @@ def run_v4_pipeline(
     hmm_vol_feature: str = "parkinson",   # "parkinson" (default, bit-exact) | "realized"
     #   Selects the HMM APMEM vol-innovation emission source. Independent of vol_estimator
     #   (sizing). "realized" uses the 5m RV table. Daily mode only (weekly is golden).
+    hmm_extra_features: tuple[str, ...] = (),   # extra HMM emissions (Phase 2b)
+    #   e.g. ("vol_of_vol", "order_flow_imbalance"). Default () = bit-exact. Daily only.
     ic_curation_threshold: float = 0.08,
     min_active_assets: int = 1,  # WS0 graceful-degradation: hold cash if fewer
     #   than this many assets carry a position (no-op at 1; raise to ~3 to protect
@@ -219,6 +221,15 @@ def run_v4_pipeline(
             "hmm_vol_feature='realized' is supported in daily mode only "
             "(enable_daily_mode=True); weekly mode stays golden."
         )
+    for _ef in hmm_extra_features:
+        if _ef not in _KNOWN_EXTRA_EMISSIONS:
+            raise ValueError(
+                f"hmm_extra_features entries must be in {_KNOWN_EXTRA_EMISSIONS}, got {_ef!r}"
+            )
+    if hmm_extra_features and not enable_daily_mode:
+        raise ValueError(
+            "hmm_extra_features is supported in daily mode only (weekly is golden)."
+        )
     if enable_daily_mode:
         return _run_daily_mode(
             fs, symbols,
@@ -233,6 +244,7 @@ def run_v4_pipeline(
             base_vol_target=base_vol_target,
             vol_estimator=vol_estimator,
             hmm_vol_feature=hmm_vol_feature,
+            hmm_extra_features=hmm_extra_features,
             ic_curation_threshold=ic_curation_threshold,
             min_active_assets=min_active_assets,
             enable_risk_manager=enable_risk_manager,
@@ -773,6 +785,7 @@ def _run_daily_mode(
     base_vol_target: float,
     vol_estimator: str = "parkinson",
     hmm_vol_feature: str = "parkinson",
+    hmm_extra_features: tuple[str, ...] = (),
     ic_curation_threshold: float,
     min_active_assets: int,
     enable_risk_manager: bool,
@@ -904,7 +917,9 @@ def _run_daily_mode(
             blended_posterior = blended_posterior.bfill()
         else:
             rule_states = RuleBasedClassifier().compute(fs)
-            features = build_hmm_features(fs, vol_feature=hmm_vol_feature)
+            features = build_hmm_features(
+                fs, vol_feature=hmm_vol_feature, extra_features=hmm_extra_features
+            )
             _, hmm_post, hmm_trans = RegimeHMM(n_restarts=20, n_restarts_subsequent=8).fit_predict(features)
             blended_posterior = RegimeBlender().blend_v4(
                 rule_states, hmm_post.reindex(rule_states.index),
