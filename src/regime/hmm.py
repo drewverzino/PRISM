@@ -81,8 +81,12 @@ def _quiet_hmmlearn():
 # Feature construction
 # ---------------------------------------------------------------------------
 
+_KNOWN_EXTRA_EMISSIONS = ("vol_of_vol", "order_flow_imbalance")
+
+
 def build_hmm_features(
-    fs, symbols: list[str] | None = None, vol_feature: str = "parkinson"
+    fs, symbols: list[str] | None = None, vol_feature: str = "parkinson",
+    extra_features: tuple[str, ...] = (),
 ) -> pd.DataFrame:
     """Build the 5-column feature DataFrame for HMM fitting.
 
@@ -97,6 +101,10 @@ def build_hmm_features(
         Vol source for the APMEM innovation feature: ``"parkinson"`` (default,
         bit-exact) or ``"realized"`` (5m realized vol from the ``realized_vol``
         table). Only the APMEM column changes; the other four are unaffected.
+    extra_features:
+        Optional extra emission columns to append, from
+        ``("vol_of_vol", "order_flow_imbalance")``. Default ``()`` = base 5 columns
+        (bit-exact). Appended in that order, before the final dropna.
 
     Returns
     -------
@@ -109,6 +117,11 @@ def build_hmm_features(
         raise ValueError(
             f"vol_feature must be 'parkinson' or 'realized', got {vol_feature!r}"
         )
+    for _ef in extra_features:
+        if _ef not in _KNOWN_EXTRA_EMISSIONS:
+            raise ValueError(
+                f"extra_features entries must be in {_KNOWN_EXTRA_EMISSIONS}, got {_ef!r}"
+            )
     if symbols is None:
         symbols = list(fs._symbols)
 
@@ -182,15 +195,43 @@ def build_hmm_features(
     pos_fraction = (ret_14d_panel > 0).mean(axis=1)
     signed_breadth = 2.0 * pos_fraction - 1.0
 
-    return pd.DataFrame(
-        {
-            "apmem_innovation": apmem_innovation,
-            "autocorr_lag5": autocorr_lag5,
-            "xs_dispersion": xs_dispersion,
-            "funding_level": funding_level,
-            "signed_breadth": signed_breadth,
-        }
-    ).dropna()
+    cols = {
+        "apmem_innovation": apmem_innovation,
+        "autocorr_lag5": autocorr_lag5,
+        "xs_dispersion": xs_dispersion,
+        "funding_level": funding_level,
+        "signed_breadth": signed_breadth,
+    }
+
+    if "vol_of_vol" in extra_features:
+        # Regime instability: cross-asset mean coefficient-of-variation of 21d RV.
+        # Causal (trailing windows). Orthogonal to apmem (vol LEVEL innovation).
+        vov_cols: list[pd.Series] = []
+        for sym in symbols:
+            rv = fs.realized_vol(sym, window=21)
+            if rv.empty:
+                continue
+            roll = rv.rolling(21, min_periods=10)
+            vov = (roll.std() / roll.mean().clip(lower=1e-6)).rename(sym)
+            vov_cols.append(vov)
+        cols["vol_of_vol"] = (
+            pd.concat(vov_cols, axis=1).mean(axis=1) if vov_cols else pd.Series(dtype=float)
+        )
+
+    if "order_flow_imbalance" in extra_features:
+        # Aggressive-flow regime: cross-asset mean ewm-smoothed signed taker imbalance.
+        ofi_cols: list[pd.Series] = []
+        for sym in symbols:
+            of = fs.order_flow(sym)
+            if of.empty or "taker_buy_ratio" not in of.columns:
+                continue
+            imb = (of["taker_buy_ratio"] - 0.5).ewm(span=3, min_periods=2).mean().rename(sym)
+            ofi_cols.append(imb)
+        cols["order_flow_imbalance"] = (
+            pd.concat(ofi_cols, axis=1).mean(axis=1) if ofi_cols else pd.Series(dtype=float)
+        )
+
+    return pd.DataFrame(cols).dropna()
 
 
 # ---------------------------------------------------------------------------

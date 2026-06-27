@@ -64,3 +64,37 @@ def test_vol_feature_rejects_invalid(store_with_rv):
     fs = FeatureStore(store_with_rv, ["BTC"], "2024-01-01", "2024-04-01")
     with pytest.raises(ValueError, match="vol_feature"):
         build_hmm_features(fs, vol_feature="bogus")
+
+
+# --- Phase 2b: extra_features (microstructure emissions) ---
+
+def test_extra_features_default_empty_is_base(store_with_rv):
+    fs = FeatureStore(store_with_rv, ["BTC", "ETH"], "2024-01-01", "2024-04-01")
+    base = build_hmm_features(fs)
+    explicit = build_hmm_features(fs, extra_features=())
+    pd.testing.assert_frame_equal(base, explicit)
+    assert list(base.columns) == ["apmem_innovation", "autocorr_lag5",
+        "xs_dispersion", "funding_level", "signed_breadth"]
+
+
+def test_extra_features_appends_columns(store_with_rv):
+    dates = pd.date_range("2024-01-01", periods=90, freq="D").strftime("%Y-%m-%d").tolist()
+    rng = np.random.default_rng(1)
+    for sym in ["BTC", "ETH"]:
+        store_with_rv.upsert("order_flow", pd.DataFrame({
+            "symbol": sym, "date": dates,
+            "taker_buy_ratio": np.clip(0.5 + rng.standard_normal(90) * 0.05, 0, 1),
+            "net_taker_base": rng.standard_normal(90) * 1000,
+            "quote_volume": rng.uniform(1e8, 5e8, 90),
+            "n_trades": rng.integers(int(1e5), int(5e5), 90), "source": "binance_global",
+        }))
+    fs = FeatureStore(store_with_rv, ["BTC", "ETH"], "2024-01-01", "2024-04-01")
+    out = build_hmm_features(fs, extra_features=("vol_of_vol", "order_flow_imbalance"))
+    assert "vol_of_vol" in out.columns and "order_flow_imbalance" in out.columns
+    assert len(out) > 0
+
+
+def test_extra_features_rejects_unknown(store_with_rv):
+    fs = FeatureStore(store_with_rv, ["BTC"], "2024-01-01", "2024-04-01")
+    with pytest.raises(ValueError, match="extra_features"):
+        build_hmm_features(fs, extra_features=("bogus",))
