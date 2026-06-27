@@ -88,14 +88,16 @@ class FCBook(BaseBook):
 
     name: str = "fc"
 
-    def compute(self, fs: FeatureStore) -> pd.DataFrame:
-        """Compute FC book scores for all symbols in *fs*.
+    def compute_panels(self, fs: FeatureStore) -> dict[str, pd.DataFrame]:
+        """Build the per-feature signal panels without combining them.
 
         Returns
         -------
-        pd.DataFrame
-            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
-            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        dict[str, pd.DataFrame]
+            Keys are the names in ``FC_PRIOR_WEIGHTS``; each value is a
+            ``(dates × symbols)`` DataFrame of standardized (pre-tanh) signal values.
+            This is the exact dict ``compute()`` collapses via ``weighted_composite``,
+            exposed so the per-book ML pipeline can learn the aggregation.
         """
         symbols = fs._symbols
 
@@ -232,14 +234,23 @@ class FCBook(BaseBook):
         panels: dict[str, pd.DataFrame] = {}
         for fname, sym_dict in feature_frames.items():
             panels[fname] = pd.DataFrame(sym_dict)
+        return panels
 
+    def compute(self, fs: FeatureStore) -> pd.DataFrame:
+        """Compute FC book scores for all symbols in *fs*.
+
+        Returns
+        -------
+        pd.DataFrame
+            Shape ``(dates × symbols)``, values in ``(-1, +1)``.
+            NaN for dates before burn-in (~252 days) or where all features are NaN.
+        """
+        panels = self.compute_panels(fs)
         # ── Weighted composite with NaN-aware renormalization ─────────────
         composite = weighted_composite(panels, FC_PRIOR_WEIGHTS)
-
         # Squash to (-1, +1) using tanh — consistent with v3 book convention
         result = np.tanh(composite / 2)
         result = result.clip(-1.0, 1.0)
-
         validate_forecast(result, book_name="fc")
         return result
 
