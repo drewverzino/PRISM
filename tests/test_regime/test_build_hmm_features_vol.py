@@ -98,3 +98,13 @@ def test_extra_features_rejects_unknown(store_with_rv):
     fs = FeatureStore(store_with_rv, ["BTC"], "2024-01-01", "2024-04-01")
     with pytest.raises(ValueError, match="extra_features"):
         build_hmm_features(fs, extra_features=("bogus",))
+
+
+def test_extra_features_cross_asset_corr(store_with_rv):
+    """cross_asset_corr appends a market-wide co-movement column in [-1, 1]."""
+    fs = FeatureStore(store_with_rv, ["BTC", "ETH"], "2024-01-01", "2024-04-01")
+    out = build_hmm_features(fs, extra_features=("cross_asset_corr",))
+    assert "cross_asset_corr" in out.columns
+    assert len(out) > 0
+    v = out["cross_asset_corr"].dropna()
+    assert ((v >= -1.0001) & (v <= 1.0001)).all()

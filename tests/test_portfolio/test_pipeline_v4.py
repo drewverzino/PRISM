@@ -482,22 +482,26 @@ def test_hmm_extra_features_rejects_unknown():
 def test_hmm_extra_features_run_diff_and_orthogonal(is_window_fs):
     """Extra emissions run end-to-end, shift results, and pass |corr|<0.70 orthogonality."""
     from src.regime.hmm import build_hmm_features
+    EXTRAS = ("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")
     base = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS))
-    ext = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS),
-                          hmm_extra_features=("vol_of_vol", "order_flow_imbalance"))
+    ext = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS), hmm_extra_features=EXTRAS)
     assert len(ext.weekly_returns) == len(base.weekly_returns)
     assert not np.allclose(ext.weekly_returns.fillna(0).values,
                            base.weekly_returns.fillna(0).values)
-    # Orthogonality gate (spec §7.2): each new emission |corr| < 0.70 vs the existing 5.
-    feats = build_hmm_features(is_window_fs, extra_features=("vol_of_vol", "order_flow_imbalance"))
+    # Orthogonality gate (spec §7.2): each new emission |corr| < 0.70 vs the existing 5
+    # AND vs every other new emission.
+    feats = build_hmm_features(is_window_fs, extra_features=EXTRAS)
     corr = feats.corr().abs()
     base_cols = ["apmem_innovation", "autocorr_lag5", "xs_dispersion",
                  "funding_level", "signed_breadth"]
-    for new in ["vol_of_vol", "order_flow_imbalance"]:
+    for new in EXTRAS:
         assert corr.loc[new, base_cols].max() < 0.70, (
-            f"{new} fails orthogonality: max|corr|={corr.loc[new, base_cols].max():.3f}"
+            f"{new} fails orthogonality vs base: max|corr|={corr.loc[new, base_cols].max():.3f}"
         )
-    assert corr.loc["vol_of_vol", "order_flow_imbalance"] < 0.70
+        others = [e for e in EXTRAS if e != new]
+        assert corr.loc[new, others].max() < 0.70, (
+            f"{new} fails orthogonality vs extras: max|corr|={corr.loc[new, others].max():.3f}"
+        )
 
 
 # ---------------------------------------------------------------------------

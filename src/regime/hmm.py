@@ -81,7 +81,7 @@ def _quiet_hmmlearn():
 # Feature construction
 # ---------------------------------------------------------------------------
 
-_KNOWN_EXTRA_EMISSIONS = ("vol_of_vol", "order_flow_imbalance")
+_KNOWN_EXTRA_EMISSIONS = ("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")
 
 
 def build_hmm_features(
@@ -103,8 +103,10 @@ def build_hmm_features(
         table). Only the APMEM column changes; the other four are unaffected.
     extra_features:
         Optional extra emission columns to append, from
-        ``("vol_of_vol", "order_flow_imbalance")``. Default ``()`` = base 5 columns
-        (bit-exact). Appended in that order, before the final dropna.
+        ``("vol_of_vol", "order_flow_imbalance", "cross_asset_corr")``. Default ``()``
+        = base 5 columns (bit-exact). Appended in that order, before the final dropna.
+        ``cross_asset_corr`` is the cross-book systemic co-movement axis (mean
+        off-diagonal of the 63d rolling return-correlation matrix).
 
     Returns
     -------
@@ -230,6 +232,26 @@ def build_hmm_features(
         cols["order_flow_imbalance"] = (
             pd.concat(ofi_cols, axis=1).mean(axis=1) if ofi_cols else pd.Series(dtype=float)
         )
+
+    if "cross_asset_corr" in extra_features:
+        # Cross-book systemic co-movement (contagion regime): mean off-diagonal of the
+        # 63d rolling pairwise correlation matrix of daily log returns. High = assets
+        # move together (stress / de-risking); low = idiosyncratic / healthy. This is
+        # the one axis none of the existing emissions capture (correlation STRUCTURE).
+        # Price-only -> full history; market-wide scalar (no XS-mean). Causal: trailing
+        # window through t, NaN-aware so pre-2021 it averages over the assets that exist.
+        rets = fs.log_returns_panel(horizon=1)
+        w = 63
+        rc = rets.rolling(w, min_periods=w // 2).corr()
+
+        def _mean_offdiag(block: pd.DataFrame) -> float:
+            a = block.to_numpy()
+            m = a.shape[0]
+            off = a[~np.eye(m, dtype=bool)]
+            off = off[np.isfinite(off)]
+            return float(off.mean()) if off.size else np.nan
+
+        cols["cross_asset_corr"] = rc.groupby(level=0).apply(_mean_offdiag)
 
     return pd.DataFrame(cols).dropna()
 
