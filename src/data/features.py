@@ -363,8 +363,84 @@ class FeatureStore:
         return self._cache[key]  # type: ignore[return-value]
 
     # ------------------------------------------------------------------
+    # Spec #2 data-expansion accessors (Phase-2 ML feature library).
+    # Raw daily series only — no .shift()/.ffill(); causality is the recipe's job.
+    # ------------------------------------------------------------------
+
+    def order_flow(self, symbol: str) -> pd.DataFrame:
+        """Daily taker order-flow for *symbol* (taker_buy_ratio, net_taker_base, quote_volume)."""
+        key = f"order_flow_{symbol}"
+        if key not in self._cache:
+            df = self._store.query("order_flow", symbol=symbol, start=self._start, end=self._end)
+            cols = ["taker_buy_ratio", "net_taker_base", "quote_volume"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
+
+    def perp_basis(self, symbol: str) -> pd.Series:
+        """Daily perp-spot basis (perp_close-spot_close)/spot_close for *symbol* (column: basis)."""
+        key = f"perp_basis_{symbol}"
+        if key not in self._cache:
+            df = self._store.query("perp_basis", symbol=symbol, start=self._start, end=self._end)
+            self._cache[key] = df["basis"] if not df.empty else pd.Series(dtype=float, name="basis")
+        return self._cache[key]  # type: ignore[return-value]
+
+    def book_depth(self, symbol: str) -> pd.DataFrame:
+        """Daily order-book depth for *symbol* (bid_notional, ask_notional, depth_imbalance). 2023-06+."""
+        key = f"book_depth_{symbol}"
+        if key not in self._cache:
+            df = self._store.query("book_depth", symbol=symbol, start=self._start, end=self._end)
+            cols = ["bid_notional", "ask_notional", "depth_imbalance"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
+
+    def spread_estimate(self, symbol: str) -> pd.DataFrame:
+        """Daily effective-spread estimates (bps) for *symbol* (cs_spread_bps, ar_spread_bps)."""
+        key = f"spread_estimate_{symbol}"
+        if key not in self._cache:
+            df = self._store.query("spread_estimate", symbol=symbol, start=self._start, end=self._end)
+            cols = ["cs_spread_bps", "ar_spread_bps"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
+
+    def realized_vol(self, symbol: str) -> pd.DataFrame:
+        """Daily 5m realized vol for *symbol* (rv_5m annualized, n_bars quality flag). Raw — no n_bars gate."""
+        key = f"realized_vol_{symbol}"
+        if key not in self._cache:
+            df = self._store.query("realized_vol", symbol=symbol, start=self._start, end=self._end)
+            cols = ["rv_5m", "n_bars"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
+
+    def exchange_flow(self, symbol: str) -> pd.DataFrame:
+        """Daily on-chain exchange flows for *symbol* (flow_in_usd, flow_out_usd). BTC/ETH only."""
+        key = f"exchange_flow_{symbol}"
+        if key not in self._cache:
+            df = self._store.query("exchange_flow", symbol=symbol, start=self._start, end=self._end)
+            cols = ["flow_in_usd", "flow_out_usd"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
+
+    # ------------------------------------------------------------------
     # Raw data accessors — market-wide tables
     # ------------------------------------------------------------------
+
+    def stablecoin_supply(self) -> pd.DataFrame:
+        """Market-wide stablecoin circulating supply (usdt, usdc, total). Date-indexed."""
+        key = "stablecoin_supply"
+        if key not in self._cache:
+            df = self._store.query("stablecoin_supply", start=self._start, end=self._end)
+            cols = ["usdt", "usdc", "total"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
+
+    def crypto_macro(self) -> pd.DataFrame:
+        """Market-wide crypto-macro conditioners (btc_mcap_usd, btc_dominance_proxy, eth_btc)."""
+        key = "crypto_macro"
+        if key not in self._cache:
+            df = self._store.query("crypto_macro", start=self._start, end=self._end)
+            cols = ["btc_mcap_usd", "btc_dominance_proxy", "eth_btc"]
+            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+        return self._cache[key]  # type: ignore[return-value]
 
     def fear_greed(self) -> pd.Series:
         """Crypto Fear & Greed Index (Alternative.me), daily, 0–100."""
