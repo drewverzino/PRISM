@@ -369,14 +369,15 @@ uv run python -m src live compute-rebalance --nav 20000
 uv run python -m src live status
 
 # --- Paper trading infrastructure (src/paper_trading/) ---
-uv run python -m src.paper_trading.rebalance_engine   # weekly rebalance signal generator
-uv run python -m src.paper_trading.position_tracker   # position and P&L tracker
-uv run python -m src.paper_trading.mcp_server         # MCP server for external access
-# Scheduled tasks (3 active): weekly_rebalance, daily_pnl_update, data_backfill
-# See scripts/scheduled/ for cron configs
+# Real modules: runner.py (rebalance engine), store.py, config.py, monitor.py.
+# (No rebalance_engine/position_tracker/mcp_server modules exist; the live entry
+#  point is `python -m src live compute-rebalance` above.)
 
-# --- Full simulation ---
-uv run python analysis/full_simulation/run_simulation.py   # $1K→$2,288 equity curve
+# --- Full backtest simulation (true day-by-day NAV sim) ---
+# The canonical sim is run_v4_pipeline daily-mode (combined_e2_bv26); the seminar
+# battery (analysis/seminar/) is the read-only consumer. There is no
+# analysis/full_simulation/run_simulation.py (removed). Cost/gate revalidation:
+uv run python scripts/run_cost_revalidation.py --dry-run   # show the validation plan
 
 # --- Autoresearch (overnight mode) ---
 # Tiered evaluation
