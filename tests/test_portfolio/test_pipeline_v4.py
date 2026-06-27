@@ -264,7 +264,10 @@ class TestDailyMode:
             enable_daily_mode=True,
             enable_risk_manager=False,
             enable_cusum_gating=True,
-            cusum_threshold=100.0,  # no CUSUM events will fire
+            cusum_threshold=100.0,  # no CUSUM events will fire (static path)
+            regime_conditional_cusum=None,  # force the static cusum_threshold path:
+            #   the S30 default (S30_REGIME_CUSUM) would IGNORE cusum_threshold and
+            #   fire ~312 regime-driven events, breaking this test's "no CUSUM" intent.
             max_rebal_interval_days=max_interval,
         )
         # With ~1731 burn-in-adjusted days and max_interval=10, expect ~170+
