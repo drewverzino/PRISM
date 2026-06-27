@@ -149,6 +149,47 @@ def _handle_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_lake_backfill(args: argparse.Namespace) -> int:
+    """Backfill Binance flat-file lake (spot/funding/metrics) and refine to SQLite."""
+    from src.data.lake import backfill as bf
+
+    symbols = args.symbols if args.symbols else DEFAULT_SYMBOLS
+    datasets = args.datasets or ["spot", "funding", "metrics"]
+    if "spot" in datasets:
+        bf.backfill_spot(symbols, verify=True)
+    if "funding" in datasets:
+        bf.backfill_funding(symbols, verify=True)
+    if "metrics" in datasets:
+        bf.backfill_metrics(symbols, verify=False)
+    result = bf.refine_all()
+    print("Lake refine -> SQLite:", result)
+    return 0
+
+
+def _handle_onchain_expand(args: argparse.Namespace) -> int:
+    """Expand on-chain coverage via CoinMetrics community (free)."""
+    from src.data.lake import onchain_expand
+
+    result = onchain_expand.expand_onchain()
+    print("On-chain expansion upserted:", result)
+    return 0
+
+
+def _handle_lake_audit(args: argparse.Namespace) -> int:
+    """Generate the data-quality audit report (coverage, reconciliation, integrity)."""
+    from src.config import DEFAULT_SYMBOLS as _SYMS
+    from src.config import PROJECT_ROOT
+    from src.data.lake import audit_report
+
+    baseline = DB_PATH.parent / "prism.db.pre_lake_baseline"
+    path = audit_report.generate(
+        current_db=DB_PATH, baseline_db=baseline, symbols=_SYMS,
+        out_dir=PROJECT_ROOT / "docs" / "data_quality",
+    )
+    print(f"Audit report written: {path}")
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # Signal handlers
 # ---------------------------------------------------------------------------
@@ -1248,6 +1289,18 @@ def _build_parser() -> argparse.ArgumentParser:
     ep = data_sub.add_parser("export", help="Export to Parquet")
     ep.add_argument("--output", metavar="DIR", default="exports")
     ep.set_defaults(handler=_handle_export)
+
+    lbp = data_sub.add_parser("lake-backfill", help="Backfill Binance flat-file lake + refine")
+    lbp.add_argument("--symbols", nargs="+", metavar="SYM", default=None)
+    lbp.add_argument("--datasets", nargs="+", metavar="DS", default=None,
+                     choices=["spot", "funding", "metrics"])
+    lbp.set_defaults(handler=_handle_lake_backfill)
+
+    ocp = data_sub.add_parser("onchain-expand", help="Expand on-chain via CoinMetrics (free)")
+    ocp.set_defaults(handler=_handle_onchain_expand)
+
+    lap = data_sub.add_parser("lake-audit", help="Generate data-quality audit report")
+    lap.set_defaults(handler=_handle_lake_audit)
 
     # --- signals ---
     sig_p = subparsers.add_parser("signals", help="Signal book operations")
