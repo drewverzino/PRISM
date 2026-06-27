@@ -165,6 +165,22 @@ class FeatureStore:
         self._end = end
         self._cache: dict[str, pd.Series | pd.DataFrame] = {}
 
+    @property
+    def store(self) -> DataStore:
+        """The underlying :class:`DataStore` (read-only handle).
+
+        Consumers that need raw tables not surfaced as FeatureStore accessors
+        (e.g. the empirical cost model's realized_vol / order_flow /
+        spread_estimate inputs) read through this rather than the private
+        ``_store`` attribute.
+        """
+        return self._store
+
+    @property
+    def date_range(self) -> tuple[str, str]:
+        """The (start, end) ISO date strings this store was scoped to."""
+        return self._start, self._end
+
     # ------------------------------------------------------------------
     # Bulk pre-loading — reduces N per-symbol queries to 1 per table
     # ------------------------------------------------------------------

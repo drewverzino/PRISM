@@ -338,3 +338,12 @@ class TestDerivedFeatures:
         p1 = fs.price_panel()
         p2 = fs.price_panel()
         assert p1 is p2
+
+
+def test_featurestore_exposes_store(tmp_path):
+    from src.data.store import DataStore
+    from src.data.features import FeatureStore
+    store = DataStore(str(tmp_path / "t.db"))
+    fs = FeatureStore(store, ["BTC"], "2022-01-01", "2022-02-01")
+    assert fs.store is store
+    store.close()
