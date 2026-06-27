@@ -163,13 +163,18 @@ precisely because the retraining lives inside `compute()`.
 
 ## 5. Target
 
-- **Target = cross-sectionally *demeaned* forward return** over horizon **h = 7
-  days**: for each date, subtract the equal-weight cross-sectional mean forward
+- **Target = cross-sectionally *demeaned* forward return** over the book's
+  horizon: for each date, subtract the equal-weight cross-sectional mean forward
   return, so the model predicts the idiosyncratic component, not the market beta
   it cannot forecast. Motivated directly by the Pass-2 finding (market factor =
   66% of variance; alpha is idiosyncratic).
-- **Horizon fixed at h = 7d** to match weekly rebalance and to control trial
-  count. (7/14 may be revisited later, but one horizon ships first.)
+- **Horizon is book-specific, matching the existing IC routing** (corrects an
+  earlier "uniform h=7d" decision): **TF h=5, CT h=21, FC h=7**
+  (`src/signals/ic_estimator.py`). The combiner routes each book by its IC *at
+  that horizon*, so the ML target must use the same horizon — otherwise the model
+  is optimized for one timescale and routed by another. Rebalance cadence
+  (weekly) is independent of prediction horizon. One horizon per book ships;
+  alternatives are not swept (trial-count discipline).
 - Target is winsorized (causally, train-fold quantiles) before fitting to limit
   the influence of crash/squeeze outliers.
 

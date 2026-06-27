@@ -1,24 +1,24 @@
 {
   "causal": {
-    "sharpe_weekly_ann": 0.9507468277803648,
-    "cagr": 0.203335448655954,
-    "realized_vol_ann": 0.2201567562826749,
+    "sharpe_weekly_ann": 1.062769130448538,
+    "cagr": 0.2413266972403827,
+    "realized_vol_ann": 0.22772587695841245,
     "n_weekly_obs": 330,
     "period_start": "2020-02-09",
     "period_end": "2026-05-31",
-    "max_drawdown": -0.18464820901384194,
-    "calmar": 1.1012045540106548
+    "max_drawdown": -0.1672309033855157,
+    "calmar": 1.4430747688066645
   },
   "leaked": {
-    "sharpe_weekly_ann": 1.8687990331925122,
-    "cagr": 0.3828858291972528,
-    "realized_vol_ann": 0.18282321927827813,
+    "sharpe_weekly_ann": 1.841618477251508,
+    "cagr": 0.40504734388827135,
+    "realized_vol_ann": 0.1954801349411255,
     "n_weekly_obs": 330,
     "period_start": "2020-02-09",
     "period_end": "2026-05-31",
-    "max_drawdown": -0.12868090956010986,
-    "calmar": 2.975467227470893
+    "max_drawdown": -0.1586467829124868,
+    "calmar": 2.5531393480049625
   },
-  "sharpe_inflation_pct": 0.9656116419083438,
+  "sharpe_inflation_pct": 0.7328490492326019,
   "note": "'leaked' uses compute_book_ic_weights over the full sample \u2014 the pre-S32 default that knew at t=0 which books would work. 'causal' is the S32 fix: expanding-window IC, monthly refit."
 }

@@ -10,11 +10,6 @@ from src.data.fetchers.base import BaseFetcher
 
 log = logging.getLogger(__name__)
 
-try:
-    from pytrends.request import TrendReq
-except ImportError as exc:  # pragma: no cover
-    raise ImportError("pytrends is required: pip install pytrends") from exc
-
 
 class GoogleTrendsFetcher(BaseFetcher):
     """Fetch Bitcoin Google Trends SVI via pytrends (market-wide).
@@ -66,6 +61,14 @@ class GoogleTrendsFetcher(BaseFetcher):
         dict
             ``{"google_trends": DataFrame}``
         """
+        # Lazy import — the fetchers package __init__ eagerly imports every
+        # fetcher, so a module-level pytrends import would load it into the
+        # import graph of anything touching src.data.fetchers (e.g. the books).
+        try:
+            from pytrends.request import TrendReq
+        except ImportError as exc:  # pragma: no cover
+            raise ImportError("pytrends is required: pip install pytrends") from exc
+
         pytrends = TrendReq(hl="en-US", tz=0)
         pytrends.build_payload([self._KEYWORD], timeframe=self._TIMEFRAME)
         raw: pd.DataFrame = pytrends.interest_over_time()

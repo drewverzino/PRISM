@@ -69,6 +69,8 @@ COMBINED_E2_BV26: dict = {
     "enable_cusum_gating": True,
     "enable_daily_mode": True,
     "enable_risk_manager": False,
+    "cost_drift_correction": True,  # WS-A 2026-06: buy-and-hold convention (deck headline)
+    "enable_fitted_authority": True, "authority_shrinkage": 0.85,  # WS-B: regularized fitted regime authority (deployed)
 }
 
 WFCV_FOLDS_18 = [

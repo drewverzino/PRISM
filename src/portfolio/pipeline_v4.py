@@ -40,6 +40,8 @@ from src.portfolio.combiner import (
     compute_net_forecast_v4,
     compute_book_ic_weights,
     compute_rolling_book_ic_weights,
+    compute_rolling_book_icir_weights,
+    compute_rolling_regime_authority,
 )
 from src.portfolio.conviction import compute_conviction
 from src.portfolio.constructor import (
@@ -49,7 +51,7 @@ from src.portfolio.constructor import (
     compute_vol_scalar,
     compute_rolling_lw_corr,
 )
-from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry
+from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry, drift_weights
 from src.portfolio.risk import RiskManager
 from src.utils.profiling import PipelineTimer
 
@@ -126,12 +128,24 @@ def run_v4_pipeline(
     enable_daily_mode: bool = True,      # Phase 4 default (behavior-preserving vs weekly when rm/cusum off)
     hhi_penalty_weight: float = 0.0,    # S31 Track 4: HHI concentration penalty (0.0 = off)
     ic_shrinkage_lambda: float = 0.0,  # S32 ablation: shrinkage destroys edge; default off
+    cost_drift_correction: bool = False,  # WS-A 2026-06: buy-and-hold drift between
+    #   rebalances. Held positions propagate by realized returns, so cost is charged on
+    #   |target - drifted_held|, not the naive |target - stale_target| which over-states
+    #   turnover (Alexei review). The same drifted weights drive P&L, funding, and the
+    #   turnover figure — one consistent convention. Default False = bit-exact with the
+    #   pre-fix constant-weight path; the deck dump opts in. Daily mode only.
     cost_bps_overrides: Optional[dict[str, float]] = None,
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
     log_prefix: str = "v4",
+    enable_fitted_authority: bool = False,  # WS-B 2026-06: causal fitted regime
+    #   authority (compute_rolling_regime_authority) replacing the heuristic
+    #   SCALAR_MATRIX. Default False = bit-exact with the heuristic. Daily mode only.
+    authority_shrinkage: float = 0.5,       # shrink fitted authority toward the prior
+    ic_routing: str = "ic",                 # WS-ICIR: "ic" (default, bit-exact) or "icir"
+    #   — route the forecast by IC *quality* (mean/σ, Grinold-Kahn) not magnitude.
 ) -> PipelineResult:
     """Run the v4 portfolio pipeline and return a PipelineResult.
 
@@ -180,6 +194,10 @@ def run_v4_pipeline(
             enable_cusum_gating=enable_cusum_gating,
             hhi_penalty_weight=hhi_penalty_weight,
             ic_shrinkage_lambda=ic_shrinkage_lambda,
+            cost_drift_correction=cost_drift_correction,
+            enable_fitted_authority=enable_fitted_authority,
+            authority_shrinkage=authority_shrinkage,
+            ic_routing=ic_routing,
             book_scores_override=book_scores_override,
             regime_conditional_cusum=regime_conditional_cusum,
             ic_weights_override=ic_weights_override,
@@ -655,6 +673,10 @@ def _run_daily_mode(
     enable_cusum_gating: bool,
     hhi_penalty_weight: float = 0.0,
     ic_shrinkage_lambda: float = 0.0,  # S32 ablation: shrinkage destroys edge; default off
+    cost_drift_correction: bool = False,  # WS-A: buy-and-hold drift (see run_v4_pipeline)
+    enable_fitted_authority: bool = False,  # WS-B: causal fitted regime authority
+    authority_shrinkage: float = 0.5,
+    ic_routing: str = "ic",  # WS-ICIR: "ic" (default) or "icir"
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = None,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
@@ -766,10 +788,34 @@ def _run_daily_mode(
         btc_log_ret = fs.log_returns("BTC", horizon=1).dropna()
         bocpd_pi_t = compute_bocpd(btc_log_ret).reindex(blended_posterior.index).fillna(0.0)
 
+        authority_override = None
+        if enable_fitted_authority:
+            log.info("v4 daily: computing CAUSAL fitted regime authority "
+                     "(WS-B, shrinkage=%.2f)...", authority_shrinkage)
+            _ret_panel_auth = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+            authority_override = compute_rolling_regime_authority(
+                book_scores, _ret_panel_auth, rule_states,
+                dates=blended_posterior.index,
+                refit_freq=21, ic_horizon=7,
+                shrinkage_lambda=authority_shrinkage,
+            )
+        # WS-ICIR: route the forecast by ICIR (IC quality = mean/σ) instead of raw
+        # IC magnitude when ic_routing="icir". The raw IC weights still drive
+        # universe curation above (they share the 0.08 IC-sum threshold's scale);
+        # only the forecast-combination routing switches. Default "ic" is bit-exact.
+        routing_weights = ic_weights
+        if ic_routing == "icir":
+            log.info("v4 daily: routing by ICIR (IC quality, not magnitude)...")
+            _ret_panel_icir = pd.DataFrame({sym: fs.log_returns(sym, 1) for sym in symbols})
+            routing_weights = compute_rolling_book_icir_weights(
+                book_scores, _ret_panel_icir,
+                lookback=None, refit_freq=21, ic_horizon=7, min_obs=90,
+            )
         net_forecast = compute_net_forecast_v4(
             book_scores, blended_posterior,
             bocpd_pi_t=bocpd_pi_t,
-            ic_book_weights=ic_weights,
+            ic_book_weights=routing_weights,
+            authority_override=authority_override,
         )
         conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
@@ -1116,10 +1162,24 @@ def _run_daily_mode(
         if actual_weights is not None:
             for sym in trading_symbols:
                 daily_weights_out.at[dt, sym] = float(actual_weights.get(sym, 0.0))
-        prev_weights = (
-            actual_weights.copy() if actual_weights is not None and hasattr(actual_weights, "copy")
-            else (pd.Series(actual_weights) if actual_weights is not None else None)
-        )
+        # Carry weights into tomorrow. Default: hold flat (constant-weight convention,
+        # bit-exact with pre-WS-A). With cost_drift_correction the held position drifts
+        # by the day's realized returns (buy-and-hold between rebalances) per
+        # costs.drift_weights: w_i(1+r_i) / (1 + Σ_j w_j r_j). The next rebalance then
+        # charges cost on |target - drifted_held| rather than the naive
+        # |target - stale_target|, which over-states turnover (Alexei review, 2026-06).
+        # returns_panel holds daily LOG returns, so convert to simple (expm1) for the
+        # drift formula. The same drifted prev_weights drive Step-1 MTM and Step-2
+        # funding next day, keeping P&L and cost on one consistent convention.
+        if actual_weights is None:
+            prev_weights = None
+        else:
+            _held = actual_weights if hasattr(actual_weights, "copy") else pd.Series(actual_weights)
+            if cost_drift_correction:
+                _simple_today = np.expm1(asset_rets_today.reindex(_held.index).fillna(0.0))
+                prev_weights = drift_weights(_held, _simple_today)
+            else:
+                prev_weights = _held.copy()
 
     _timer._phases.append(("daily_loop", time.perf_counter() - _daily_loop_t0))
 

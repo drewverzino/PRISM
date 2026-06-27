@@ -9,11 +9,6 @@ from __future__ import annotations
 
 import pandas as pd
 
-try:
-    import yfinance as yf
-except ImportError as exc:  # pragma: no cover
-    raise ImportError("yfinance is required: pip install yfinance") from exc
-
 from src.data.fetchers.base import BaseFetcher
 
 
@@ -52,6 +47,12 @@ class CommoditiesFetcher(BaseFetcher):
             ``{"commodity_prices": DataFrame}`` -- empty DataFrame when
             yfinance returns nothing.
         """
+        # Lazy import: keeps yfinance's large submodule tree out of module
+        # import time. The fetchers package __init__ eagerly imports every
+        # fetcher, so a module-level import here would drag yfinance into the
+        # import graph of anything that touches src.data.fetchers (e.g. books).
+        import yfinance as yf
+
         copper_raw = yf.download(
             "HG=F", start=start, end=end, progress=False, auto_adjust=True,
         )

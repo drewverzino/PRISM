@@ -74,8 +74,9 @@ def main() -> None:
     ax.set_ylabel("OOS Sharpe (annualized, weekly)")
     ax.legend(loc="upper left", fontsize=10)
     n_oos = sum(f["n_weekly_obs"] for f in folds)
+    n_pos = sum(1 for s in strat if s > 0)
     ax.set_title(
-        f"All five folds positive · mean {agg['mean_fold_sharpe']:.2f} · "
+        f"{n_pos} of {len(strat)} folds positive · mean {agg['mean_fold_sharpe']:.2f} · "
         f"{n_oos} OOS weeks · 18-asset universe",
         loc="left", fontsize=10, color=style.MUTED)
 

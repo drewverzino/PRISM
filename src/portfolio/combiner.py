@@ -285,6 +285,118 @@ def compute_rolling_book_ic_weights(
     return ic_frames
 
 
+def compute_rolling_book_icir_weights(
+    book_scores: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    lookback: int | None = None,
+    refit_freq: int = 21,
+    ic_horizon: int = 7,
+    min_obs: int = 90,
+    n_subwindows: int = 4,
+    std_floor: float = 0.05,
+) -> dict[str, pd.DataFrame]:
+    r"""Rolling per-asset **ICIR** routing weights — route by IC *quality*, not magnitude.
+
+    The default routing (:func:`compute_rolling_book_ic_weights`) weights each
+    book-asset by its mean IC. This instead weights by the **Grinold-Kahn
+    information ratio of the IC** — :math:`\mathrm{ICIR} = \overline{IC}/\sigma(IC)`
+    — which rewards *consistent* skill and down-weights book-assets whose IC is
+    large but erratic (i.e. lucky on the sample).
+
+    At each monthly refit, the causal expanding window is split into
+    ``n_subwindows`` contiguous blocks; per-asset IC is computed in each (via
+    :func:`per_book_ic_coverage`), and ``ICIR = mean / (std + std_floor)``. The
+    ``std_floor`` prevents an ICIR blow-up when the sub-window ICs are nearly
+    constant (a small sample artifact). Routes by ``max(0, ICIR)``.
+
+    Output format is identical to :func:`compute_rolling_book_ic_weights`
+    (``dict[book] -> DataFrame(dates × assets)``), so it drops into
+    :func:`compute_net_forecast_v4` as ``ic_book_weights``. **Note:** ICIR is on
+    a different scale than IC, so it should drive *routing* only — keep the raw
+    IC weights for universe curation (the IC-sum threshold).
+
+    It adds no free parameter beyond the (fixed) sub-window count — it is a
+    formula change, IC -> IC/σ(IC), not a tunable knob. Validate OOS before
+    deploying (σ(IC) on thin windows is itself noisy).
+    """
+    from src.validation.book_diagnostics import per_book_ic_coverage
+
+    all_dates = next(iter(book_scores.values())).index
+    all_symbols = list(returns_panel.columns)
+    n_books = len(book_scores)
+    uniform_w = 1.0 / n_books
+    returns_dates = returns_panel.index
+
+    icir_frames: dict[str, pd.DataFrame] = {
+        book: pd.DataFrame(np.nan, index=all_dates, columns=all_symbols)
+        for book in book_scores
+    }
+    for book in book_scores:
+        icir_frames[book].iloc[0] = uniform_w
+
+    _full_fwd = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
+    _sub_min_obs = max(20, min_obs // n_subwindows)
+
+    for dt in all_dates[::refit_freq]:
+        dt_pos = int(returns_dates.searchsorted(dt, side="right"))
+        window_start_pos = 0 if lookback is None else max(0, dt_pos - lookback)
+        if dt_pos - window_start_pos < min_obs + ic_horizon:
+            for book in book_scores:
+                icir_frames[book].loc[dt] = uniform_w
+            continue
+
+        # Per-asset IC in each contiguous sub-window of the expanding window.
+        bounds = np.linspace(window_start_pos, dt_pos, n_subwindows + 1).astype(int)
+        sub_ic: dict[str, dict[str, list]] = {
+            b: {a: [] for a in all_symbols} for b in book_scores
+        }
+        ok = True
+        for k in range(n_subwindows):
+            s0, s1 = int(bounds[k]), int(bounds[k + 1])
+            if s1 - s0 < _sub_min_obs + ic_horizon:
+                ok = False
+                break
+            ws = returns_dates[s0]
+            we = returns_dates[min(s1, len(returns_dates) - 1)]
+            try:
+                res = per_book_ic_coverage(
+                    {b: book_scores[b].loc[ws:we] for b in book_scores},
+                    returns_panel.loc[ws:we],
+                    ic_horizon=ic_horizon, min_obs=_sub_min_obs,
+                    fwd_returns=_full_fwd.loc[ws:we],
+                )
+            except Exception:
+                ok = False
+                break
+            for book in book_scores:
+                bres = res["book_results"].get(book)
+                per_asset = bres["per_asset_ic"] if bres else {}
+                for a in all_symbols:
+                    ic = per_asset.get(a)
+                    if ic is not None and not (isinstance(ic, float) and np.isnan(ic)):
+                        sub_ic[book][a].append(float(ic))
+
+        if not ok:
+            for book in book_scores:
+                icir_frames[book].loc[dt] = uniform_w
+            continue
+
+        for book in book_scores:
+            vals: dict[str, float] = {}
+            for a in all_symbols:
+                arr = np.asarray(sub_ic[book][a], dtype=float)
+                if arr.size < 2:
+                    vals[a] = 0.0
+                else:
+                    icir = arr.mean() / (arr.std(ddof=1) + std_floor)
+                    vals[a] = max(0.0, float(icir))
+            icir_frames[book].loc[dt] = pd.Series(vals)
+
+    for book in book_scores:
+        icir_frames[book] = icir_frames[book].ffill().fillna(uniform_w)
+    return icir_frames
+
+
 # ---------------------------------------------------------------------------
 # Signal normalization
 # ---------------------------------------------------------------------------
@@ -470,6 +582,130 @@ def compute_net_forecast(
 
 
 # ---------------------------------------------------------------------------
+# v4 Causal regime-authority estimator (Workstream B, 2026-06)
+# ---------------------------------------------------------------------------
+
+def _daily_xs_ic(signal_df: pd.DataFrame, fwd_df: pd.DataFrame,
+                 min_assets: int = 5) -> pd.Series:
+    """Daily cross-sectional Spearman IC of a book signal vs forward returns.
+
+    Rank correlation is invariant to monotone transforms, so log vs simple
+    forward returns give an identical IC — ``fwd_df`` may be either.
+    """
+    common = signal_df.index.intersection(fwd_df.index)
+    out: dict = {}
+    for dt in common:
+        s = signal_df.loc[dt]
+        r = fwd_df.loc[dt]
+        m = s.notna() & r.notna()
+        if int(m.sum()) >= min_assets:
+            out[dt] = float(s[m].rank().corr(r[m].rank()))
+    return pd.Series(out, dtype=float)
+
+
+def compute_rolling_regime_authority(
+    book_scores: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    regime_states: pd.Series,
+    dates: pd.Index,
+    refit_freq: int = 21,
+    ic_horizon: int = 7,
+    min_obs_per_regime: int = 60,
+    shrinkage_lambda: float = 0.5,
+    prior_matrix: np.ndarray | None = None,
+) -> np.ndarray:
+    r"""Causal expanding-window per-regime authority matrix :math:`M(t)`.
+
+    The deployed default routes book authority through the fixed heuristic
+    ``SCALAR_MATRIX`` (``phi = M @ posterior``). This estimator instead *learns*
+    the within-regime book emphasis from data, causally — mirroring
+    :func:`compute_rolling_book_ic_weights` (expanding window, monthly refit,
+    past-data-only). It is Workstream B's "fit per-regime, validate OOS" path.
+
+    At each refit date :math:`t`, for each regime :math:`r`:
+
+    1. Take each book's mean cross-sectional IC over PAST days classified
+       :math:`r` (only days whose forward return is already realized by
+       :math:`t`, i.e. day :math:`\le t-h`).
+    2. Map the (floored-at-zero) per-book IC to within-regime authority,
+       rescaled so the regime's column total matches the heuristic prior —
+       this learns *which* book leads in regime :math:`r` while preserving the
+       prior's cross-regime de-risking (the column sums that, with the exposure
+       scalar, cut gross risk into stress).
+    3. Shrink toward the heuristic prior by ``shrinkage_lambda`` — essential
+       variance control given thin per-regime samples (stress ≈ 150-200 days).
+
+    Regimes with insufficient past data, or all-negative IC, fall back to the
+    prior column. The result is forward-filled between refits.
+
+    Parameters
+    ----------
+    regime_states : pd.Series
+        Per-day dominant regime code (0=Trending, 1=Choppy, 2=Stress), causal.
+    dates : pd.Index
+        Output alignment index (the index ``compute_net_forecast_v4`` iterates —
+        i.e. ``blended_posterior.index``).
+
+    Returns
+    -------
+    np.ndarray
+        Shape ``(len(dates), 3, 3)`` — ``M[t]`` is books (rows, V4_BOOKS order)
+        × regimes (cols, Trending/Choppy/Stress). Pass to
+        :func:`compute_net_forecast_v4` as ``authority_override``.
+    """
+    if prior_matrix is None:
+        prior_matrix = SCALAR_MATRIX
+    prior = np.asarray(prior_matrix, dtype=float)
+    dates = pd.DatetimeIndex(pd.to_datetime(dates))
+    T = len(dates)
+    n_books = len(V4_BOOKS)
+
+    # Forward IC_HORIZON return per asset (log; rank-IC is transform-invariant).
+    fwd = returns_panel.rolling(ic_horizon).sum().shift(-ic_horizon)
+    fwd.index = pd.DatetimeIndex(pd.to_datetime(fwd.index))
+
+    # Daily cross-sectional IC per book, computed once.
+    daily_ic: dict[str, pd.Series] = {}
+    for b in V4_BOOKS:
+        sig = book_scores[b].copy()
+        sig.index = pd.DatetimeIndex(pd.to_datetime(sig.index))
+        daily_ic[b] = _daily_xs_ic(sig, fwd)
+
+    reg = regime_states.copy()
+    reg.index = pd.DatetimeIndex(pd.to_datetime(reg.index))
+    reg = reg.reindex(dates).ffill()
+
+    # Default everything to the prior; overwrite from the first usable refit on.
+    M_out = np.tile(prior, (T, 1, 1)).astype(float)
+    last_M = prior.copy()
+
+    for t in range(0, T, refit_freq):
+        cutoff_pos = max(0, t - ic_horizon)              # forward return known by t
+        dt_cut = dates[cutoff_pos]
+        reg_past = reg.iloc[:cutoff_pos]
+        M_est = prior.copy()
+        for j in range(3):                               # regime column
+            days_j = reg_past.index[reg_past == j]
+            if len(days_j) < min_obs_per_regime:
+                continue                                 # keep prior column
+            ics = np.array([
+                daily_ic[b].reindex(daily_ic[b].index.intersection(days_j)).mean()
+                for b in V4_BOOKS
+            ])
+            if np.any(~np.isfinite(ics)):
+                continue
+            pos = np.maximum(0.0, ics)
+            if pos.sum() <= 1e-12:
+                continue                                 # no positive-IC book → prior
+            prop = pos / pos.sum()
+            M_est[:, j] = prop * prior[:, j].sum()        # preserve column total
+        last_M = (1.0 - shrinkage_lambda) * M_est + shrinkage_lambda * prior
+        M_out[t:min(t + refit_freq, T)] = last_M
+
+    return M_out
+
+
+# ---------------------------------------------------------------------------
 # v4 Net forecast — 3-book architecture
 # ---------------------------------------------------------------------------
 
@@ -480,6 +716,7 @@ def compute_net_forecast_v4(
     ic_book_weights: dict[str, float] | dict[str, pd.Series] | dict[str, pd.DataFrame] | None = None,
     normalize: bool = True,
     target_scale: float = 0.50,
+    authority_override: np.ndarray | None = None,
 ) -> pd.DataFrame:
     """Compute the net signed forecast per asset for the v4 3-book architecture.
 
@@ -619,11 +856,22 @@ def compute_net_forecast_v4(
         ic_cube = np.tile(ic_arr, (1, n_symbols, 1))  # (1, S, B)
 
     # ── Build phi_matrix (T, B) — requires loop for per-date BOCPD override ─
+    # authority_override (WS-B): per-date learned authority M(t) (T, 3, 3).
+    # Default None → fixed heuristic SCALAR_MATRIX via compute_regime_scalar
+    # (bit-exact with the pre-WS-B path); the BOCPD override then blends toward
+    # whichever M is in force for that date.
+    _use_auth = authority_override is not None
+    _auth = np.asarray(authority_override, dtype=float) if _use_auth else None
     phi_matrix = np.zeros((len(dates), n_books))
     for t_idx in range(len(dates)):
         posterior = post_matrix[t_idx]
-        phi = compute_regime_scalar(posterior)
-        phi = apply_bocpd_override(phi, float(pi_arr[t_idx]), SCALAR_MATRIX)
+        if _use_auth:
+            M_t = _auth[t_idx]
+            phi = M_t @ posterior
+        else:
+            M_t = SCALAR_MATRIX
+            phi = compute_regime_scalar(posterior)
+        phi = apply_bocpd_override(phi, float(pi_arr[t_idx]), M_t)
         phi_matrix[t_idx] = phi
 
     # ── Vectorised per-asset combination ──────────────────────────────────

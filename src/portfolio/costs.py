@@ -48,6 +48,56 @@ DEFAULT_COST_BPS: dict[str, float] = {
 _FALLBACK_COST = 0.0020  # 20 bps
 
 
+def drift_weights(
+    prev_weights: pd.Series,
+    asset_returns: pd.Series,
+) -> pd.Series:
+    r"""Drift held portfolio weights forward by realized returns.
+
+    A position held without trading drifts as its asset moves: its notional
+    grows by :math:`(1 + r_i)` while NAV grows by the portfolio's gross return
+    :math:`(1 + \sum_j w_j r_j)`. The post-drift weight is therefore
+
+    .. math::
+        w^{\text{drift}}_i = \frac{w_i\,(1 + r_i)}{1 + \sum_j w_j r_j}
+
+    Differencing a NEW target against these *drifted* weights — rather than the
+    stale rebalance snapshot — is the correct turnover/cost basis: it removes
+    the portion of the apparent weight change that the market produced for free.
+    Using the raw snapshot (``new - prev``) over-states turnover whenever held
+    positions have drifted toward the new target.
+
+    Signed weights are handled directly (longs > 0, shorts < 0), so the formula
+    is valid for the long/short, leveraged book.
+
+    Parameters
+    ----------
+    prev_weights:
+        Weights as set at the last rebalance (signed).
+    asset_returns:
+        SIMPLE (not log) returns per asset over the holding period
+        (last rebalance → now). NaNs and missing assets are treated as 0% drift.
+
+    Returns
+    -------
+    pd.Series
+        Drifted weights aligned to ``prev_weights.index``.
+
+    Notes
+    -----
+    The denominator is the realized portfolio gross return of the *held* book;
+    when it is ~0 (a fully hedged book whose NAV did not move) the grown
+    notionals are returned without renormalization to avoid a divide-by-zero.
+    """
+    pw = prev_weights.astype(float)
+    ar = asset_returns.reindex(pw.index).fillna(0.0).astype(float)
+    grown = pw * (1.0 + ar)
+    port_gross = 1.0 + float((pw * ar).sum())
+    if abs(port_gross) < 1e-12:
+        return grown
+    return grown / port_gross
+
+
 def compute_tiered_cost(
     new_weights: pd.Series,
     prev_weights: pd.Series | None = None,

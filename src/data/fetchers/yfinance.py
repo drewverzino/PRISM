@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import pandas as pd
 
-try:
-    import yfinance as yf
-except ImportError as exc:  # pragma: no cover
-    raise ImportError("yfinance is required: pip install yfinance") from exc
-
 from src.config import YF_SYMBOL_MAP
 from src.data.fetchers.base import BaseFetcher
+
+
+def _import_yf():
+    """Lazily import yfinance.
+
+    Kept out of module scope so importing this fetcher — and therefore the
+    whole ``src.data.fetchers`` package, whose ``__init__`` eagerly imports
+    every fetcher — does not drag yfinance's large submodule tree into the
+    import graph of anything that touches the package (e.g. the signal books).
+    """
+    try:
+        import yfinance as yf
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError("yfinance is required: pip install yfinance") from exc
+    return yf
 
 
 class YFinanceFetcher(BaseFetcher):
@@ -53,6 +63,7 @@ class YFinanceFetcher(BaseFetcher):
             ``{"ohlcv_spot": DataFrame}``  —  empty DataFrame when yfinance
             returns nothing.
         """
+        yf = _import_yf()
         yf_ticker = YF_SYMBOL_MAP.get(symbol, f"{symbol}-USD")
         raw = yf.download(
             yf_ticker,
@@ -119,6 +130,7 @@ class YFinanceFetcher(BaseFetcher):
         pd.DataFrame
             Columns: ``date``, ``close``, ``source``.  Empty on failure.
         """
+        yf = _import_yf()
         raw = yf.download("^VIX", start=start, end=end, progress=False, auto_adjust=True)
         if raw.empty:
             return pd.DataFrame()
@@ -141,6 +153,7 @@ class YFinanceFetcher(BaseFetcher):
         pd.DataFrame
             Columns: ``date``, ``close``, ``source``.  Empty on failure.
         """
+        yf = _import_yf()
         raw = yf.download("UUP", start=start, end=end, progress=False, auto_adjust=True)
         if raw.empty:
             return pd.DataFrame()
@@ -167,6 +180,7 @@ class YFinanceFetcher(BaseFetcher):
         pd.DataFrame
             Columns: ``date``, ``basis``, ``source``.  Empty on failure.
         """
+        yf = _import_yf()
         raw_futures = yf.download(
             "BTC=F", start=start, end=end, progress=False, auto_adjust=True
         )

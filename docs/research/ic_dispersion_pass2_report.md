@@ -12,16 +12,16 @@ Config `combined_e2_bv26`, window 2019-11-01..2026-06-13, 18 assets, SIMPLE retu
 
 ## 2. Overall market attribution
 
-- market beta -0.004 (NW t -1.08), factor R^2 0.003
-- total Sharpe 0.93 vs idiosyncratic Sharpe 0.97
+- market beta -0.004 (NW t -1.09), factor R^2 0.002
+- total Sharpe 1.04 vs idiosyncratic Sharpe 1.07
 
 ## 3. Market-beta by regime (the decisive test)
 
 | regime | market beta | NW t | factor R^2 | total Sharpe | idio Sharpe | n |
 |---|---|---|---|---|---|---|
-| trending | 0.017 | 0.32 | 0.002 | 1.77 | 1.63 | 478 |
-| choppy | -0.004 | -1.10 | 0.004 | 0.75 | 0.78 | 1677 |
-| stress | -0.077 | -2.65 | 0.187 | -0.48 | 1.05 | 162 |
+| trending | 0.040 | 0.72 | 0.012 | 1.95 | 1.64 | 478 |
+| choppy | -0.004 | -1.12 | 0.003 | 0.80 | 0.82 | 1677 |
+| stress | -0.063 | -2.59 | 0.138 | -0.21 | 1.09 | 162 |
 
 ## 4. Idiosyncratic cross-sectional IC (market stripped)
 
@@ -35,14 +35,4 @@ Config `combined_e2_bv26`, window 2019-11-01..2026-06-13, 18 assets, SIMPLE retu
 
 ## Interpretation
 
-The stress loss is **NOT** bad idiosyncratic bets and **NOT** a long-into-crashes beta. Idiosyncratic alpha
-is **positive in every regime** (stress idio Sharpe +1.05). The stress loss is a **short-market tilt
-significant only in stress** (β=−0.077) losing because the high-vol stress regime is net market-**up** here.
-Beta-hedged vs raw Sharpe: {1.63, 0.78, +1.05} vs {1.77, 0.75, −0.48} — a market hedge **compresses the
-regime-Sharpe range 2.25→0.85 at a higher overall Sharpe (0.93→0.97).** Stripping the market barely changes
-the books' cross-sectional IC.
-
-**Lever:** build a *causal* market-beta-hedge overlay (rolling/lagged β) and re-run DSR / bootstrap-lower /
-WFCV-10. Paleologo factor-neutralization as an overlay — Rule-6 compliant. **Caveat:** IS; stress n=162; the
-β estimate is convention-sensitive (−0.05 log vs −0.004 simple) and the hedged Sharpes use a full-sample β →
-optimistic upper bound. See `docs/research/ic_dispersion_pass2_summary.md`.
+_Filled by the researcher: is the stress loss a conditional market beta (→ factor-neutralize in stress), or idiosyncratic (→ different lever)? Does stripping the market change the books' cross-sectional IC?_
