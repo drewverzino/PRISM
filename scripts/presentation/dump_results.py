@@ -209,15 +209,13 @@ def main() -> None:
         net = causal.daily_weights.sum(axis=1)
         is_payload["gross_leverage"] = series_to_dict(gross)
         is_payload["net_exposure"] = series_to_dict(net)
-        # turnover: traded |dw| at rebalance dates only (daily weight drift
-        # from mark-to-market is not a trade), annualized over the period
-        w = causal.daily_weights.fillna(0.0)
-        w.index = pd.to_datetime(w.index).normalize()
-        dw = w.diff().abs().sum(axis=1)
-        rebal_idx = pd.DatetimeIndex(pd.to_datetime(causal.rebal_dates)).normalize()
-        traded = dw.loc[dw.index.isin(rebal_idx)]
-        assert len(traded) > 0, "rebal dates failed to align with daily_weights index"
-        years = max(len(w) / 365.0, 1e-9)
+        # turnover: authoritative pipeline emission (turnover_per_rebal == the
+        # transaction-cost Δw basis; daily MTM drift is never a trade)
+        assert causal.turnover_per_rebal is not None, "pipeline returned no turnover_per_rebal"
+        traded = causal.turnover_per_rebal.copy()
+        traded.index = pd.to_datetime(traded.index).normalize()
+        assert len(traded) > 0, "no rebalances in turnover_per_rebal"
+        years = max(len(causal.daily_weights) / 365.0, 1e-9)
         is_payload["annual_turnover"] = float(traded.sum() / years)
     (OUT / "is_backtest.json").write_text(json.dumps(is_payload))
     log.info("IS causal: %s", is_metrics)

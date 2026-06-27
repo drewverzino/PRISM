@@ -13,8 +13,9 @@ reproduced annual turnover vs the ``annual_turnover`` already stored in
 ``is_backtest.json`` (≈31.76). A close match confirms consistency with the deck;
 a divergence is itself worth knowing before the interview.
 
-Turnover convention (matches ``analysis/seminar/trading_analytics.py``):
-    two-way turnover = Σ_assets |w_t − w_{t-1}| at each rebalance (round-trip)
+Turnover convention (single source of truth — the pipeline's turnover_per_rebal,
+which all readers now consume, == the transaction-cost Δw basis):
+    two-way turnover = Σ_assets |w_t − w_{t-1}| at each executed rebalance
     one-way turnover = two-way / 2
     annualized       = Σ traded / years,  years = n_daily / 365
 """
@@ -80,15 +81,16 @@ def main() -> None:
                              **COMBINED_E2_BV26)
     assert causal.daily_weights is not None, "pipeline returned no daily_weights"
 
-    # --- per-rebalance two-way turnover (same masking as dump_results.py:205) ---
-    w = causal.daily_weights.fillna(0.0)
-    w.index = pd.to_datetime(w.index).normalize()
-    dw = w.diff().abs().sum(axis=1)
-    rebal_idx = pd.DatetimeIndex(pd.to_datetime(causal.rebal_dates)).normalize()
-    traded = dw.loc[dw.index.isin(rebal_idx)]
-    assert len(traded) > 0, "rebal dates failed to align with daily_weights index"
+    # --- per-rebalance two-way turnover (authoritative pipeline emission) ---
+    # turnover_per_rebal == Σ|Δw| at each executed rebalance == the exact basis
+    # the transaction-cost charge integrates (no re-derivation from daily_weights,
+    # no one-day drift lag).
+    assert causal.turnover_per_rebal is not None, "pipeline returned no turnover_per_rebal"
+    traded = causal.turnover_per_rebal.copy()
+    traded.index = pd.to_datetime(traded.index).normalize()
+    assert len(traded) > 0, "no rebalances in turnover_per_rebal"
 
-    years = max(len(w) / 365.0, 1e-9)
+    years = max(len(causal.daily_weights) / 365.0, 1e-9)
     annual_two_way = float(traded.sum() / years)
     annual_one_way = annual_two_way / 2.0
     implied_hold_days = float(365.0 / annual_one_way) if annual_one_way > 1e-9 else float("inf")
