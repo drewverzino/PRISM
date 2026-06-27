@@ -51,7 +51,10 @@ from src.portfolio.constructor import (
     compute_vol_scalar,
     compute_rolling_lw_corr,
 )
-from src.portfolio.costs import DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry, drift_weights
+from src.portfolio.costs import (
+    DEFAULT_COST_BPS, compute_tiered_cost, compute_funding_carry, drift_weights,
+    abs_delta_weights, tiered_cost_breakdown,
+)
 from src.portfolio.risk import RiskManager
 from src.utils.profiling import PipelineTimer
 
@@ -97,6 +100,11 @@ class PipelineResult:
     conviction: Optional[pd.DataFrame] = None
     weekly_weights: list = field(default_factory=list)  # target weights per rebal date (weekly mode)
     sizing_diagnostics: dict = field(default_factory=dict)  # mean_abs_forecast, mean_conviction, etc.
+    # Single source of truth for traded turnover and per-asset charged cost.
+    # Emitted at the charge site, keyed by executed rebalance date. Readers MUST
+    # consume these instead of re-deriving turnover from daily_weights.
+    turnover_per_rebal: Optional[pd.Series] = None          # Σ_i |Δw_i| per rebal
+    cost_per_rebal_by_asset: Optional[pd.DataFrame] = None   # rebal × asset, NAV fraction
 
 
 def run_v4_pipeline(
@@ -276,20 +284,37 @@ def _compute_ic_sums(
     return ic_sums
 
 
-def _charge_turnover(new_w, prev_w, cost_bps, emp_cost, dt) -> float:
-    """One-way turnover cost: flat per-asset bps, or empirical size-aware bps.
+@dataclass
+class _ChargeResult:
+    """One rebalance's charged cost, traded turnover, and per-asset cost.
+
+    ``cost`` is bit-exact with the prior scalar charge (computed by the
+    unchanged ``compute_tiered_cost`` / ``EmpiricalCostModel.turnover_cost``).
+    ``turnover`` (Σ|Δw|) and ``cost_by_asset`` are parallel emissions from the
+    same ``|Δw|`` vector — the single source of truth for turnover reporting.
+    """
+    cost: float                  # NAV fraction
+    turnover: float              # Σ_i |Δw_i|
+    cost_by_asset: pd.Series     # per-asset NAV fraction, sums to ~cost
+
+
+def _charge_turnover(new_w, prev_w, cost_bps, emp_cost, dt) -> _ChargeResult:
+    """One-way turnover cost + traded turnover + per-asset cost breakdown.
 
     Flat path is bit-exact with costs.compute_tiered_cost. Empirical path
-    charges Σ |Δw_i| · bps_i(dt, Q_i=cost_nav·|Δw_i|)/1e4.
+    charges Σ |Δw_i| · bps_i(dt, Q_i=cost_nav·|Δw_i|)/1e4. The scalar ``cost``
+    is computed by the UNCHANGED charge path so NAV stays bit-exact;
+    ``turnover`` and ``cost_by_asset`` are emitted from the same ``|Δw|``.
     """
+    adw = abs_delta_weights(new_w, prev_w)
+    turnover = float(adw.sum())
     if emp_cost is None:
-        return compute_tiered_cost(new_w, prev_w, cost_bps)
-    if prev_w is None:
-        prev_w = pd.Series(0.0, index=new_w.index)
-    all_assets = new_w.index.union(prev_w.index)
-    nw = new_w.reindex(all_assets, fill_value=0.0)
-    pw = prev_w.reindex(all_assets, fill_value=0.0)
-    return emp_cost.turnover_cost(dt, (nw - pw).abs())
+        cost = float(compute_tiered_cost(new_w, prev_w, cost_bps))
+        cost_by_asset = tiered_cost_breakdown(new_w, prev_w, cost_bps)
+    else:
+        cost = float(emp_cost.turnover_cost(dt, adw))
+        cost_by_asset = emp_cost.turnover_cost_breakdown(dt, adw)
+    return _ChargeResult(cost=cost, turnover=turnover, cost_by_asset=cost_by_asset)
 
 
 def _run_weekly_mode(
@@ -373,6 +398,10 @@ def _run_weekly_mode(
     weekly_rets: list[float] = []
     # Sizing chain diagnostics (for diagnose.py backward compat)
     weekly_weights_list: list[pd.Series] = []
+    # Single source of truth for traded turnover + per-asset charged cost.
+    weekly_turnover_dates: list = []
+    weekly_turnover_vals: list = []
+    weekly_cost_by_asset_rows: list = []
     _sum_abs_forecast = 0.0
     _sum_conviction = 0.0
     _sum_exposure = 0.0
@@ -448,10 +477,18 @@ def _run_weekly_mode(
                 txn_cost = 0.0
             else:
                 actual_weights = target_weights
-                txn_cost = compute_tiered_cost(actual_weights, prev_weights, _cost_bps)
+                _cr = _charge_turnover(actual_weights, prev_weights, _cost_bps, None, dt)
+                txn_cost = _cr.cost
+                weekly_turnover_dates.append(dt)
+                weekly_turnover_vals.append(_cr.turnover)
+                weekly_cost_by_asset_rows.append(_cr.cost_by_asset.rename(dt))
         else:
             actual_weights = target_weights
-            txn_cost = compute_tiered_cost(actual_weights, prev_weights, _cost_bps)
+            _cr = _charge_turnover(actual_weights, None, _cost_bps, None, dt)
+            txn_cost = _cr.cost
+            weekly_turnover_dates.append(dt)
+            weekly_turnover_vals.append(_cr.turnover)
+            weekly_cost_by_asset_rows.append(_cr.cost_by_asset.rename(dt))
 
         period_mask = (returns_panel.index > dt) & (returns_panel.index <= next_dt)
         period_rets = returns_panel.loc[period_mask]
@@ -492,6 +529,15 @@ def _run_weekly_mode(
         ),
     }
 
+    _weekly_rebal_idx = pd.DatetimeIndex(pd.to_datetime(weekly_turnover_dates))
+    weekly_turnover_out = pd.Series(
+        weekly_turnover_vals, index=_weekly_rebal_idx, name="turnover_per_rebal",
+    ) if weekly_turnover_dates else None
+    weekly_cost_panel_out = None
+    if weekly_cost_by_asset_rows:
+        weekly_cost_panel_out = pd.DataFrame(weekly_cost_by_asset_rows).fillna(0.0)
+        weekly_cost_panel_out.index = _weekly_rebal_idx
+
     return PipelineResult(
         weekly_returns=weekly_returns,
         rule_states=rule_states,
@@ -500,6 +546,8 @@ def _run_weekly_mode(
         trading_symbols=trading_symbols,
         net_forecast=net_forecast,
         conviction=conviction,
+        turnover_per_rebal=weekly_turnover_out,
+        cost_per_rebal_by_asset=weekly_cost_panel_out,
         weekly_weights=weekly_weights_list,
         sizing_diagnostics=sizing_diagnostics,
         config={
@@ -961,6 +1009,11 @@ def _run_daily_mode(
         0.0, index=dates, columns=list(symbols)
     )
     rebal_dates_out: list[pd.Timestamp] = []
+    # Single source of truth for traded turnover + per-asset charged cost,
+    # recorded at the charge site on every executed rebalance.
+    turnover_dates_out: list[pd.Timestamp] = []
+    turnover_vals_out: list[float] = []
+    cost_by_asset_rows: list[pd.Series] = []
 
     # Sizing chain diagnostics (for diagnose.py)
     _sum_abs_forecast = 0.0
@@ -1159,15 +1212,23 @@ def _run_daily_mode(
                     # Do NOT update target_weights_last_rebal — the unscaled
                     # target from the last actual rebal is still in effect.
                 else:
-                    txn_cost = float(_charge_turnover(
-                        target_weights, prev_weights, _cost_bps, _emp_cost, dt))
+                    _cr = _charge_turnover(
+                        target_weights, prev_weights, _cost_bps, _emp_cost, dt)
+                    txn_cost = _cr.cost
+                    turnover_dates_out.append(dt)
+                    turnover_vals_out.append(_cr.turnover)
+                    cost_by_asset_rows.append(_cr.cost_by_asset.rename(dt))
                     rm.notify_rebalance(target_weights)
                     actual_weights = target_weights
                     target_weights_last_rebal = target_weights.copy()
                     rebal_dates_out.append(dt)
             else:
-                txn_cost = float(_charge_turnover(
-                    target_weights, None, _cost_bps, _emp_cost, dt))
+                _cr = _charge_turnover(
+                    target_weights, None, _cost_bps, _emp_cost, dt)
+                txn_cost = _cr.cost
+                turnover_dates_out.append(dt)
+                turnover_vals_out.append(_cr.turnover)
+                cost_by_asset_rows.append(_cr.cost_by_asset.rename(dt))
                 rm.notify_rebalance(target_weights)
                 actual_weights = target_weights
                 target_weights_last_rebal = target_weights.copy()
@@ -1299,6 +1360,15 @@ def _run_daily_mode(
 
     _timer.report()
 
+    _rebal_idx = pd.DatetimeIndex(pd.to_datetime(turnover_dates_out))
+    turnover_per_rebal_out = pd.Series(
+        turnover_vals_out, index=_rebal_idx, name="turnover_per_rebal",
+    ) if turnover_dates_out else None
+    cost_per_rebal_by_asset_out = None
+    if cost_by_asset_rows:
+        cost_per_rebal_by_asset_out = pd.DataFrame(cost_by_asset_rows).fillna(0.0)
+        cost_per_rebal_by_asset_out.index = _rebal_idx  # same DatetimeIndex as turnover
+
     return PipelineResult(
         weekly_returns=weekly_returns,
         rule_states=rule_states,
@@ -1306,6 +1376,8 @@ def _run_daily_mode(
         daily_weights=daily_weights_out,
         daily_nav=daily_nav_series,
         rebal_dates=rebal_dates_out,
+        turnover_per_rebal=turnover_per_rebal_out,
+        cost_per_rebal_by_asset=cost_per_rebal_by_asset_out,
         blended_posterior=blended_posterior,
         book_scores=book_scores,
         cusum_events=cusum_events_out,

@@ -731,3 +731,55 @@ def test_participation_cap_reduces_illiquid_alt_exposure():
     # (2) The cap must actually BIND at $10MM (illiquid alts trimmed): total gross
     #     leverage is strictly lower under the cap.
     assert c.abs().sum(axis=1).sum() < u.abs().sum(axis=1).sum() - 1e-6
+
+
+# ---------------------------------------------------------------------------
+# Turnover / cost single-source-of-truth emission
+# (spec: docs/superpowers/specs/2026-06-27-turnover-single-source-of-truth-design.md)
+# ---------------------------------------------------------------------------
+
+def test_charge_turnover_returns_cost_turnover_breakdown():
+    """_charge_turnover returns cost (bit-exact), turnover (Σ|Δw|), per-asset cost."""
+    from src.portfolio.pipeline_v4 import _charge_turnover
+    from src.portfolio.costs import compute_tiered_cost, DEFAULT_COST_BPS
+    new = pd.Series({"BTC": 0.5, "ETH": -0.2})
+    prev = pd.Series({"BTC": 0.3, "ETH": 0.0})
+    cr = _charge_turnover(new, prev, DEFAULT_COST_BPS, None, pd.Timestamp("2023-01-01"))
+    # cost is bit-exact with the unchanged flat charge
+    assert cr.cost == compute_tiered_cost(new, prev, DEFAULT_COST_BPS)
+    # turnover is Σ|Δw|
+    assert cr.turnover == pytest.approx(0.2 + 0.2)
+    # per-asset breakdown reconciles to the cost
+    assert float(cr.cost_by_asset.sum()) == pytest.approx(cr.cost, abs=1e-12)
+
+
+@_needs_db
+def test_daily_mode_emits_turnover_and_cost(is_window_fs):
+    """Daily mode emits turnover_per_rebal + cost_per_rebal_by_asset keyed by rebal date."""
+    res = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS),
+                          enable_daily_mode=True, enable_cusum_gating=True)
+    assert res.turnover_per_rebal is not None
+    assert res.cost_per_rebal_by_asset is not None
+    # one turnover row per executed rebalance, aligned to rebal_dates
+    assert list(res.turnover_per_rebal.index) == list(pd.to_datetime(res.rebal_dates))
+    assert (res.turnover_per_rebal >= 0).all()
+    assert list(res.cost_per_rebal_by_asset.index) == list(pd.to_datetime(res.rebal_dates))
+
+
+@_needs_db
+def test_turnover_cost_panel_aligns_with_turnover(is_window_fs):
+    """The per-asset cost panel rows align 1:1 with turnover_per_rebal."""
+    res = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS),
+                          enable_daily_mode=True, enable_cusum_gating=True)
+    assert list(res.cost_per_rebal_by_asset.index) == list(res.turnover_per_rebal.index)
+    assert float(res.cost_per_rebal_by_asset.values.sum()) >= 0.0
+
+
+@_needs_db
+def test_weekly_mode_emits_turnover(is_window_fs):
+    """Weekly mode also emits turnover_per_rebal (mode-agnostic readers)."""
+    res = run_v4_pipeline(is_window_fs, list(DEFAULT_SYMBOLS),
+                          enable_daily_mode=False, enable_risk_manager=False,
+                          enable_cusum_gating=False)
+    assert res.turnover_per_rebal is not None
+    assert (res.turnover_per_rebal >= 0).all()
