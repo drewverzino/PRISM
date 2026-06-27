@@ -9,6 +9,8 @@ fold status == "ok").
 
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
 from src.validation.nested_wf import run_nested_wf, NestedWFResult
@@ -35,3 +37,34 @@ def test_train_window_excludes_test_dates(ct_wf_result):
     fr = ct_wf_result.fold_results[0]
     assert fr["status"] == "ok", fr.get("error", "no error recorded")
     assert fr["last_train_date"] <= "2022-09-30"
+
+
+# ---------------------------------------------------------------------------
+# Phase-2 panel_source seam (Task B5): default unchanged; custom source consumed.
+# ---------------------------------------------------------------------------
+
+def test_panel_source_default_is_none():
+    """panel_source param exists and defaults to None (-> base_book.compute_panels)."""
+    sig = inspect.signature(run_nested_wf)
+    assert "panel_source" in sig.parameters
+    assert sig.parameters["panel_source"].default is None
+
+
+def test_panel_source_injection_is_consumed(fs):
+    """A custom panel_source must be invoked as the panel source.
+
+    The spy raises a sentinel; run_nested_wf wraps each fold in try/except and records
+    status='error' with the message — proving the provider was called (cheaply, before the
+    pipeline runs). This is the seam contract Phase-2 relies on.
+    """
+    folds = [("2022-01-01", "2022-09-30", "2022-10-01", "2022-12-31")]
+
+    def spy(fold_fs):
+        raise RuntimeError("SPY_PANEL_SOURCE_CALLED")
+
+    result = run_nested_wf(fs=fs, symbols=list(fs._symbols), book_name="tf",
+                           folds=folds, cost_model="flat", cost_nav=None,
+                           n_inner=2, min_obs=80, panel_source=spy)
+    fr = result.fold_results[0]
+    assert fr["status"] == "error"
+    assert "SPY_PANEL_SOURCE_CALLED" in fr["error"]

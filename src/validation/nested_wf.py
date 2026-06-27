@@ -14,7 +14,7 @@ is counted out of ``n_ic_eligible_folds`` (OK folds with non-NaN ML and baseline
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -69,12 +69,16 @@ def run_nested_wf(
     n_inner: int = 3,
     min_obs: int = 150,
     embargo_weeks: int = 2,
+    panel_source: Callable[[FeatureStore], dict] | None = None,
 ) -> NestedWFResult:
     if book_name not in _BOOK_CLASSES:
         raise ValueError(f"book_name {book_name!r} invalid; choose from {sorted(_BOOK_CLASSES)}")
     folds = folds or DEFAULT_FOLDS
     horizon = _BOOK_HORIZON[book_name]
     base_book = _BOOK_CLASSES[book_name]()
+    # Phase-2 seam: default = the book's own compute_panels (Phase-1 bit-unchanged); a
+    # Phase-2 caller injects allocated_panels(library, partition, book) to swap the design matrix.
+    panel_provider = panel_source if panel_source is not None else base_book.compute_panels
 
     fold_results: list[dict] = []
     for (tr_start, tr_end, te_start, te_end) in folds:
@@ -95,7 +99,7 @@ def run_nested_wf(
                 [str(d)[:10] for d in returns_panel.index], name="date")
             grid = returns_panel.index
             panels = {}
-            for _k, _v in base_book.compute_panels(fold_fs).items():
+            for _k, _v in panel_provider(fold_fs).items():
                 _v = _v.copy()
                 _v.index = pd.Index([str(d)[:10] for d in _v.index], name="date")
                 panels[_k] = _v.reindex(grid)
