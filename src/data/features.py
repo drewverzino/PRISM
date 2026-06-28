@@ -421,9 +421,17 @@ class FeatureStore:
             self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
         return self._cache[key]  # type: ignore[return-value]
 
-    def realized_vol(self, symbol: str) -> pd.DataFrame:
-        """Daily 5m realized vol for *symbol* (rv_5m annualized, n_bars quality flag). Raw — no n_bars gate."""
-        key = f"realized_vol_{symbol}"
+    def realized_vol_5m(self, symbol: str) -> pd.DataFrame:
+        """Daily 5m realized vol for *symbol* (rv_5m annualized, n_bars quality flag). Raw — no n_bars gate.
+
+        Renamed from ``realized_vol`` to ``realized_vol_5m`` to resolve a method-name
+        collision with the vol-estimator ``realized_vol(symbol, window=21) -> Series``
+        (defined later in this class, which shadowed this raw DataFrame accessor and
+        broke ``build_feature_library`` on real data). This is the raw (rv_5m, n_bars)
+        table accessor used by the Phase-2 feature recipes; the Series estimator keeps
+        the ``realized_vol`` name for ``pipeline_v4``/``hmm``/``vol_forecast`` callers.
+        """
+        key = f"realized_vol_5m_{symbol}"
         if key not in self._cache:
             df = self._store.query("realized_vol", symbol=symbol, start=self._start, end=self._end)
             cols = ["rv_5m", "n_bars"]
@@ -540,6 +548,23 @@ class FeatureStore:
                 df["yield_value"].astype(float)
                 if not df.empty
                 else pd.Series(dtype=float, name="yield_value")
+            )
+        return self._cache[key]  # type: ignore[return-value]
+
+    def risk_free_rate(self) -> pd.Series:
+        """Effective Federal Funds Rate (FRED: DFF) as an annualised DECIMAL, daily.
+
+        Stored in percent; returned /100 (e.g. 5.33% -> 0.0533). Empty when the
+        ``risk_free_rate`` table has not been backfilled — callers (idle-cash accounting)
+        then fall back to the documented annual-average path.
+        """
+        key = "risk_free_rate"
+        if key not in self._cache:
+            df = self._store.query("risk_free_rate", start=self._start, end=self._end)
+            self._cache[key] = (
+                (df["rate"].astype(float) / 100.0).rename("risk_free_rate")
+                if not df.empty
+                else pd.Series(dtype=float, name="risk_free_rate")
             )
         return self._cache[key]  # type: ignore[return-value]
 

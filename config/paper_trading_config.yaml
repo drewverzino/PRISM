@@ -5,6 +5,15 @@ paper_trading:
   starting_nav: 20000          # Starting portfolio value in USD
   symbols: [BTC, ETH, SOL, AVAX, LINK, XRP, DOT, DOGE, LTC, ADA, BCH, UNI, NEAR, RUNE, ICP, AAVE, FIL, INJ]
   rebalance_day_num: 4         # 0=Mon, 1=Tue, ..., 4=Fri (Friday rebalance)
+  # --- Capital / cost efficiency (deploy the existing alpha more efficiently) ---
+  model_idle_cash: true        # credit idle perp collateral with DFF-10bps (spec §8.3, ~+3-4pp CAGR).
+                               #   Requires idle cash to ACTUALLY earn the rate (sweep to T-bills /
+                               #   a venue that pays on cash) AND a backfilled `risk_free_rate` table
+                               #   (uv run python -m src data backfill --source fred); falls back to
+                               #   annual-average DFF until then.
+  margin_rate: 0.10            # per-unit-notional perp margin -> idle fraction = 1 - gross*margin
+  rebal_threshold: 0.05        # weekly no-trade band: skip trades with |Δw| < 5% to cut turnover/cost.
+                               #   Modest, somewhat-noisy benefit; set 0.0 to disable.
   # Leave db_path / paper_trade_db_path blank to use project defaults
   db_path:                     # defaults to data/prism.db
   paper_trade_db_path:         # defaults to data/paper_trade.db

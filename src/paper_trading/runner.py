@@ -99,6 +99,44 @@ def _compute_realized_return(
     return total
 
 
+def _period_idle_return(entry: dict, prev_date: str, cur_date: str, symbols: list[str], config) -> float:
+    """Idle-cash yield earned on idle perp collateral over the holding period (spec §8.3).
+
+    A cash-accounting overlay ADDED to the strategy period return. Returns 0.0 unless
+    ``config.model_idle_cash`` is enabled (default off => bit-exact accounting parity).
+    Uses the real FRED DFF series if backfilled, else the documented annual-average fallback.
+    """
+    if not getattr(config, "model_idle_cash", False):
+        return 0.0
+    import datetime as _dt
+    import json as _json
+
+    from src.portfolio.idle_cash import annual_rf_on, period_idle_yield
+
+    wj_raw = entry.get("weights_json")
+    if wj_raw:
+        wj = _json.loads(wj_raw) if isinstance(wj_raw, str) else wj_raw
+        gross = sum(abs(float(v)) for v in wj.values())
+    else:
+        gross = sum(abs(float(entry.get(f"{s.lower()}_w") or 0.0)) for s in symbols)
+    try:
+        days = max(0, (_dt.date.fromisoformat(cur_date) - _dt.date.fromisoformat(prev_date)).days)
+    except Exception:
+        days = 7
+    rf_series = None
+    try:  # real daily DFF if backfilled; otherwise annual_rf_on falls back
+        from src.config import PROJECT_ROOT
+        from src.data.store import DataStore
+        dbp = config.db_path or (PROJECT_ROOT / "data" / "prism.db")
+        df = DataStore(str(dbp)).query("risk_free_rate", start="2018-01-01", end=cur_date)
+        if df is not None and not df.empty:
+            rf_series = df["rate"].astype(float) / 100.0
+    except Exception:
+        rf_series = None
+    return period_idle_yield(gross, annual_rf_on(prev_date, rf_series), days,
+                             margin_rate=getattr(config, "margin_rate", 0.10))
+
+
 # ---------------------------------------------------------------------------
 # Real pipeline (only imported in production, never in tests)
 # ---------------------------------------------------------------------------
@@ -358,6 +396,8 @@ def run_weekly_rebalance(
             period_rets = _fetch_period_returns(prev_date, rebalance_date, symbols)
 
         realized_ret = _compute_realized_return(last_entry, period_rets, symbols)
+        # Idle-cash yield overlay (spec §8.3) — adds interest on idle collateral; no-op unless enabled.
+        realized_ret += _period_idle_return(last_entry, prev_date, rebalance_date, symbols, config)
         prev_nav = float(last_entry.get("nav") or config.starting_nav)
         prev_hwm = float(last_entry.get("hwm") or config.starting_nav)
 
@@ -426,6 +466,13 @@ def run_weekly_rebalance(
             prev_weights = {
                 sym: float(last_entry.get(f"{sym.lower()}_w") or 0.0) for sym in symbols
             }
+    # Weekly no-trade band: keep the prior weight on any asset whose target change is below
+    # the threshold, to cut turnover/cost. Off by default (0.0 = trade to target every week).
+    _band = getattr(config, "rebal_threshold", 0.0)
+    if _band > 0.0 and prev_weights:
+        for sym in symbols:
+            if abs(float(weights.get(sym, 0.0)) - prev_weights.get(sym, 0.0)) < _band:
+                weights[sym] = prev_weights.get(sym, 0.0)
     trades = {
         sym: float(weights.get(sym, 0.0)) - prev_weights.get(sym, 0.0)
         for sym in symbols

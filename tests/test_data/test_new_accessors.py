@@ -94,7 +94,7 @@ class TestSymbolAccessors:
             assert c in df.columns
 
     def test_realized_vol_columns(self, fs):
-        df = fs.realized_vol("BTC")
+        df = fs.realized_vol_5m("BTC")
         for c in ("rv_5m", "n_bars"):
             assert c in df.columns
 

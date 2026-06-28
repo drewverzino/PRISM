@@ -26,6 +26,7 @@ _BASE_URL = "https://api.stlouisfed.org/fred/series/observations"
 _TIPS_SERIES = "DFII10"
 _RECESSION_SERIES = "RECPROUSM156N"
 _CREDIT_SPREAD_SERIES = "BAMLH0A0HYM2"
+_DFF_SERIES = "DFF"  # Effective Federal Funds Rate (daily, %). Idle-cash yield = DFF - 10bps.
 
 
 def _fetch_series(series_id: str, start: str, end: str) -> pd.Series:
@@ -69,7 +70,7 @@ class FredFetcher(BaseFetcher):
     """
 
     source_name: str = "fred"
-    tables: list[str] = ["tips_10y", "recession_prob", "credit_spread"]
+    tables: list[str] = ["tips_10y", "recession_prob", "credit_spread", "risk_free_rate"]
     requires_api_key: bool = True
     rate_limit_delay: float = 0.0
 
@@ -102,11 +103,13 @@ class FredFetcher(BaseFetcher):
         tips_df = self._fetch_tips(start, end)
         recession_df = self._fetch_recession(start, end)
         credit_df = self._fetch_credit_spread(start, end)
+        rf_df = self._fetch_dff(start, end)
 
         return {
             "tips_10y": tips_df,
             "recession_prob": recession_df,
             "credit_spread": credit_df,
+            "risk_free_rate": rf_df,
         }
 
     def fetch_all(
@@ -130,6 +133,21 @@ class FredFetcher(BaseFetcher):
         df = df[(df["date"] >= start) & (df["date"] <= end)].copy()
         df["source"] = "fred"
         return df[["date", "yield_value", "source"]].reset_index(drop=True)
+
+    def _fetch_dff(self, start: str, end: str) -> pd.DataFrame:
+        """Fetch DFF (Effective Federal Funds Rate, daily, percent). Stored as ``rate`` (%).
+
+        Powers the idle-cash yield (spec §8.3): idle collateral earns DFF − 10bps. Weekends/
+        holidays carry the prior business-day rate (consumed via forward-fill downstream).
+        """
+        series = _fetch_series(_DFF_SERIES, start, end)
+        if series.empty:
+            return pd.DataFrame()
+        df = series.reset_index()
+        df.columns = ["date", "rate"]
+        df = df[(df["date"] >= start) & (df["date"] <= end)].copy()
+        df["source"] = "fred"
+        return df[["date", "rate", "source"]].reset_index(drop=True)
 
     def _fetch_recession(self, start: str, end: str) -> pd.DataFrame:
         """Fetch RECPROUSM156N (monthly recession prob) and forward-fill to daily."""
