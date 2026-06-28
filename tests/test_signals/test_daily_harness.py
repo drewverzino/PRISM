@@ -62,3 +62,32 @@ def test_oos_predictions_recover_planted_signal():
     pred = oos_predictions(j.drop(columns=["y"]), j["y"], model="linear", n_folds=4)
     ic = rank_ic(pred, ret, h=1)
     assert ic.mean() > 0.05   # planted signal recovered out-of-sample
+
+
+from src.signals.ml.daily_harness.metrics import (
+    book_pnl, bootstrap_sharpe_ci, long_short_weights, sharpe,
+)
+
+
+def test_long_short_weights_dollar_neutral():
+    dates = ["2022-01-01", "2022-01-02"]
+    assets = ["BTC", "ETH", "SOL", "AVAX"]
+    pred = pd.DataFrame([[2.0, 1.0, -1.0, -2.0], [1.0, -1.0, 2.0, -2.0]], index=dates, columns=assets)
+    w = long_short_weights(pred)
+    assert np.allclose(w.sum(axis=1).to_numpy(), 0.0, atol=1e-9)        # market neutral
+    assert np.allclose(w.abs().sum(axis=1).to_numpy(), 1.0, atol=1e-9)  # gross 1
+
+
+def test_book_pnl_net_below_gross_with_turnover():
+    dates = pd.date_range("2022-01-01", periods=10, freq="D").strftime("%Y-%m-%d").tolist()
+    assets = ["BTC", "ETH"]
+    rng = np.random.default_rng(0)
+    pred = pd.DataFrame(rng.normal(0, 1, (10, 2)), index=dates, columns=assets)
+    ret = pd.DataFrame(rng.normal(0, 0.02, (10, 2)), index=dates, columns=assets)
+    w = long_short_weights(pred)
+    gross, turn, net = book_pnl(w, ret)
+    assert (turn >= 0).all()
+    assert net.sum() <= gross.sum() + 1e-12     # costs only subtract
+    assert np.isfinite(sharpe(net))
+    lo, hi = bootstrap_sharpe_ci(net, n=200)
+    assert lo <= hi
