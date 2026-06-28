@@ -63,3 +63,33 @@ def test_short_horizon_recipes_have_real_coverage():
     assert panel.notna().to_numpy().mean() > 0.0   # price-based => real data
     arr = panel.to_numpy(); arr = arr[~pd.isna(arr)]
     assert arr.max() <= 3.0 + 1e-6 and arr.min() >= -3.0 - 1e-6
+
+
+# ---------------------------------------------------------------------------
+# Task 8: universal causal/bounded/deterministic gate tests
+# ---------------------------------------------------------------------------
+
+def test_daily_library_bounded_and_deterministic():
+    fs = _fs_with_prices()
+    a = build_daily_feature_library(fs)
+    b = build_daily_feature_library(fs)
+    assert len(a) == len(DAILY_REGISTRY)
+    for name, panel in a.items():
+        arr = panel.to_numpy(); arr = arr[~pd.isna(arr)]
+        if arr.size:
+            assert arr.max() <= 3.0 + 1e-6 and arr.min() >= -3.0 - 1e-6, name
+        pd.testing.assert_frame_equal(a[name], b[name])
+
+
+def test_daily_library_no_future_leak():
+    store = _fs_with_prices().store
+    short = build_daily_feature_library(FeatureStore(store, ["BTC", "ETH", "SOL"], "2022-01-01", "2022-09-30"))
+    long = build_daily_feature_library(FeatureStore(store, ["BTC", "ETH", "SOL"], "2022-01-01", "2023-01-31"))
+    for name in short:
+        a = short[name].loc[:"2022-09-30"]
+        b = long[name].loc[:"2022-09-30"]
+        common = a.index.intersection(b.index)
+        aa, bb = a.loc[common], b.loc[common]
+        mask = (aa.notna() & bb.notna()).to_numpy()
+        if mask.any():
+            assert np.allclose(aa.to_numpy()[mask], bb.to_numpy()[mask], atol=1e-9), name
