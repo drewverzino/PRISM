@@ -63,3 +63,29 @@ class TestMetaLabelPipeline:
         a = MetaLabelPipeline(horizon=7, min_obs=30).fit(sig, rets, vol, feats, str(idx[300])[:10]).predict(feats)
         b = MetaLabelPipeline(horizon=7, min_obs=30).fit(sig, rets, vol, feats, str(idx[300])[:10]).predict(feats)
         pd.testing.assert_frame_equal(a, b)
+
+    def test_fit_with_named_string_date_index(self):
+        """Real-data parity: the production caller aligns panels with a *named* string-date
+        index (``_to_grid`` sets ``name='date'``), while the label Series built from a
+        tuple-keyed dict is unnamed. That level-name mismatch must not break ``X.join(y)``.
+
+        Regression for: ``NotImplementedError: Index._join_level on non-unique index`` —
+        pandas falls into a partial level-join (on the repeating ``date`` level) instead of a
+        full tuple-join unless X and y share level names. Synthetic ``_panels`` masks this
+        because its ``date_range`` index is unnamed (both sides ``[None, None]``)."""
+        idx, cols, rets, sig, vol, feats = _panels()
+        grid = pd.Index([str(d)[:10] for d in idx], name="date")  # mirrors _to_grid
+
+        def regrid(df: pd.DataFrame) -> pd.DataFrame:
+            out = df.copy()
+            out.index = grid
+            return out
+
+        rets_g, sig_g, vol_g = regrid(rets), regrid(sig), regrid(vol)
+        feats_g = {k: regrid(v) for k, v in feats.items()}
+        pipe = MetaLabelPipeline(horizon=7, min_obs=30).fit(
+            sig_g, rets_g, vol_g, feats_g, train_end=str(grid[300]))
+        p = pipe.predict(feats_g)
+        assert list(p.columns) == cols
+        v = p.to_numpy()[~np.isnan(p.to_numpy())]
+        assert v.min() >= 0.0 and v.max() <= 1.0

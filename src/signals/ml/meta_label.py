@@ -89,6 +89,12 @@ class MetaLabelPipeline:
             raise ValueError("no panels meet min_coverage on the train window")
         y = pd.Series(labels)                                       # MultiIndex (date, asset)
         X = zero_impute(self._stack(panels, self.feature_names_, train_dates))
+        # Align label-index level names to X's. When real callers grid-align panels with a
+        # *named* index (_to_grid sets name="date") but y comes from a tuple-keyed dict
+        # (unnamed), the name mismatch makes pandas attempt a partial level-join on the
+        # repeating `date` level -> NotImplementedError. Matching names forces a full
+        # (date, asset) tuple-join. (Synthetic unnamed-index tests do not hit this.)
+        y.index = y.index.set_names(X.index.names)
         joined = X.join(y.rename("__y__"), how="inner").dropna(subset=["__y__"])
         if joined["__y__"].nunique() < 2:
             raise ValueError("only one label class present on the train window")
