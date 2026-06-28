@@ -4,7 +4,6 @@ from __future__ import annotations
 import duckdb
 import numpy as np
 import pandas as pd
-import pytest
 
 from src.data.lake.intraday_features import compute_spot_intraday_daily
 

@@ -17,9 +17,6 @@ import pandas as pd
 
 from src.config import BINANCE_GLOBAL_TAG
 
-_TWO_PI = 2.0 * np.pi
-
-
 def _spot_stats_sql(glob: str) -> str:
     """Per-(symbol, date) sufficient statistics over 5m bars."""
     return f"""
@@ -49,6 +46,7 @@ def _spot_stats_sql(glob: str) -> str:
         SELECT symbol,
                CAST(d AS VARCHAR)                                   AS date,
                count(*)                                             AS n_bars,
+               count(r)                                             AS n_returns,
                sum(r)                                               AS sum_r,
                sum(r*r)                                             AS sum_r2,
                sum(r*r*r)                                           AS sum_r3,
@@ -66,7 +64,7 @@ def _spot_stats_sql(glob: str) -> str:
                max(c / run_min - 1)                                AS intraday_drawup,
                arg_max(CASE WHEN hour(open_time) = 0 THEN c END, open_time) AS close_first_hour,
                arg_max(CASE WHEN hour(open_time) < 12 THEN c END, open_time) AS close_first_half,
-               arg_max(CASE WHEN (hour(open_time)*100 + minute(open_time)) <= 2330 THEN c END, open_time) AS close_2330
+               arg_max(CASE WHEN (hour(open_time)*100 + minute(open_time)) <= 2325 THEN c END, open_time) AS close_2325
         FROM bars2
         GROUP BY symbol, d
         ORDER BY symbol, d
@@ -78,9 +76,14 @@ def compute_spot_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd
     s = con.execute(_spot_stats_sql(glob)).fetch_df()
     if s.empty:
         return s
-    n, rv = s["n_bars"], s["sum_r2"]
+    rv = s["sum_r2"]
+    # n_bars = total 5m bars; n_returns = bars with a valid log-return (first bar is NULL).
+    # Use n_returns as the divisor in all realized-moment formulas to avoid a ~0.35%/day bias.
+    n_bars = s["n_bars"]
+    n_returns = s["n_returns"]
     out = pd.DataFrame({"symbol": s["symbol"], "date": s["date"].astype(str)})
-    out["n_bars"] = n.astype(int)
+    out["n_bars"] = n_bars.astype(int)
+    out["n_returns"] = n_returns.astype(int)
     out["rv"] = rv
     out["rs_up"] = s["rs_up"]
     out["rs_down"] = s["rs_down"]
@@ -90,10 +93,10 @@ def compute_spot_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd
     out["bipower_var"] = (np.pi / 2.0) * s["sum_bipower"]
     out["jump_var"] = (rv - out["bipower_var"]).clip(lower=0.0)
     rv_safe = rv.replace(0, np.nan)
-    out["realized_skew"] = np.sqrt(n) * s["sum_r3"] / rv_safe.pow(1.5)
-    out["realized_kurt"] = n * s["sum_r4"] / rv_safe.pow(2)
-    out["realized_quarticity"] = (n / 3.0) * s["sum_r4"]
-    out["directional_efficiency"] = s["sum_r"].pow(2) / (n * rv_safe)
+    out["realized_skew"] = np.sqrt(n_returns) * s["sum_r3"] / rv_safe.pow(1.5)
+    out["realized_kurt"] = n_returns * s["sum_r4"] / rv_safe.pow(2)
+    out["realized_quarticity"] = (n_returns / 3.0) * s["sum_r4"]
+    out["directional_efficiency"] = s["sum_r"].pow(2) / (n_returns * rv_safe)
     vwap = s["sum_qv"] / s["sum_v"].replace(0, np.nan)
     out["vwap_deviation"] = s["day_close"] / vwap - 1.0
     rng = (s["day_high"] - s["day_low"]).replace(0, np.nan)
@@ -101,7 +104,7 @@ def compute_spot_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd
     out["intraday_drawup"] = s["intraday_drawup"]
     out["intraday_drawdown"] = s["intraday_drawdown"]
     out["ret_first_hour"] = np.log(s["close_first_hour"] / s["day_open"])
-    out["ret_last_30m"] = np.log(s["day_close"] / s["close_2330"])
+    out["ret_last_30m"] = np.log(s["day_close"] / s["close_2325"])
     out["ret_first_half"] = np.log(s["close_first_half"] / s["day_open"])
     out["ret_second_half"] = np.log(s["day_close"] / s["close_first_half"])
     out["source"] = BINANCE_GLOBAL_TAG
