@@ -1,0 +1,92 @@
+{
+  "book": "ct",
+  "framing": "Per-book meta-labeling: gated (s_b * P_act) vs ungated (s_b), net-of-cost empirical $10MM. Gate = 2022/2023/2024 only. Success = Sharpe up VIA turnover down; a null (ship ungated) is valid. Sharpe up WITHOUT turnover down is a red flag (re-check the label purge).",
+  "holdout_warning": "Test folds extended to 2025 (SPENT holdout, Rule 7) and 2026 (partial ~H1 / live paper period). Those two folds are burned/partial context only and are EXCLUDED from the gate summary below.",
+  "horizon": 21,
+  "embargo_days": 14,
+  "gate_years": [
+    "2022",
+    "2023",
+    "2024"
+  ],
+  "n_ok_folds": 5,
+  "n_gate_folds": 3,
+  "gate_n_gated_better_sharpe": 2,
+  "gate_n_gated_better_via_turnover": 2,
+  "gate_mean_d_sharpe": 0.1430739313747139,
+  "gate_mean_d_turnover": -0.04281565553749922,
+  "folds": [
+    {
+      "status": "ok",
+      "test_period": "2022-01-01..2022-12-31",
+      "last_train_date": "2021-11-26",
+      "train_base_rate": 0.5236419617330108,
+      "n_features": 6,
+      "gated_sharpe_net": 0.24617339144068626,
+      "ungated_sharpe_net": 0.29993670641858616,
+      "d_sharpe": -0.053763314977899906,
+      "gated_turnover": 0.5462480491383359,
+      "ungated_turnover": 0.6099616421287414,
+      "d_turnover": -0.06371359299040547,
+      "meta_auc": 0.4650534076178016
+    },
+    {
+      "status": "ok",
+      "test_period": "2023-01-01..2023-12-31",
+      "last_train_date": "2022-11-26",
+      "train_base_rate": 0.5288996991614927,
+      "n_features": 8,
+      "gated_sharpe_net": 0.6332480105692584,
+      "ungated_sharpe_net": 0.5269251338517654,
+      "d_sharpe": 0.10632287671749296,
+      "gated_turnover": 0.5349479707484583,
+      "ungated_turnover": 0.54490747724692,
+      "d_turnover": -0.009959506498461668,
+      "meta_auc": 0.4981326443275329
+    },
+    {
+      "status": "ok",
+      "test_period": "2024-01-01..2024-12-31",
+      "last_train_date": "2023-11-26",
+      "train_base_rate": 0.524850177984049,
+      "n_features": 9,
+      "gated_sharpe_net": 0.7967396175436496,
+      "ungated_sharpe_net": 0.42007738515910104,
+      "d_sharpe": 0.3766622323845486,
+      "gated_turnover": 0.5390376464241137,
+      "ungated_turnover": 0.5938115135477442,
+      "d_turnover": -0.054773867123630526,
+      "meta_auc": 0.5022299824878093
+    },
+    {
+      "status": "ok",
+      "test_period": "2025-01-01..2025-12-31",
+      "last_train_date": "2024-11-26",
+      "train_base_rate": 0.5322261213995344,
+      "n_features": 9,
+      "gated_sharpe_net": 0.1607809098397782,
+      "ungated_sharpe_net": 0.5196949054069192,
+      "d_sharpe": -0.358913995567141,
+      "gated_turnover": 0.39973621480434224,
+      "ungated_turnover": 0.4299737334399697,
+      "d_turnover": -0.03023751863562746,
+      "meta_auc": 0.4418939065423919,
+      "note": "SPENT HOLDOUT (Rule 7) \u2014 burned in a prior session; NOT a clean OOS, NOT the gate"
+    },
+    {
+      "status": "ok",
+      "test_period": "2026-01-01..2026-06-30",
+      "last_train_date": "2025-11-26",
+      "train_base_rate": 0.5246244802127238,
+      "n_features": 9,
+      "gated_sharpe_net": -0.45622974116475223,
+      "ungated_sharpe_net": -0.8181818040153609,
+      "d_sharpe": 0.36195206285060866,
+      "gated_turnover": 0.4271149128300777,
+      "ungated_turnover": 0.4904355017795175,
+      "d_turnover": -0.06332058894943982,
+      "meta_auc": 0.6217338133478759,
+      "note": "PARTIAL year (~H1) + live paper-trading period; indicative only, NOT the gate"
+    }
+  ]
+}
