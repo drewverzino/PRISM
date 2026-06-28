@@ -46,6 +46,7 @@ from src.portfolio.combiner import (
 from src.portfolio.conviction import compute_conviction
 from src.portfolio.constructor import (
     compute_target_weights,
+    compute_target_weights_cvx,
     apply_granularity_filter,
     compute_portfolio_ic,
     compute_vol_scalar,
@@ -194,6 +195,7 @@ def run_v4_pipeline(
     cost_model: str = "flat",            # "flat" (default, bit-exact) | "empirical"
     cost_nav: Optional[float] = None,    # AUM scale for size-aware impact; None -> $10MM in empirical
     participation_cap: Optional[float] = None,  # e.g. 0.10 = cap each position at 10% of ADV
+    sizer: str = "carver",  # "carver" (default, bit-exact Carver inverse-vol) | "cvx" (optional MVO)
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
@@ -312,6 +314,7 @@ def run_v4_pipeline(
             cost_model=cost_model,
             cost_nav=cost_nav,
             participation_cap=participation_cap,
+            sizer=sizer,
         )
 
     return _run_weekly_mode(
@@ -857,6 +860,7 @@ def _run_daily_mode(
     cost_model: str = "flat",
     cost_nav: Optional[float] = None,
     participation_cap: Optional[float] = None,
+    sizer: str = "carver",
 ) -> PipelineResult:
     """Daily-iteration pipeline with full RiskManager and global CUSUM cadence.
 
@@ -1077,6 +1081,31 @@ def _run_daily_mode(
             sym: fs.parkinson_vol(sym, 21) for sym in trading_symbols
         }
 
+    # --- Optional cvx MVO sizer: rolling Ledoit-Wolf covariance (annualized),
+    # refit monthly on a trailing 252d window. None when sizer != "cvx" so the
+    # default Carver path is untouched / bit-exact. ---
+    _cvx_cov: Optional[dict] = None
+    _cvx_cov_dates: list = []
+    if sizer == "cvx":
+        from sklearn.covariance import LedoitWolf
+        _cvx_cov = {}
+        _tr = trading_returns_panel.fillna(0.0)
+        for _i in range(252, len(_tr.index), 21):
+            try:
+                _c = LedoitWolf().fit(_tr.iloc[_i - 252:_i].to_numpy()).covariance_ * 365.0
+                _cvx_cov[_tr.index[_i]] = pd.DataFrame(_c, index=trading_symbols, columns=trading_symbols)
+            except Exception:
+                pass
+        _cvx_cov_dates = sorted(_cvx_cov)
+
+    def _cvx_cost_rate(dt, names):
+        """Per-asset one-way cost rate (fraction) for the MVO turnover penalty."""
+        if _emp_cost is not None:
+            hs = _emp_cost._half_spread.reindex([dt], method="ffill").iloc[0]
+            return pd.Series({s: (float(_emp_cost._fee.get(s, 0.0))
+                                  + float(hs.get(s, 0.0) or 0.0)) / 1e4 for s in names})
+        return pd.Series({s: float(_cost_bps.get(s, 0.0)) / 2.0 for s in names})  # RT->one-way
+
     _N_FULL = len(symbols)
     _N_TRADE = len(trading_symbols)
     _BASE_VOL_TARGET_FACTOR = base_vol_target * (_N_FULL / _N_TRADE)
@@ -1244,14 +1273,30 @@ def _run_daily_mode(
             forecasts_t = net_forecast.loc[dt, eligible_t]
             conviction_t = conviction.loc[dt, eligible_t]
 
-            target_weights = compute_target_weights(
-                forecasts_t, conviction_t, vol_t,
-                nav=nav_start,  # constant — matches weekly mode (compute_target_weights is NAV-independent anyway)
-                vol_target=_vt_factor * vs,
-                exposure_scalar=exposure,
-                avg_correlation=avg_corr,
-                hhi_penalty_weight=hhi_penalty_weight,
-            )
+            _cvx_sig = None
+            if sizer == "cvx" and _cvx_cov:
+                _cd = [d for d in _cvx_cov_dates if d <= dt]
+                if _cd:
+                    _Sig = _cvx_cov[_cd[-1]].reindex(index=eligible_t, columns=eligible_t)
+                    if not _Sig.isna().any().any():
+                        _cvx_sig = _Sig
+            if _cvx_sig is not None:
+                _wprev = (target_weights_last_rebal if target_weights_last_rebal is not None
+                          else pd.Series(0.0, index=eligible_t))
+                target_weights = compute_target_weights_cvx(
+                    forecasts_t, conviction_t, vol_t, _cvx_sig,
+                    _wprev.reindex(eligible_t).fillna(0.0), _cvx_cost_rate(dt, eligible_t),
+                    nav=nav_start, vol_target=_vt_factor * vs, exposure_scalar=exposure,
+                )
+            else:
+                target_weights = compute_target_weights(
+                    forecasts_t, conviction_t, vol_t,
+                    nav=nav_start,  # constant — matches weekly mode (compute_target_weights is NAV-independent anyway)
+                    vol_target=_vt_factor * vs,
+                    exposure_scalar=exposure,
+                    avg_correlation=avg_corr,
+                    hhi_penalty_weight=hhi_penalty_weight,
+                )
             # Re-expand to the full plumbing universe (zeros for ineligible names)
             # so all downstream MTM / cost / weights code keyed on trading_symbols
             # works unchanged.

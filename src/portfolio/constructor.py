@@ -252,6 +252,77 @@ def compute_target_weights(
     return raw
 
 
+def compute_target_weights_cvx(
+    forecasts: pd.Series,
+    conviction: pd.Series,
+    realized_vol: pd.Series,
+    cov: pd.DataFrame,
+    w_prev: pd.Series,
+    cost: pd.Series,
+    nav: float,
+    vol_target: float = 0.15,
+    exposure_scalar: float = 1.0,
+    max_per_asset: float = 0.30,
+    max_gross_leverage: float = 2.0,
+    ic_assumed: float = 0.05,
+) -> pd.Series:
+    """OPTIONAL cost-aware mean-variance sizer (not the default).
+
+    Solves, for a single rebalance::
+
+        maximize   mu' w  -  cost' |w - w_prev|
+        s.t.       w' Σ w <= (vol_target * exposure_scalar)^2     (vol-target constraint)
+                   ||w||_1 <= max_gross_leverage
+                   |w_i|   <= max_per_asset
+                   -0.20 <= sum(w) <= 0.20                         (net-exposure cap)
+
+    where the expected return is ``mu_i = ic_assumed · σ_i · z(forecast_i · conviction_i)``
+    (cross-sectional z of the conviction-weighted forecast scaled to a return by an assumed
+    IC and the asset vol — same construction as the standalone cvx study). ``Σ`` is the
+    annualized covariance, ``cost`` is the per-asset one-way cost rate (fraction of notional)
+    used to penalize turnover. cvxpy/CLARABEL; on any solver failure or non-finite input the
+    function returns ``w_prev`` (hold) rather than raising — the backtest must never crash on a
+    bad covariance. This is the in-pipeline counterpart of ``scripts/cvx_sizing.py:cvx_w``.
+    """
+    n = len(forecasts)
+    if n == 0:
+        return pd.Series(dtype=float)
+    idx = list(forecasts.index)
+    wp = w_prev.reindex(idx).fillna(0.0)
+
+    conv = conviction.reindex(idx).fillna(0.0)
+    raw_alpha = forecasts * conv
+    z = (raw_alpha - raw_alpha.mean()) / (raw_alpha.std() + 1e-9)
+    vol = realized_vol.reindex(idx).fillna(0.0)
+    mu = (ic_assumed * vol * z).fillna(0.0).to_numpy()
+
+    Sigma = cov.reindex(index=idx, columns=idx).to_numpy()
+    cvec = cost.reindex(idx).fillna(0.0).to_numpy()
+    vt = float(vol_target * exposure_scalar)
+
+    if not (np.all(np.isfinite(Sigma)) and np.all(np.isfinite(mu)) and np.all(np.isfinite(cvec))):
+        return wp  # degenerate inputs -> hold previous book
+
+    import cvxpy as cp
+
+    w = cp.Variable(n)
+    objective = cp.Maximize(mu @ w - cvec @ cp.abs(w - wp.to_numpy()))
+    constraints = [
+        cp.quad_form(w, cp.psd_wrap(Sigma)) <= vt ** 2,
+        cp.norm1(w) <= max_gross_leverage,
+        cp.abs(w) <= max_per_asset,
+        cp.sum(w) <= 0.20,
+        cp.sum(w) >= -0.20,
+    ]
+    try:
+        cp.Problem(objective, constraints).solve(solver=cp.CLARABEL)
+        if w.value is None:
+            return wp
+        return pd.Series(np.nan_to_num(w.value), index=idx)
+    except Exception:
+        return wp
+
+
 # ---------------------------------------------------------------------------
 # Correlation adjustment
 # ---------------------------------------------------------------------------
