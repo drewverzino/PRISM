@@ -34,6 +34,7 @@ ALL_TABLES: list[str] = [
     "recession_prob",
     "commodity_prices",
     "credit_spread",
+    "risk_free_rate",
     "options_chain",
     "kraken_funding_rate",
     "kraken_ohlcv",
@@ -176,6 +177,14 @@ CREATE TABLE IF NOT EXISTS tips_10y (
 CREATE TABLE IF NOT EXISTS recession_prob (
     date    TEXT    NOT NULL PRIMARY KEY,
     prob    REAL    NOT NULL,
+    source  TEXT    NOT NULL DEFAULT 'fred'
+);
+
+-- Effective Federal Funds Rate (FRED DFF, daily, percent). Powers the idle-cash
+-- yield accounting (spec §8.3): idle perp collateral earns DFF − 10bps.
+CREATE TABLE IF NOT EXISTS risk_free_rate (
+    date    TEXT    NOT NULL PRIMARY KEY,
+    rate    REAL    NOT NULL,
     source  TEXT    NOT NULL DEFAULT 'fred'
 );
 

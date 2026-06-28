@@ -80,6 +80,7 @@ class DataStore:
         "recession_prob": ("macro", False),
         "commodity_prices": ("macro", False),
         "credit_spread": ("macro", False),
+        "risk_free_rate": ("macro", False),
     }
 
     def __init__(self, db_path: str | Path) -> None:

@@ -81,7 +81,7 @@ def _spread_bps_z(h):
 # ---- realized_vol (full18); n_bars<200 gate -> NaN ----
 def _rv_level(h):
     def fn(fs, s):
-        df = fs.realized_vol(s)
+        df = fs.realized_vol_5m(s)
         if df.empty:
             return pd.Series(dtype=float)
         rv = df["rv_5m"].where(df["n_bars"] >= 200)
@@ -673,7 +673,7 @@ def _channel_position(window):
 # ---- vol_regime ----
 def _rv_clean(fs, s):
     """rv_5m gated by n_bars>=200 -> NaN where low quality."""
-    df = fs.realized_vol(s)
+    df = fs.realized_vol_5m(s)
     if df.empty:
         return pd.Series(dtype=float)
     return df["rv_5m"].where(df["n_bars"] >= 200)
