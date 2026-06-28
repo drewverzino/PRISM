@@ -127,19 +127,40 @@ on daily→5m bars, CoinGlass crash-on-key, httpx API-key log leak, a memory-thr
 
 ---
 
-## 6. The next gate — re-validation on the new data (deferred strategy phase)
+## 6. Research program — completed experiments and current direction
 
-When work resumes on the strategy (not data):
-1. Run the **nested walk-forward OOS** (per-fold retrain, purge+embargo) on the lake-refined
-   data **and** the frozen baseline; report the fold distribution + bootstrap CI + regime
-   coverage + deltas. **DSR and PBO are not used** — walk-forward is the trust anchor (CPCV
-   only as a subsample-stability descriptor, never a gate).
-2. Decide the realized-vol estimator swap (flag-gated) and wire `transaction_cost` into the
-   backtest cost model (replacing flat `COST_BPS`), including funding carry.
-3. Apply **participation-aware position caps** at scale (§2) before claiming $10MM capacity.
-4. Keep universe/IC curation causal (the 2026-06-24 audit fixed a lookahead — don't reintroduce).
+### 6a. Cost re-validation (DONE — 2026-06-27)
+Gate completed. See §3. The empirical $10MM cost model is wired and the before/after
+is documented in `docs/presentation/2026-06-27-cost-revalidation.{md,json}`.
 
-See memory `prism-revalidation-gate-pending`.
+### 6b. Per-book ML — Phase 1 (DONE, merged to master 2026-06-27)
+Full ML stack (`src/signals/ml/`, `src/validation/nested_wf.py`) built and run.
+4-model bake-off (elastic net, LASSO, PLS, XGBoost) per book, causal nested walk-forward,
+net-of-cost OOS IC gate. **Result: honest null on all 3 books** (ICs < 1 SE from zero;
+mean net Sharpe negative everywhere). Artifacts: `docs/presentation/2026-06-27-{ct,tf,fc}-ml-phase1.json`.
+Interpretation: the existing per-signal features carry no hidden ML-extractable edge — the signals
+earn structurally, which is the integrity signal we wanted.
+
+### 6c. Per-book ML — Phase 2 (IN PROGRESS — branch `feat/per-book-ml-phase2`)
+Framework built (8 FeatureStore accessors, 21-seed feature registry, causal partition, nested WF seam).
+Seed-pool measurement done: near-null (same conclusion as Phase 1). Full 270-feature transcription
+(`A6`) pending before a final pool run. 2025/2026 folds added; 2025 is now spent (see
+memory `prism-ml-phase1-done-phase2-designed`). Next action: complete registry transcription → re-run.
+
+### 6d. Vol/regime enhancement program (DONE — 6 levers gated, null)
+Tested: realized-vol sizing, RV emission in HMM, microstructure features in HMM, cross-book
+correlation adjustment, macro-VIX overlay, PCA absorption ratio. ALL NULL or noise-band
+(best lever: WFCV 0.274→0.297, fragile). HAR-RV untested. Recommend stopping; alpha is
+not in the vol/regime layer at current feature set. See memory `prism-vol-regime-phase1a`.
+
+### 6e. Current priorities
+1. **Phase 2 ML feature transcription** (`A6`) — append ~270 features to registry, re-run
+   `scripts/run_book_ml_phase2.py`, gate per-book OOS IC positive ≥3/4 folds.
+2. **Cost-aware position optimization** — reduce turnover without IC loss (construction layer).
+3. **Factor neutralization** — tighten cross-regime consistency.
+
+Do NOT re-run DSR or PBO. Do NOT change template weights based on IS results. Keep universe
+curation causal (2026-06-24 audit fix). See memory `validation-no-dsr-pbo`.
 
 ---
 

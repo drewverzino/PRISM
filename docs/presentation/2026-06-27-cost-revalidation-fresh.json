@@ -1,0 +1,70 @@
+[
+  {
+    "id": "C_new_emp10mm",
+    "label": "C: new data, empirical @ $10MM + 10%ADV cap",
+    "db": "/Users/amv10802/Desktop/PRISM/data/prism.db",
+    "kw": {
+      "cost_model": "empirical",
+      "cost_nav": 10000000,
+      "participation_cap": 0.1
+    },
+    "n_weeks": 332,
+    "sharpe": 0.4972787443803229,
+    "cagr": 0.09281989544526792,
+    "max_dd": -0.28481742520353615,
+    "calmar": 0.32589261481785037,
+    "total_ret": 0.7597203006467135,
+    "period": [
+      "2020-02-09 00:00:00",
+      "2026-06-14 00:00:00"
+    ],
+    "btc_bh_sharpe": 0.7675131176424691,
+    "cpcv_mean_sharpe": 0.4595317167481222,
+    "cpcv_std_sharpe": 0.5465989820101296,
+    "cpcv_positive": 13,
+    "cpcv_total": 15,
+    "cpcv_pass_rate": 0.8666666666666667,
+    "boot_point": 0.4972787443960015,
+    "boot_lo": -0.3614678052612909,
+    "boot_hi": 1.276723478003047,
+    "boot_pass": false,
+    "regime_positive_cells": 2,
+    "regime_eligible_cells": 4,
+    "regime_pass": false,
+    "wfcv_n_folds": 3,
+    "wfcv_folds_positive": 3,
+    "wfcv_mean_fold_sharpe": 0.3920512835209183,
+    "wfcv_pct_positive": 1.0,
+    "wfcv_per_fold": [
+      {
+        "test": [
+          "2022-01-01",
+          "2022-12-31"
+        ],
+        "oos_sharpe": 0.254606801313857,
+        "oos_cagr": 0.03182155688146726,
+        "oos_max_dd": -0.19318701358356183
+      },
+      {
+        "test": [
+          "2023-01-01",
+          "2023-12-31"
+        ],
+        "oos_sharpe": 0.49657383966464674,
+        "oos_cagr": 0.07273971536814416,
+        "oos_max_dd": -0.19797581923005914
+      },
+      {
+        "test": [
+          "2024-01-01",
+          "2024-12-31"
+        ],
+        "oos_sharpe": 0.42497320958425105,
+        "oos_cagr": 0.06596916651937534,
+        "oos_max_dd": -0.21440906094320145
+      }
+    ],
+    "status": "ok",
+    "elapsed_s": 305.8
+  }
+]
