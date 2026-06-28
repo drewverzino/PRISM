@@ -1,11 +1,19 @@
 # tests/test_data/test_intraday_features.py
 from __future__ import annotations
 
+from pathlib import Path
+
 import duckdb
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
+import pytest
 
-from src.data.lake.intraday_features import compute_spot_intraday_daily
+from src.data.lake.intraday_features import (
+    build_intraday_daily,
+    compute_perp_intraday_daily,
+    compute_spot_intraday_daily,
+)
 
 
 def _write_5m_spot(tmp_path, symbol, day, closes, *, vol=1.0, qv=None, tbb=None, tc=10):
@@ -74,7 +82,6 @@ def test_spot_intraday_microstructure_columns(tmp_path):
         assert col in out.columns, col
         assert np.isfinite(row[col]), col
     # 288 bars * 25 trades
-    import pytest
     assert row["trade_intensity"] == pytest.approx(288 * 25)
     # equal volume across bars => HHI = 1/288
     assert row["volume_hhi"] == pytest.approx(1.0 / 288, rel=1e-6)
@@ -85,9 +92,6 @@ def test_spot_intraday_microstructure_columns(tmp_path):
 # ---------------------------------------------------------------------------
 # Task 3: perp positioning features
 # ---------------------------------------------------------------------------
-import pytest  # noqa: E402 (used in Task 3 assertions below)
-
-from src.data.lake.intraday_features import compute_perp_intraday_daily  # noqa: E402
 
 
 def _write_5m_perp(tmp_path, symbol, day, oi_values):
@@ -117,3 +121,24 @@ def test_perp_intraday_daily(tmp_path):
     assert row["oi_range"] == pytest.approx(0.10, rel=1e-6)
     assert row["toptrader_ls_change"] == pytest.approx(0.4, rel=1e-6)   # 1.0 -> 1.4
     assert row["taker_ls_vol_ratio_last"] == pytest.approx(1.2, rel=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# Task 4: build_intraday_daily orchestrator + cache writer
+# ---------------------------------------------------------------------------
+
+
+def test_build_intraday_daily_writes_partitions(tmp_path):
+    closes = list(100.0 * np.cumprod(1 + np.full(288, 0.0003)))
+    _write_5m_spot(tmp_path, "BTC", "2023-01-01", closes)
+    _write_5m_perp(tmp_path, "BTC", "2023-01-01", list(np.linspace(100.0, 105.0, 288)))
+    rows = build_intraday_daily(lake_dir=tmp_path)
+    assert rows == 1
+    out_dir = Path(tmp_path) / "intraday_daily" / "symbol=BTC"
+    files = list(out_dir.rglob("*.parquet"))
+    assert files, "no partition written"
+    df = pd.read_parquet(out_dir)
+    assert {"rv", "oi_intraday_change", "realized_skew"} <= set(df.columns)
+    # idempotent re-run does not duplicate
+    assert build_intraday_daily(lake_dir=tmp_path) == 1
+    assert len(pd.read_parquet(out_dir)) == 1

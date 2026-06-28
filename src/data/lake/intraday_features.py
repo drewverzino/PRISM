@@ -11,11 +11,14 @@ predicts the cross-section of returns.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import duckdb
+import duckdb as _duckdb
 import numpy as np
 import pandas as pd
 
-from src.config import BINANCE_GLOBAL_TAG
+from src.config import BINANCE_GLOBAL_TAG, LAKE_DIR
 
 def _spot_stats_sql(glob: str) -> str:
     """Per-(symbol, date) sufficient statistics over 5m bars."""
@@ -192,3 +195,43 @@ def compute_perp_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd
     out["account_ls_close"] = s["account_ls_close"]
     out["source"] = BINANCE_GLOBAL_TAG
     return out
+
+
+def build_intraday_daily(lake_dir: Path | str | None = None) -> int:
+    """Compute spot+perp intraday daily features and write the cached parquet lake.
+
+    Output: <lake_dir>/intraday_daily/symbol=<S>/year=<Y>/part.parquet (overwrites
+    each symbol-year partition — safe to re-run).
+
+    Parameters
+    ----------
+    lake_dir : Path | str | None
+        Root of the flat-file lake. Defaults to ``src.config.LAKE_DIR``.
+
+    Returns
+    -------
+    int
+        Total (symbol, date) rows written across all partitions.
+    """
+    lake = Path(lake_dir) if lake_dir is not None else Path(LAKE_DIR)
+    con = _duckdb.connect()
+    spot = compute_spot_intraday_daily(con, f"{lake}/spot_klines_5m/**/*.parquet")
+    perp = compute_perp_intraday_daily(con, f"{lake}/perp_metrics_5m/**/*.parquet")
+    if spot.empty:
+        return 0
+    spot = spot.drop(columns=["source"], errors="ignore")
+    if not perp.empty:
+        perp = perp.drop(columns=["source"], errors="ignore")
+        merged = spot.merge(perp, on=["symbol", "date"], how="left")
+    else:
+        merged = spot
+    merged["year"] = merged["date"].str.slice(0, 4).astype(int)
+
+    written = 0
+    out_root = lake / "intraday_daily"
+    for (sym, year), grp in merged.groupby(["symbol", "year"]):
+        part_dir = out_root / f"symbol={sym}" / f"year={year}"
+        part_dir.mkdir(parents=True, exist_ok=True)
+        grp.drop(columns=["symbol", "year"]).to_parquet(part_dir / "part.parquet", index=False)
+        written += len(grp)
+    return written
