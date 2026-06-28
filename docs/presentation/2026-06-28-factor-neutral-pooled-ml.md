@@ -98,6 +98,47 @@ regime timing) before believing the number — not to trade it.
   low; (b) **new data** (options/IV — the ~78 unbuildable features). No model / feature /
   horizon / target / overlap lever beats the books net-of-cost.
 
+## Experiment A — cvx MVO sizing on the current signals (h=7, standalone weekly bt)
+
+`scripts/cvx_sizing_neutral.py`. Transparent Carver-inverse-vol vs cost-aware cvx MVO (turnover-
+penalized, vol-constrained) vs cvx+regime, on identical alpha, real per-asset cost. (Standalone
+weekly bt — absolute levels differ from the daily pipeline; the within-bt deltas are the result.)
+
+| alpha | carver | cvx | cvx+regime |
+|----|----|----|----|
+| books | −0.294 | +0.619 | **+0.813** |
+| ML demeaned | −0.488 | −0.672 | −0.751 |
+| ML factor-neutral | −1.491 | −0.670 | −0.941 |
+
+- The ablation was **NOT** using cvx — it sized via the pipeline's Carver inverse-vol; cvx was never
+  wired in.
+- **Cost-aware cvx sizing is a real lever — but only for the books** (carver −0.29 → cvx+regime +0.81;
+  turnover 1.33→0.37). cvx+regime ≈ the pipeline's book Sharpe, i.e. it *matches* the pipeline's
+  implicit no-trade-band turnover control rather than beating it.
+- **The pipeline's factor-neutral 0.881 does NOT reproduce** in a clean cost-explicit standalone bt:
+  −0.67 (cvx) to −1.49 (carver), negative under every sizer. This resolves the earlier mystery — the
+  0.881 was the pipeline's turnover-smoothing + regime-IC routing interacting with the signal, **not a
+  tradeable signal edge.** cvx helps a thin signal (cuts turnover) but cannot make a zero-IC signal pay.
+
+## Experiment B — train h=1, trade h=1 (daily), net-of-cost
+
+`scripts/wf_h1_cvx.py`. The original "daily predictions" instinct, tested honestly.
+
+| h=1 signal | gross IC | carver | cvx | cvx+regime | turn/day carver→cvx |
+|----|----|----|----|----|----|
+| h1 demeaned | +0.046 | −2.53 | −0.07 | −0.13 | 0.47 → 0.007 |
+| h1 neutral | +0.012 | −4.82 | −0.13 | −0.08 | 0.98 → 0.027 |
+| h7 traded daily | +0.032 | −2.16 | −0.34 | +0.10 | 0.42 → 0.011 |
+
+- **h=1 gross IC is ~zero** (0.01–0.05): next-day return is almost all noise.
+- **Naive daily trading is catastrophic** (Carver −2.5 to −4.8) — the cost wall, exactly as the
+  arithmetic predicted (per-trade α ≈ 20 bps < ~21 bps 1-way cost).
+- **The cost-aware MVO's rational response is to barely trade** (turnover collapses to ~0.01/day) →
+  net ~flat-negative (−0.07 to −0.34). The best daily number (+0.10, cvx+regime h7-daily) is
+  statistically zero and far below the weekly books (0.71–0.81).
+- **Verdict: daily trading does not clear the cost wall.** Confirms the opening pushback — finer
+  trading buys no power and loses on cost; the cost-aware optimizer agrees by refusing to trade.
+
 ## Caveats (Rule 4 honesty)
 
 - $1M empirical cost ⇒ all Sharpes higher than the $10M figures in prior memory (books 0.806
