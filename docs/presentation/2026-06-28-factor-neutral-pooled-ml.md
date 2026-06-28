@@ -139,6 +139,31 @@ weekly bt — absolute levels differ from the daily pipeline; the within-bt delt
 - **Verdict: daily trading does not clear the cost wall.** Confirms the opening pushback — finer
   trading buys no power and loses on cost; the cost-aware optimizer agrees by refusing to trade.
 
+## Experiment C — cost-aware triple-barrier target (daily timeframe)
+
+`scripts/wf_triple_barrier.py`. Direct cross-sectional triple-barrier label on demeaned daily
+returns: y=1 if the path hits `+max(k·σ_rel·√h, round_trip_cost)` before the opposite barrier or the
+h-day vertical. Fed to the same pooled logistic + net-of-cost gate ($1M weekly). k=1.
+
+| arm | gate 22–24 | full 22–26 | gross IC | turnover |
+|----|----|----|----|----|
+| BOOKS | 0.806 | 0.707 | | 0.559 |
+| baseline (demeaned h7) | 0.614 | 0.553 | +0.069 | 0.683 |
+| tb_h3 | −0.155 | 0.132 | +0.059 | 0.787 |
+| tb_h5 | −0.037 | −0.026 | +0.059 | 0.715 |
+| tb_h10 | 0.428 | 0.171 | +0.066 | 0.667 |
+| tb_h5 neutral | −0.126 | −0.263 | +0.059 | 0.823 |
+
+- **Every triple-barrier arm underperforms BOTH the simple demeaned baseline (0.614) and the books
+  (0.806), net-of-cost.** Best is tb_h10 (0.428 gate, 0.171 full) — still well below baseline/books.
+- **The label adds no cross-sectional information** — gross IC ≈ 0.059–0.066 vs baseline 0.069 (slightly
+  *lower*), and **turnover is higher** (0.67–0.82 vs 0.68/0.56). It re-labels without adding edge and
+  churns more. Consistent with the prior "triple-barrier-as-target reduces IC" result.
+- **The cost-aware floor never binds** (smoke test: 0/42,642 cells). For crypto at daily/weekly
+  horizons the vol-scaled barrier (k·σ·√h ≈ 5–16%) is 10–100× the round-trip cost (~0.1–0.6%), so
+  "cost-aware barriers" reduce to plain vol-scaled triple-barrier — the version already shown null.
+  **Cost-aware labeling is structurally inactive here because moves dwarf cost.**
+
 ## Caveats (Rule 4 honesty)
 
 - $1M empirical cost ⇒ all Sharpes higher than the $10M figures in prior memory (books 0.806
