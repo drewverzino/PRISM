@@ -133,3 +133,62 @@ def compute_spot_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd
     out["session_share_us"] = s["vol_us"] / sv
     out["source"] = BINANCE_GLOBAL_TAG
     return out
+
+
+def compute_perp_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd.DataFrame:
+    """Intraday positioning dynamics from 5m perp metrics (collapsed to a daily snapshot).
+
+    Each daily row uses ONLY that day's 5m snapshots (causal by construction via
+    GROUP BY date). Produces OI intraday change/range/vol, top-trader L/S change,
+    taker volume L/S ratio, and account-level L/S close.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        In-memory or file-backed DuckDB connection.
+    glob : str
+        Glob pattern resolving to the hive-partitioned perp_metrics_5m parquet files.
+        Expected columns: create_time, sum_open_interest, sum_open_interest_value,
+        count_toptrader_long_short_ratio, sum_toptrader_long_short_ratio,
+        count_long_short_ratio, sum_taker_long_short_vol_ratio, symbol, year.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: symbol, date (str YYYY-MM-DD), oi_intraday_change, oi_intraday_vol,
+        oi_range, toptrader_ls_change, taker_ls_vol_ratio_mean, taker_ls_vol_ratio_last,
+        account_ls_close, source.
+    """
+    q = f"""
+        SELECT symbol,
+               CAST(CAST(create_time AS DATE) AS VARCHAR)             AS date,
+               arg_min(sum_open_interest_value, create_time)          AS oi_open,
+               arg_max(sum_open_interest_value, create_time)          AS oi_close,
+               max(sum_open_interest_value)                           AS oi_high,
+               min(sum_open_interest_value)                           AS oi_low,
+               stddev_pop(sum_open_interest_value)                    AS oi_std,
+               avg(sum_open_interest_value)                           AS oi_mean,
+               arg_min(sum_toptrader_long_short_ratio, create_time)   AS tt_open,
+               arg_max(sum_toptrader_long_short_ratio, create_time)   AS tt_close,
+               avg(sum_taker_long_short_vol_ratio)                    AS taker_ls_mean,
+               arg_max(sum_taker_long_short_vol_ratio, create_time)   AS taker_ls_last,
+               arg_max(count_long_short_ratio, create_time)           AS account_ls_close
+        FROM read_parquet('{glob}', hive_partitioning=true)
+        GROUP BY symbol, CAST(create_time AS DATE)
+        ORDER BY symbol, date
+    """
+    s = con.execute(q).fetch_df()
+    if s.empty:
+        return pd.DataFrame(columns=["symbol", "date"])
+    open_safe = s["oi_open"].replace(0, np.nan)
+    mean_safe = s["oi_mean"].replace(0, np.nan)
+    out = pd.DataFrame({"symbol": s["symbol"], "date": s["date"].astype(str)})
+    out["oi_intraday_change"] = s["oi_close"] / open_safe - 1.0
+    out["oi_intraday_vol"] = s["oi_std"] / mean_safe
+    out["oi_range"] = (s["oi_high"] - s["oi_low"]) / open_safe
+    out["toptrader_ls_change"] = s["tt_close"] - s["tt_open"]
+    out["taker_ls_vol_ratio_mean"] = s["taker_ls_mean"]
+    out["taker_ls_vol_ratio_last"] = s["taker_ls_last"]
+    out["account_ls_close"] = s["account_ls_close"]
+    out["source"] = BINANCE_GLOBAL_TAG
+    return out

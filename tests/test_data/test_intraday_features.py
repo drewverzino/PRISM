@@ -80,3 +80,40 @@ def test_spot_intraday_microstructure_columns(tmp_path):
     assert row["volume_hhi"] == pytest.approx(1.0 / 288, rel=1e-6)
     # three equal 8h UTC sessions => each share ~1/3
     assert row["session_share_us"] == pytest.approx(1.0 / 3, rel=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# Task 3: perp positioning features
+# ---------------------------------------------------------------------------
+import pytest  # noqa: E402 (used in Task 3 assertions below)
+
+from src.data.lake.intraday_features import compute_perp_intraday_daily  # noqa: E402
+
+
+def _write_5m_perp(tmp_path, symbol, day, oi_values):
+    n = len(oi_values)
+    ct = pd.date_range(f"{day} 00:00:00", periods=n, freq="5min")
+    df = pd.DataFrame({
+        "create_time": ct,
+        "sum_open_interest": oi_values,
+        "sum_open_interest_value": oi_values,
+        "count_toptrader_long_short_ratio": np.linspace(1.0, 1.4, n),
+        "sum_toptrader_long_short_ratio": np.linspace(1.0, 1.4, n),
+        "count_long_short_ratio": np.linspace(0.9, 1.1, n),
+        "sum_taker_long_short_vol_ratio": np.linspace(0.8, 1.2, n),
+        "symbol": symbol, "year": pd.Timestamp(day).year,
+    })
+    d = tmp_path / f"perp_metrics_5m/symbol={symbol}/year={pd.Timestamp(day).year}"
+    d.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(d / "part.parquet", index=False)
+
+
+def test_perp_intraday_daily(tmp_path):
+    _write_5m_perp(tmp_path, "BTC", "2023-01-01", list(np.linspace(100.0, 110.0, 288)))
+    con = duckdb.connect()
+    out = compute_perp_intraday_daily(con, f"{tmp_path}/perp_metrics_5m/**/*.parquet")
+    row = out.iloc[0]
+    assert row["oi_intraday_change"] == pytest.approx(0.10, rel=1e-6)   # 100 -> 110
+    assert row["oi_range"] == pytest.approx(0.10, rel=1e-6)
+    assert row["toptrader_ls_change"] == pytest.approx(0.4, rel=1e-6)   # 1.0 -> 1.4
+    assert row["taker_ls_vol_ratio_last"] == pytest.approx(1.2, rel=1e-6)
