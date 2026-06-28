@@ -190,6 +190,33 @@ block changes. Net-of-cost $1M weekly.
   research flag. This is exactly why "make cvx the default" had to be tested in-pipeline before
   flipping — the standalone evidence would have made production worse.
 
+## Experiment E — daily-decision cadence (Gârleanu-Pedersen "glide to aim") vs weekly
+
+`scripts/cvx_cadence_test.py`. Does deciding DAILY on the SAME 7-day book signal add net-of-cost
+Sharpe? Everything fixed (signal/regime/IC/empirical $1M cost/daily-mode MTM) — only cadence + sizer
+vary. (Gotcha found + fixed: `enable_cusum_gating=False` hardcodes a 7-day rebalance, ignoring
+`max_rebal_interval_days`; genuine daily = `enable_cusum_gating=True, max_rebal_interval_days=1`.)
+
+| config | gate 22–24 | full 22–26 | maxDD | turn/yr |
+|----|----|----|----|----|
+| **prod weekly (cusum+14d)** | **0.806** | **0.707** | **−0.287** | **29.5** |
+| weekly 7d (no cusum) | 0.486 | 0.281 | −0.317 | 32.3 |
+| daily + cvx-glide | −0.054 | 0.091 | −0.671 | **137.4** |
+| daily + cvx + band | −0.049 | 0.095 | −0.671 | 136.9 |
+| daily Carver (no band) | 0.929 | 0.691 | −0.237 | 84.8 |
+
+- **The framework's exact proposal (daily + cvx-glide) is the WORST config** — gate −0.05, drawdown
+  −0.67, turnover **137/yr (5× weekly)**. The cvx "glide" does not glide; it chases a daily-drifting
+  aim and *churns*. The GP dynamic-trading mechanism, tested directly, fails.
+- **Naive daily Carver is gate-better (0.929) but a window artifact** — full-period 0.691 < weekly
+  0.707, 3× turnover, worse 2026, fragile to cost/NAV. Not a robust win.
+- **The cusum-gated weekly book is the efficient sweet spot** — captures ~all the full-period benefit
+  of daily rebalancing (0.707 ≈ 0.691) at 1/3 the turnover and shallower drawdown. CUSUM event-timing
+  already does what "decide daily" does, only on the days that matter.
+- **Verdict: daily cadence does not robustly pay → it's cadence, not features → the 12-family mapping
+  is moot.** Confirms the framework's own closing caution (daily-beats-weekly must clear a high bar; it
+  didn't). Also re-confirmed: CUSUM gating is worth ~0.32 gate Sharpe (0.806 vs 0.486 fixed-7d).
+
 ## Caveats (Rule 4 honesty)
 
 - $1M empirical cost ⇒ all Sharpes higher than the $10M figures in prior memory (books 0.806
