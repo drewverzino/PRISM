@@ -38,3 +38,5 @@ analysis/seminar/out/*.pkl
 logs/
 data/lake/
 data/*.pre_lake_baseline
+.metalabel_partials/
+.metalabel_nb_cache/
