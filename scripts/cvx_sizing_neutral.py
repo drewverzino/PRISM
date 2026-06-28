@@ -25,7 +25,6 @@ from sklearn.preprocessing import StandardScaler
 
 from src.data.features import FeatureStore
 from src.data.store import DataStore
-from src.portfolio.costs import DEFAULT_COST_BPS
 from src.portfolio.pipeline_v4 import run_v4_pipeline
 from src.signals.books.tf import TFBook
 from src.signals.books.ct import CTBook
@@ -36,7 +35,8 @@ from src.signals.ml.neutralize import (
     factor_neutral_forward_return,
     rolling_beta_panel,
 )
-from cvx_sizing import _sharpe, _to_grid, backtest  # reuse sizers + weekly backtest loop
+from cvx_sizing import _sharpe, _to_grid, carver_w, cvx_w  # reuse the two sizers only
+from src.data.lake.transaction_cost import EmpiricalCostModel
 
 SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK", "XRP", "DOT", "DOGE", "LTC", "ADA",
            "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ"]
@@ -45,6 +45,51 @@ OOS_START, OOS_END = "2022-01-01", "2026-06-30"
 GATE = [2022, 2023, 2024]
 ALL_Y = [2022, 2023, 2024, 2025, 2026]
 _BOOKS = {"tf": TFBook, "ct": CTBook, "fc": FCBook}
+
+
+from cvx_sizing import IC_ASSUMED, VOL_TGT_WK  # noqa: E402
+
+
+def _emp_linear_cvec(emp, ts, cols):
+    """Per-asset size-independent one-way rate (fee + half-spread) as a fraction, for the MVO
+    objective. The nonlinear √-impact term (small at $1M) is charged in full in the realized PnL."""
+    hs = emp._half_spread.reindex([ts], method="ffill").iloc[0].reindex(cols).fillna(0.0)
+    fee = emp._fee.reindex(cols).fillna(0.0)
+    return ((fee + hs) / 1e4).to_numpy()
+
+
+def backtest_emp(alpha_wk, wk_rets, wk_vol, lw_cov, regime_exp, emp, sizing):
+    """Weekly backtest with the EMPIRICAL (size-aware, time-varying) cost charged in PnL and its
+    per-asset linear rate fed to the cvx objective. Same sizers as cvx_sizing (carver_w/cvx_w)."""
+    cols = list(wk_rets.columns)
+    dates = alpha_wk.index
+    w_prev = pd.Series(0.0, index=cols)
+    pnl, turn = [], []
+    for t in range(len(dates) - 1):
+        d, dn = dates[t], dates[t + 1]
+        ts = pd.Timestamp(d)
+        a = alpha_wk.loc[d].reindex(cols)
+        az = (a - a.mean()) / (a.std() + 1e-9)
+        vol = wk_vol.loc[d].reindex(cols).fillna(wk_vol.loc[d].median())
+        if sizing == "carver":
+            w = carver_w(az, vol, None) * regime_exp.get(d, 1.0)
+        else:
+            alpha_ret = (IC_ASSUMED * vol * az).fillna(0.0).to_numpy()
+            Sig = lw_cov.get(d)
+            if Sig is None:
+                w = w_prev.copy()
+            else:
+                vt = VOL_TGT_WK * (regime_exp.get(d, 1.0) if sizing == "cvx_regime" else 1.0)
+                w = pd.Series(cvx_w(alpha_ret, Sig, w_prev.to_numpy(),
+                                    _emp_linear_cvec(emp, ts, cols), vt), index=cols)
+        r = wk_rets.loc[dn].reindex(cols).fillna(0.0)
+        c = emp.turnover_cost(ts, (w - w_prev).abs())
+        pnl.append(float((w * r).sum()) - c)
+        turn.append(float((w - w_prev).abs().sum()))
+        w_prev = w
+    s = pd.Series(pnl, index=dates[1:len(pnl) + 1])
+    s.index = pd.to_datetime(s.index)
+    return s, float(np.mean(turn))
 
 
 def wf_signal(pool, grid, rets, y, refits, neutralize=None):
@@ -147,16 +192,16 @@ def main():
     def wk_sample(p):
         return _to_grid(p, grid).reindex(fri).ffill()
 
-    cost_map = DEFAULT_COST_BPS
+    emp = EmpiricalCostModel(fs.store, SYMBOLS, "2020-01-01", OOS_END, cost_nav=1_000_000.0)
     print("=" * 92)
-    print(f"EXPERIMENT A — cvx MVO vs Carver on CURRENT signals (h=7, weekly), real per-asset cost")
+    print(f"EXPERIMENT A — cvx MVO vs Carver on CURRENT signals (h=7, weekly), EMPIRICAL cost ($1M, eta=0.543)")
     print(f"  isolates the SIZER on identical alpha; absolute levels differ from the daily pipeline")
     print("=" * 92)
     print(f"{'alpha':16} {'sizing':12} {'gate(22-24)':>12} {'turn':>7} | " + " ".join(f"{y:>6}" for y in ALL_Y))
     for an, ap in [("books", books_alpha), ("ML_demeaned", ml_dem), ("ML_factor_neutral", ml_neu)]:
         aw = wk_sample(ap).reindex(oos_fri)
         for sizing in ["carver", "cvx", "cvx_regime"]:
-            s, tn = backtest(aw, wk_rets.reindex(oos_fri), wk_vol.reindex(oos_fri), lw, regime_exp, cost_map, sizing)
+            s, tn = backtest_emp(aw, wk_rets.reindex(oos_fri), wk_vol.reindex(oos_fri), lw, regime_exp, emp, sizing)
             gate = _sharpe(s[s.index.year.isin(GATE)])
             py = " ".join(f"{_sharpe(s[s.index.year == yr]):>+6.2f}" for yr in ALL_Y)
             print(f"{an:16} {sizing:12} {gate:>12.3f} {tn:>7.3f} | {py}", flush=True)

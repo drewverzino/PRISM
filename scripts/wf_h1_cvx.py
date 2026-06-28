@@ -26,7 +26,7 @@ from sklearn.preprocessing import StandardScaler
 
 from src.data.features import FeatureStore
 from src.data.store import DataStore
-from src.portfolio.costs import DEFAULT_COST_BPS
+from src.data.lake.transaction_cost import EmpiricalCostModel
 from src.signals.ml.feature_pool import build_feature_library
 from src.signals.ml.neutralize import (
     cross_sectional_residualize,
@@ -81,13 +81,23 @@ def cvx_w(alpha, Sigma, w_prev, cvec, vol_tgt):
         return w_prev
 
 
-def backtest_daily(alpha, dates, d_rets, d_vol, lw_cov, regime_exp, cvec, sizing):
+def _emp_linear_cvec(emp, ts, cols):
+    """Per-asset size-INDEPENDENT one-way cost rate (fee + half-spread), as a fraction of
+    notional, from the empirical model — used in the MVO objective (the nonlinear √-impact
+    term is small at $1M and is charged in full in the realized PnL via turnover_cost)."""
+    hs = emp._half_spread.reindex([ts], method="ffill").iloc[0].reindex(cols).fillna(0.0)
+    fee = emp._fee.reindex(cols).fillna(0.0)
+    return ((fee + hs) / 1e4).to_numpy()
+
+
+def backtest_daily(alpha, dates, d_rets, d_vol, lw_cov, regime_exp, emp, sizing):
     cols = list(d_rets.columns)
     w_prev = pd.Series(0.0, index=cols)
     pnl, turn = [], []
     cov_dates = sorted(lw_cov)
     for t in range(len(dates) - 1):
         d, dn = dates[t], dates[t + 1]
+        ts = pd.Timestamp(d)
         a = alpha.loc[d].reindex(cols)
         az = (a - a.mean()) / (a.std() + 1e-9)
         vol = d_vol.loc[d].reindex(cols).fillna(d_vol.loc[d].median())
@@ -101,9 +111,10 @@ def backtest_daily(alpha, dates, d_rets, d_vol, lw_cov, regime_exp, cvec, sizing
             else:
                 vt = VOL_TGT_D * (regime_exp.get(d, 1.0) if sizing == "cvx_regime" else 1.0)
                 alpha_ret = (IC_ASSUMED * vol * az).fillna(0.0).to_numpy()
-                w = pd.Series(cvx_w(alpha_ret, Sig, w_prev.to_numpy(), cvec, vt), index=cols)
+                cvec_obj = _emp_linear_cvec(emp, ts, cols)
+                w = pd.Series(cvx_w(alpha_ret, Sig, w_prev.to_numpy(), cvec_obj, vt), index=cols)
         r = d_rets.loc[dn].reindex(cols).fillna(0.0)
-        c = float((cvec * (w - w_prev).abs()).sum())
+        c = emp.turnover_cost(ts, (w - w_prev).abs())  # full size-aware empirical charge
         pnl.append(float((w * r).sum()) - c)
         turn.append(float((w - w_prev).abs().sum()))
         w_prev = w
@@ -200,7 +211,7 @@ def main():
     d_rets = np.expm1(rets)
     d_vol = d_rets.rolling(28).std()
     oos_dates = list(oos)
-    cvec = np.array([DEFAULT_COST_BPS.get(a, 0.005) for a in SYMBOLS])
+    emp = EmpiricalCostModel(store, SYMBOLS, "2020-01-01", OOS_END, cost_nav=1_000_000.0)
 
     # rolling LW cov refit every COV_REFIT days on trailing COV_WIN daily simple returns
     lw = {}
@@ -221,7 +232,7 @@ def main():
     regime_exp = {d: float(np.clip(1.2 - 0.9 * pct.get(d, 0.5), 0.4, 1.0)) for d in grid}
 
     print("=" * 96)
-    print(f"EXPERIMENT B — TRAIN h=1 / TRADE h=1 (daily), net-of-cost, real per-asset DEFAULT_COST_BPS")
+    print(f"EXPERIMENT B — TRAIN h=1 / TRADE h=1 (daily), net-of-cost, EMPIRICAL cost model ($1M, eta=0.543)")
     print(f"  daily rebalance; cvx turnover-penalty is the only thing that can survive daily costs")
     print("=" * 96)
     print(f"{'signal':26} {'grossIC':>7} {'sizing':11} {'gate(22-24)':>12} {'turn':>7} | " +
@@ -229,7 +240,7 @@ def main():
     for name, P in sig.items():
         gic = _gross_ic(P, fwd1_dm, oos_dates)
         for sizing in ["carver", "cvx", "cvx_regime"]:
-            s, tn = backtest_daily(P, oos_dates, d_rets, d_vol, lw, regime_exp, cvec, sizing)
+            s, tn = backtest_daily(P, oos_dates, d_rets, d_vol, lw, regime_exp, emp, sizing)
             gate = _sharpe_d(s[s.index.year.isin(GATE)])
             py = " ".join(f"{_sharpe_d(s[s.index.year == yr]):>+6.2f}" for yr in ALL_Y)
             print(f"{name:26} {gic:>+7.3f} {sizing:11} {gate:>12.3f} {tn:>7.3f} | {py}", flush=True)
