@@ -168,6 +168,28 @@ h-day vertical. Fed to the same pooled logistic + net-of-cost gate ($1M weekly).
   "cost-aware barriers" reduce to plain vol-scaled triple-barrier — the version already shown null.
   **Cost-aware labeling is structurally inactive here because moves dwarf cost.**
 
+## Experiment D — cvx MVO sizing IN the pipeline, head-to-head vs Carver
+
+`scripts/cvx_pipeline_headtohead.py` + new optional `sizer="cvx"` flag on `run_v4_pipeline`
+(`constructor.compute_target_weights_cvx`; default stays `"carver"`, golden test bit-exact, 17/17 +
+6 new unit tests pass). REAL books, identical signals/regime/IC/cost machinery — only the sizing
+block changes. Net-of-cost $1M weekly.
+
+| sizer | gate 22–24 | full 22–26 | CI(full) | maxDD | turnover |
+|----|----|----|----|----|----|
+| **carver (default)** | **0.806** | **0.707** | [−0.29, 1.74] | **−0.287** | **0.559** |
+| cvx | 0.513 | 0.569 | [−0.35, 1.43] | −0.388 | 0.954 |
+
+- **cvx loses on every dimension inside the real pipeline:** gate −0.29, deeper drawdown, **70% more
+  turnover**, worse CI lower bound, and erratic per-year (neg 2022/2023, +2.41 in 2026 vs Carver
+  positive every gate year).
+- **The standalone "tie" (Exp A) was apples-to-oranges** — it beat a *strawman* Carver without the
+  pipeline's no-trade band. The pipeline's actual Carver+no-trade-band controls turnover *better* than
+  cvx's explicit penalty.
+- **Decision: keep Carver as the default; do NOT adopt cvx.** cvx remains available as an opt-in
+  research flag. This is exactly why "make cvx the default" had to be tested in-pipeline before
+  flipping — the standalone evidence would have made production worse.
+
 ## Caveats (Rule 4 honesty)
 
 - $1M empirical cost ⇒ all Sharpes higher than the $10M figures in prior memory (books 0.806
