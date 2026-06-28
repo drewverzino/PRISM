@@ -43,6 +43,7 @@ from src.signals.ml.neutralize import (
     rolling_beta_panel,
 )
 from src.signals.ml.sampling import phase_subsample_masks
+from src.validation.factor_model import factor_attribution, market_factor
 
 SYMBOLS = ["BTC", "ETH", "SOL", "AVAX", "LINK", "XRP", "DOT", "DOGE", "LTC", "ADA",
            "BCH", "UNI", "NEAR", "RUNE", "ICP", "AAVE", "FIL", "INJ"]
@@ -217,18 +218,35 @@ def main():
 
     db = oos(res_books)
     g = lambda d, yrs: _sharpe(d[d.index.year.isin(yrs)])
+    LATE_YEARS = [2025, 2026]  # spent holdout (prior session) — DESCRIPTIVE only, 2026 partial
+
+    # Market-beta decomposition: split daily PnL into crypto-market beta vs idiosyncratic
+    # (HAC OLS on the equal-weight market). A zero-IC arm with a positive Sharpe is a net-beta
+    # artifact iff its idiosyncratic (beta-hedged) Sharpe collapses to ~0.
+    mkt_ret = market_factor(rets)
+    mkt_ret.index = pd.to_datetime(mkt_ret.index)
+
+    def _mkt_decomp(daily):
+        a = factor_attribution(daily.rename("y"), mkt_ret.reindex(daily.index).rename("MKT"))
+        if "error" in a:
+            return (float("nan"), float("nan"), float("nan"))
+        return (a["betas"]["MKT"], a["idio_sharpe"], a["factor_r2"])
+
     books_gate = g(db, GATE_YEARS)
 
-    print("=" * 100)
+    print("=" * 116)
     print(f"FACTOR-NEUTRAL POOLED ML ABLATION — net-of-cost, NAV=${NAV:,.0f}, weekly | "
           f"{len(pool)} feats, top-{TOPK}, {len(refit_dates)} refits")
-    print("=" * 100)
-    hdr = (f"{'arm':18} {'gate(22-24)':>12} {'95% CI':>16} {'demIC':>7} {'matchIC':>8} | "
-           + " ".join(f"{yr:>7}" for yr in ALL_YEARS))
+    print("  full(22-26) + 25-26 use ALREADY-SPENT holdout (descriptive, NOT a clean OOS gate); 2026 is partial (H1)")
+    print("=" * 116)
+    hdr = (f"{'arm':18} {'gate2224':>9} {'full2226':>9} {'CI(full)':>15} {'25-26':>7} "
+           f"{'demIC':>7} {'matchIC':>8} | " + " ".join(f"{yr:>7}" for yr in ALL_YEARS))
     print(hdr)
-    print(f"{'BOOKS':18} {books_gate:>12.3f} {'':>16} {'':>7} {'':>8} | " +
+    print(f"{'BOOKS':18} {books_gate:>9.3f} {g(db, ALL_YEARS):>9.3f} "
+          f"[{_bootstrap_sharpe_ci(_weekly(db))[0]:>5.2f},{_bootstrap_sharpe_ci(_weekly(db))[1]:>5.2f}] "
+          f"{g(db, LATE_YEARS):>7.3f} {'':>7} {'':>8} | " +
           " ".join(f"{g(db, [yr]):>7.3f}" for yr in ALL_YEARS))
-    print("-" * 100)
+    print("-" * 116)
 
     results = {}
     for arm in ARMS:
@@ -261,25 +279,37 @@ def main():
         res_ml = run_v4_pipeline(fs, SYMBOLS, book_scores_override=ml, **common)
         dm = oos(res_ml)
         gate = g(dm, GATE_YEARS)
-        ci = _bootstrap_sharpe_ci(_weekly(dm[dm.index.year.isin(GATE_YEARS)]))
+        full = g(dm, ALL_YEARS)
+        late = g(dm, LATE_YEARS)
+        ci_full = _bootstrap_sharpe_ci(_weekly(dm))
 
-        # falsifier diagnostics: corr(signal, factor) by year on the gate window
-        gate_dates = [d for d in oos_dates if int(d[:4]) in GATE_YEARS]
-        diag = {f: _corr_by_year(ml_sig, factor_panels[f], gate_dates) for f in ("beta", "logvol")}
+        # falsifier diagnostics: corr(signal, factor) by year on the FULL window now
+        full_dates = [d for d in oos_dates if int(d[:4]) in ALL_YEARS]
+        diag = {f: _corr_by_year(ml_sig, factor_panels[f], full_dates) for f in ("beta", "logvol")}
 
-        results[arm["name"]] = dict(gate=gate, ci=ci, gross_ic=gross_ic, matched_ic=matched_ic,
-                                    turn=turn(res_ml), by_year={yr: g(dm, [yr]) for yr in ALL_YEARS}, diag=diag)
-        print(f"{arm['name']:18} {gate:>12.3f} [{ci[0]:>5.2f},{ci[1]:>5.2f}] {gross_ic:>+7.3f} {matched_ic:>+8.3f} | " +
+        results[arm["name"]] = dict(gate=gate, full=full, late=late, ci_full=ci_full, gross_ic=gross_ic,
+                                    matched_ic=matched_ic, turn=turn(res_ml), decomp=_mkt_decomp(dm),
+                                    by_year={yr: g(dm, [yr]) for yr in ALL_YEARS}, diag=diag)
+        print(f"{arm['name']:18} {gate:>9.3f} {full:>9.3f} [{ci_full[0]:>5.2f},{ci_full[1]:>5.2f}] "
+              f"{late:>7.3f} {gross_ic:>+7.3f} {matched_ic:>+8.3f} | " +
               " ".join(f"{g(dm, [yr]):>7.3f}" for yr in ALL_YEARS), flush=True)
 
     print("-" * 100)
     print(f"books turnover/rebal: {turn(res_books):.4f}")
-    print("\nFALSIFIER — by-year corr(signal, factor) on gate window (neutral arms must be ~0; baseline ~ -0.6):")
+    print("\nFALSIFIER — by-year corr(signal, factor), full window (neutral arms must be ~0; baseline ~ -0.6):")
     for name, r in results.items():
         bd = r["diag"]["beta"]; vd = r["diag"]["logvol"]
-        bs = " ".join(f"{y}:{bd.get(y, float('nan')):+.2f}" for y in GATE_YEARS)
-        vs = " ".join(f"{y}:{vd.get(y, float('nan')):+.2f}" for y in GATE_YEARS)
+        bs = " ".join(f"{y}:{bd.get(y, float('nan')):+.2f}" for y in ALL_YEARS)
+        vs = " ".join(f"{y}:{vd.get(y, float('nan')):+.2f}" for y in ALL_YEARS)
         print(f"  {name:18} beta[{bs}]  logvol[{vs}]")
+
+    bb, bi, br = _mkt_decomp(db)
+    print("\nMARKET-BETA DECOMP (full 22-26): daily strat returns regressed on equal-weight crypto market.")
+    print("  A positive Sharpe with ~0 idioSharpe + high factorR2 = the PnL is net market beta, not alpha.")
+    print(f"  {'BOOKS':18} mktBeta {bb:>+6.2f}  idioSharpe {bi:>+6.2f}  factorR2 {br:>4.2f}")
+    for name, r in results.items():
+        mb, ms, mr = r["decomp"]
+        print(f"  {name:18} mktBeta {mb:>+6.2f}  idioSharpe {ms:>+6.2f}  factorR2 {mr:>4.2f}")
     print("=" * 100)
     print("READ: arm beats BOOKS gate AND falsifier~0 AND CI-lower > arm-0 AND not single-year => real.")
     print(f"      books gate = {books_gate:+.3f}.  Pre-registered expectation: likely confirmed near-null.")

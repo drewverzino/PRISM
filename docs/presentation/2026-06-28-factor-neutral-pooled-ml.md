@@ -55,6 +55,39 @@ Even the IC-preserving ML arms (baseline 0.614, subsample 0.619) lose to the boo
 is the books' regime-IC routing + winner-riding construction, which a pooled cross-sectional
 model does not reproduce. Consistent with every prior ML session.
 
+## Extension to 2025–2026 (SPENT holdout — descriptive, not a clean OOS gate; 2026 = partial H1)
+
+| arm | gate 22–24 | full 22–26 | CI(full) | 25–26 | demIC | matchIC | mktβ | idioSharpe |
+|----|----|----|----|----|----|----|----|----|
+| BOOKS | 0.806 | 0.707 | [−0.29, 1.74] | 0.467 | | | +0.02 | +0.67 |
+| 0 baseline | 0.614 | 0.553 | [−0.30, 1.34] | 0.404 | +0.069 | +0.069 | −0.08 | +0.49 |
+| 1 β+vol neutral | 0.951 | **0.881** | [−0.11, 1.85] | 0.719 | +0.002 | −0.003 | −0.02 | +0.95 |
+| 1b vol-only | −0.281 | −0.021 | [−0.97, 0.90] | 0.606 | +0.053 | +0.025 | −0.06 | −0.12 |
+| 2 subsample | 0.619 | 0.561 | [−0.27, 1.33] | 0.416 | +0.069 | +0.069 | −0.08 | +0.48 |
+| 3 both | 0.953 | 0.770 | [−0.25, 1.75] | 0.352 | +0.000 | −0.003 | −0.01 | +0.83 |
+
+Falsifier holds in 2025/26 too (neutral arms corr→0.00; baseline corr(sig,β) deepens to −0.67 in 2025).
+
+**Honest, self-correcting read of the full-period factor-neutral 0.881 (> books 0.707):**
+- It is **NOT net-beta** — the market-beta regression gives β≈−0.02, factor-R²≈0.00, idioSharpe≈0.95.
+  My earlier "hidden market exposure" guess is **tested and rejected**; my "just 2023 luck" framing was
+  also wrong — the full window adds 2025 (+1.35), so it is two bull years, not one.
+- It still has **zero cross-sectional rank-IC** (demeaned +0.002, matched −0.003), so the PnL is **not**
+  explained by selection of raw cross-sectional returns. The likely (unconfirmed) source is the
+  interaction of the vol-orthogonal signal with inverse-vol sizing and/or the pipeline's rolling-IC
+  routing — a mechanism I have **not** pinned down.
+- It is **not statistically significant**: CI(full) **[−0.11, 1.85] includes zero**, n≈230 weekly obs.
+- It is **regime-fragile**: positive in up-years (2023/2024/2025), negative in down-years (2022, 2026 H1)
+  at the annual aggregate despite ~0 daily market beta — behaves like a regime-conditional bet.
+
+**Verdict on the extension:** an unexplained, statistically-insignificant, regime-fragile, market-neutral
+point estimate. The inability to attribute it to *any* mechanism (not IC, not beta) after looking is a
+reason for skepticism, not confidence — but it is intellectually dishonest to dismiss it as pure noise.
+The disciplined position: it is **not a trustworthy edge** (insignificant + unexplained + fragile), and the
+books (0.707 full, positive every gate year, idioSharpe 0.67) remain the stable choice. If pursued, the
+honest next step is to *find the mechanism* (vol-adjusted-return prediction vs IC-routing adaptation vs
+regime timing) before believing the number — not to trade it.
+
 ## What this closes / what's left
 
 - CLOSED: "was a real signal drowned in 7× label overlap?" → no (Pillar B null).
