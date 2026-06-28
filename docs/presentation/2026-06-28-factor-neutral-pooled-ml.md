@@ -1,0 +1,74 @@
+# Factor-Neutral Pooled ML + Label-Overlap — Results & Verdict (2026-06-28)
+
+Pre-registration: `docs/superpowers/specs/2026-06-28-factor-neutral-pooled-ml-design.md`
+Gate: `scripts/wf_fullpool_uniqueness.py` — one pooled cross-sectional model, 292-feature
+`build_feature_library`, monthly expanding refit, top-40 by train |corr|, L2 logistic,
+injected as all-3-books, **$1M NAV, weekly rebalance, empirical cost**, gate 2022–2024.
+
+## The ablation (net-of-cost weekly Sharpe)
+
+| arm | gate 22–24 | 95% CI | demIC | matchIC | 2022 | 2023 | 2024 | 2025 | 2026 |
+|----|----|----|----|----|----|----|----|----|----|
+| **BOOKS** | **0.806** | | | | 0.911 | 0.734 | 0.738 | 0.724 | −0.144 |
+| 0 baseline | 0.614 | [−0.40, 1.57] | +0.069 | +0.069 | 1.309 | 0.701 | −0.049 | 0.237 | 0.728 |
+| 1 β+vol neutral | 0.951 | [−0.29, 2.18] | +0.002 | **−0.003** | −0.110 | **2.254** | 0.259 | 1.351 | −0.943 |
+| 1b vol-only | −0.281 | [−1.47, 0.73] | +0.053 | +0.025 | −0.097 | −0.327 | −0.402 | 0.858 | −0.064 |
+| 2 subsample | 0.619 | [−0.37, 1.60] | +0.069 | +0.069 | 1.098 | 0.645 | 0.242 | 0.273 | 0.726 |
+| 3 both | 0.953 | [−0.29, 2.17] | +0.000 | −0.003 | −0.140 | 2.132 | 0.394 | 1.494 | −2.553 |
+
+Falsifier (corr of signal with each factor, by year — neutralization works):
+- baseline / subsample: `corr(sig, β) ≈ −0.5`, `corr(sig, vol) ≈ −0.3` → the diagnosed tilt is present.
+- arm 1 & 3: both corrs `≈ 0.00` every year → tilt fully removed.
+- arm 1b: β stays −0.33, vol → 0.00 → vol-only, as designed.
+
+## Verdict: BOTH levers null. Ship the books.
+
+**1. Pillar B (label overlap) — definitive null.** Disjoint phase-offset subsample ensemble
+≡ overlapping fit: arm 2 = 0.619 vs baseline 0.614, IC identical (+0.069); arm 3 = arm 1.
+The "more independent labels → better model" premise is empirically dead here. As
+pre-registered, scalar overlap-handling is a no-op on a complete daily grid (marginal label
+uniqueness = 1/h, uniform). Statistical *power of the strategy Sharpe* is set by calendar
+span, not sampling frequency — this confirms it.
+
+**2. Pillar A (β/vol-neutral) — no idiosyncratic alpha exists.** Neutralizing β+vol drives
+**both** the demeaned IC (0.069→0.002) **and the matched IC** (against the neutral return
+itself: **−0.003**) to zero. The matched IC is the fair test — and it says the neutralized
+signal cannot predict neutral returns either. **The "signal" was the β/vol bet; remove it and
+nothing remains.** This is the pre-registered "never idiosyncratic alpha" outcome, confirmed
+without the yardstick caveat.
+
+**3. The headline 0.951 > 0.806 is a noise mirage — do NOT trust it.**
+- gross IC ≈ 0 on **both** yardsticks (no stock-selection skill);
+- driven entirely by 2023 (+2.254) — 2022 = −0.110, 2024 = +0.259 (Rule 3 single-period flag);
+- bootstrap CI [−0.29, 2.18] **includes zero** (indistinguishable from no edge / from baseline);
+- out-of-gate it is *more* fragile, not less (2026: arm 1 −0.94, arm 3 −2.55 vs baseline +0.73).
+
+**4. The cleanest rank-IC ≠ PnL demonstration yet.** Across arms, gross IC and net Sharpe move
+in **opposite** directions: vol-only neutralization *keeps* IC (0.053) but turns Sharpe
+*negative* (−0.281); β+vol neutralization *zeros* IC but lifts Sharpe (to noise). Net Sharpe
+here is not measuring signal skill — it is residual factor exposure + single-year luck. This
+is exactly the mechanism diagnosed in the learned-multibook session, now reproduced inside one
+controlled ablation.
+
+**5. The books win, stably.** 0.806 gate, positive every gate year (0.911 / 0.734 / 0.738).
+Even the IC-preserving ML arms (baseline 0.614, subsample 0.619) lose to the books. The edge
+is the books' regime-IC routing + winner-riding construction, which a pooled cross-sectional
+model does not reproduce. Consistent with every prior ML session.
+
+## What this closes / what's left
+
+- CLOSED: "was a real signal drowned in 7× label overlap?" → no (Pillar B null).
+- CLOSED: "is there idiosyncratic alpha hidden under the β/vol tilt?" → no (matched IC ≈ 0).
+- LEFT (unchanged from prior sessions, low prior): (a) **sizing** — the IC≠PnL gap is a
+  construction problem, not a signal problem; a vol-neutral / signal-proportional sizer is the
+  only lever this experiment points to, but the signal has no IC to size, so expectations are
+  low; (b) **new data** (options/IV — the ~78 unbuildable features). No model / feature /
+  horizon / target / overlap lever beats the books net-of-cost.
+
+## Caveats (Rule 4 honesty)
+
+- $1M empirical cost ⇒ all Sharpes higher than the $10M figures in prior memory (books 0.806
+  here vs 0.416 at $10M); the *relative* ML-vs-books comparison is the result, not the levels.
+- n = 3 gate years (2022–2024) ⇒ wide CIs; per-year noise dominates. 2025/26 already spent.
+- Costs at $1M are alt-light (impact ∝ size/ADV); a larger book reweights toward the books'
+  favor (alts cost more), so $1M is the ML-friendly end of the range.
