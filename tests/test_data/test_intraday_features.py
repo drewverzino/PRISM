@@ -60,3 +60,23 @@ def test_spot_intraday_daily_is_causal_per_day(tmp_path):
     out = out.set_index("date").sort_index()
     assert out.loc["2023-01-01", "signed_jump"] > 0
     assert out.loc["2023-01-02", "signed_jump"] < 0
+
+
+def test_spot_intraday_microstructure_columns(tmp_path):
+    closes = list(100.0 * np.cumprod(1 + np.random.default_rng(1).normal(0, 0.001, 288)))
+    _write_5m_spot(tmp_path, "BTC", "2023-03-01", closes, vol=2.0, tc=25)
+    con = duckdb.connect()
+    out = compute_spot_intraday_daily(con, f"{tmp_path}/spot_klines_5m/**/*.parquet")
+    row = out.iloc[0]
+    for col in ("ret_autocorr_5m", "amihud_5m", "avg_trade_size", "trade_intensity",
+                "taker_imbalance_vol", "volume_hhi", "session_share_asia",
+                "session_share_eu", "session_share_us"):
+        assert col in out.columns, col
+        assert np.isfinite(row[col]), col
+    # 288 bars * 25 trades
+    import pytest
+    assert row["trade_intensity"] == pytest.approx(288 * 25)
+    # equal volume across bars => HHI = 1/288
+    assert row["volume_hhi"] == pytest.approx(1.0 / 288, rel=1e-6)
+    # three equal 8h UTC sessions => each share ~1/3
+    assert row["session_share_us"] == pytest.approx(1.0 / 3, rel=1e-6)

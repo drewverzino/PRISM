@@ -24,12 +24,15 @@ def _spot_stats_sql(glob: str) -> str:
             SELECT symbol, open_time,
                    any_value(open) AS o, any_value(high) AS h, any_value(low) AS l,
                    any_value(close) AS c, any_value(volume) AS v,
-                   any_value(quote_volume) AS qv
+                   any_value(quote_volume) AS qv,
+                   any_value(trade_count) AS trade_count,
+                   any_value(taker_buy_base) AS taker_buy_base
             FROM read_parquet('{glob}', hive_partitioning=true)
             GROUP BY symbol, open_time
         ),
         bars AS (
             SELECT symbol, open_time, CAST(open_time AS DATE) AS d, o, h, l, c, v, qv,
+                   trade_count, taker_buy_base,
                    ln(c / lag(c) OVER (PARTITION BY symbol, CAST(open_time AS DATE)
                                        ORDER BY open_time)) AS r
             FROM dedup
@@ -64,7 +67,16 @@ def _spot_stats_sql(glob: str) -> str:
                max(c / run_min - 1)                                AS intraday_drawup,
                arg_max(CASE WHEN hour(open_time) = 0 THEN c END, open_time) AS close_first_hour,
                arg_max(CASE WHEN hour(open_time) < 12 THEN c END, open_time) AS close_first_half,
-               arg_max(CASE WHEN (hour(open_time)*100 + minute(open_time)) <= 2325 THEN c END, open_time) AS close_2325
+               arg_max(CASE WHEN (hour(open_time)*100 + minute(open_time)) <= 2325 THEN c END, open_time) AS close_2325,
+               corr(r, r_lag)                                      AS autocorr_5m,
+               sum(abs(r) / nullif(qv, 0))                         AS sum_amihud,
+               sum(qv)                                             AS qv_total,
+               sum(CAST(trade_count AS DOUBLE))                    AS n_trades,
+               stddev_pop((2 * taker_buy_base - v) / nullif(v, 0)) AS taker_imb_vol,
+               sum(v * v)                                          AS sum_v2,
+               sum(CASE WHEN hour(open_time) < 8 THEN v ELSE 0 END)                              AS vol_asia,
+               sum(CASE WHEN hour(open_time) >= 8 AND hour(open_time) < 16 THEN v ELSE 0 END)   AS vol_eu,
+               sum(CASE WHEN hour(open_time) >= 16 THEN v ELSE 0 END)                            AS vol_us
         FROM bars2
         GROUP BY symbol, d
         ORDER BY symbol, d
@@ -107,5 +119,17 @@ def compute_spot_intraday_daily(con: duckdb.DuckDBPyConnection, glob: str) -> pd
     out["ret_last_30m"] = np.log(s["day_close"] / s["close_2325"])
     out["ret_first_half"] = np.log(s["close_first_half"] / s["day_open"])
     out["ret_second_half"] = np.log(s["day_close"] / s["close_first_half"])
+    # --- Task 2: microstructure, flow, and volume/session features ---
+    n = n_returns  # reuse existing alias (number of valid log-return bars)
+    out["ret_autocorr_5m"] = s["autocorr_5m"]
+    out["amihud_5m"] = (s["sum_amihud"] / n) * 1e9
+    out["avg_trade_size"] = s["qv_total"] / s["n_trades"].replace(0, np.nan)
+    out["trade_intensity"] = s["n_trades"]
+    out["taker_imbalance_vol"] = s["taker_imb_vol"]
+    out["volume_hhi"] = s["sum_v2"] / s["sum_v"].pow(2).replace(0, np.nan)
+    sv = s["sum_v"].replace(0, np.nan)
+    out["session_share_asia"] = s["vol_asia"] / sv
+    out["session_share_eu"] = s["vol_eu"] / sv
+    out["session_share_us"] = s["vol_us"] / sv
     out["source"] = BINANCE_GLOBAL_TAG
     return out
