@@ -74,24 +74,31 @@ def main() -> None:
         ("Real yield", style.ACCENT, [("rising", tips_diff > 0), ("falling", tips_diff <= 0)]),
     ]
 
+    group_spans = []
     labels, vals, ns, colors, seps = [], [], [], [], []
     x = 0
     for gi, (gname, gcol, buckets) in enumerate(groups):
+        gstart = x
         if gi: seps.append(x - 0.5)
         for blabel, mask in buckets:
             sh, n = _bucket(weekly, mask)
             labels.append(blabel); vals.append(sh); ns.append(n); colors.append(gcol); x += 1
+        group_spans.append((gstart - 0.5, x - 0.5, gi))
 
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=style.FIGSIZE_FULL)
     xs = np.arange(len(vals))
+    # alternating background bands visually segment the macro-factor groups
+    for gx0, gx1, gi in group_spans:
+        if gi % 2 == 1:
+            ax.axvspan(gx0, gx1, color="#E7E1D3", alpha=0.6, lw=0, zorder=0)
     ax.bar(xs, vals, 0.72, color=colors, zorder=3)
     ax.axhline(0.0, color=style.MUTED, lw=1.0, zorder=2)
     ax.axhline(overall, color=style.INK, lw=1.2, ls="--", zorder=2)
     ax.annotate(f"Overall Sharpe {overall:.2f}", (len(vals) - 0.5, overall), ha="right", va="bottom",
                 fontsize=9, color=style.INK, xytext=(0, 3), textcoords="offset points")
     for sx in seps:
-        ax.axvline(sx, color=style.GRID, lw=0.8, zorder=1)
+        ax.axvline(sx, color=style.MUTED, lw=0.9, ls=(0, (2, 2.5)), alpha=0.7, zorder=1)
     for i, (v, n) in enumerate(zip(vals, ns)):
         if np.isfinite(v):
             ax.annotate(f"{v:.2f}\n(n={n})", (i, v), ha="center", va="bottom" if v >= 0 else "top",
