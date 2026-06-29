@@ -134,7 +134,19 @@ where a blend/selection is involved) → append result below → decide next.
   crash CAN be predicted (E10a) but CANNOT be cheaply traded — standing the sleeve in/out ~20x/yr costs
   more than it saves. NET: the ML cannot be made to beat/robustly-improve the books net-of-cost.
 
-## Terminal state (night complete) — FINAL after E10d
+- E10e (`1b68bce`): crash signal INSIDE the cost-aware optimization layer (user's request — the RIGHT
+  way). Added `crash_exposure_override` to pipeline daily mode (per-date exposure multiplier through the
+  REAL cvx sizer + empirical cost + event-driven rebalance; bit-exact when None, 38 pipeline tests pass).
+  Continuous calm multiplier [0.30,1] from the market-state composite, 4 placebo draws. **Definitive NULL
+  — no timing skill:** crash-exposure blend 1.185 is BELOW the placebo-mean 1.204 (placebo range
+  1.147-1.331) and inside it; the sleeve's down-market is UNCHANGED (−0.555 vs −0.545 ungated) — the
+  crash it was built to fix is not fixed; placebo down-market (−0.226) even beats the real signal
+  (−0.279). The entire 1.107→1.185 lift is "down-weight the sleeve," fully reproduced by random
+  schedules. ❌ Even done correctly (cost-aware optimizer, real empirical cost, multi-placebo), crash
+  TIMING adds nothing. Closes the crash-management thread conclusively (E10b/d/e all null by their
+  honest cost/placebo controls; E10c was the cost-free mirage).
+
+## Terminal state (night complete) — FINAL after E10d/E10e
 Exhaustive, cost-honest sweep of every principled lever — data, features (MDA), selection (IC-filter),
 model (ridge), target (vol_scaled vs triple-barrier), sizing/blend (E6), AND the targeted momentum-crash
 fix (E10). Verdict: **the ML does NOT beat or robustly-improve the books net-of-cost.** The sleeve has
