@@ -64,11 +64,14 @@ def main() -> None:
     rec = _macro_to_weekly(fs.recession_prob(), widx); rec_med = rec.median()
     tips_diff = _macro_to_weekly(fs.tips_10y(), widx).diff()
 
+    # single strategy color for all bars — they are all PRISM's Sharpe in
+    # different macro states; the x-axis groups label the regimes. Avoids red
+    # (loss) reading on positive recession buckets.
     groups = [
         ("VIX", style.ACCENT, [("low", vix < t33), ("mid", (vix >= t33) & (vix < t67)), ("high", vix >= t67)]),
-        ("Dollar", style.BTC, [("DXY up", dxy_ret > 0), ("DXY down", dxy_ret <= 0)]),
-        ("Recession", style.NEG, [("low", rec <= rec_med), ("high", rec > rec_med)]),
-        ("Real yield", style.POS, [("rising", tips_diff > 0), ("falling", tips_diff <= 0)]),
+        ("Dollar", style.ACCENT, [("DXY up", dxy_ret > 0), ("DXY down", dxy_ret <= 0)]),
+        ("Recession", style.ACCENT, [("low", rec <= rec_med), ("high", rec > rec_med)]),
+        ("Real yield", style.ACCENT, [("rising", tips_diff > 0), ("falling", tips_diff <= 0)]),
     ]
 
     labels, vals, ns, colors, seps = [], [], [], [], []
