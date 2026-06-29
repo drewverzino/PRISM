@@ -634,37 +634,25 @@
   </div>
   <div class="footer">PRISM · 8</div>
 </section>
-<!-- ========================================================== 13 · RESULTS -->
-<section class="slide roomy-rows headline12">
+<!-- ========================================================== 9 · HEADLINE + EQUITY (merged) -->
+<section class="slide">
   <div class="hdr">
     <div class="kicker">02 · RESULTS · HEADLINE</div>
     <h1 class="t">Headline results: a beta-neutral diversifier</h1>
-    <div class="context">18 assets · 2020–2026 · 332 weekly obs · net of $1MM cost</div>
+    <div class="context">18 assets · 2020–2026 · 332 weekly obs · net of $1MM cost · daily NAV vs BTC &amp; S&amp;P buy-and-hold</div>
   </div>
-  <div class="cols" style="height: 5.05in;">
-    <div class="col" style="flex: 1.15; display: flex; flex-direction: column; justify-content: space-between;">
-      <div class="hero"><div class="v blue">≈ 0</div><div class="d"><b>Beta to bitcoin and to equities</b> · |β| &lt; 0.1 across folds. Return is diversification, not market exposure.</div></div>
-      <div class="hero"><div class="v blue">−25%</div><div class="d"><b>Maximum drawdown</b> · a third of BTC's, realized <i>through</i> the −77% bear.</div></div>
-      <div class="hero"><div class="v blue">0.80 <span style="font-size:0.62em; color:var(--muted); font-weight:600;">/ 0.88</span></div><div class="d"><b>Sharpe — strategy / total-economic</b> · vs BTC 0.82, S&P 500 0.85. The 0.08 uplift is idle-cash carry.</div></div>
+  <div class="cols" style="align-items: center; margin-top: 0.18in;">
+    <div class="col" style="flex: 1; display: flex; flex-direction: column; gap: 0.34in;">
+      <div class="hero" style="margin-bottom:0;"><div class="v blue" style="font-size:38pt; min-width:1.95in; white-space:nowrap;">≈ 0</div><div class="d" style="font-size:10.4pt;"><b>Beta to bitcoin &amp; equities</b> · |β| &lt; 0.1 across folds — return is diversification, not market exposure.</div></div>
+      <div class="hero" style="margin-bottom:0;"><div class="v blue" style="font-size:38pt; min-width:1.95in; white-space:nowrap;">−25%</div><div class="d" style="font-size:10.4pt;"><b>Maximum drawdown</b> · a third of BTC's, realized <i>through</i> the −77% bear.</div></div>
+      <div class="hero" style="margin-bottom:0;"><div class="v blue" style="font-size:38pt; min-width:1.95in; white-space:nowrap;">0.80 <span style="font-size:0.58em; color:var(--muted); font-weight:600;">/ 0.88</span></div><div class="d" style="font-size:10.4pt;"><b>Sharpe — strategy / total-economic</b> · ties BTC 0.82, S&amp;P 500 0.85 — the value is the character, not the ratio.</div></div>
     </div>
-    <div class="col" style="display: flex; flex-direction: column;">
-      <div class="card pos" style="flex: 1;">
-        <b style="font-size: 13pt;">What this is</b>
-        <div class="body" style="font-size: 12pt; margin-top: 0.12in;">A <b>beta-neutral sleeve</b> — benchmark-comparable return at near-zero beta, at a third of bitcoin's drawdown.<br><br>Genuine diversification, earned <i>through</i> the 2022 bear — return that comes from selection, not market direction.</div>
-      </div>
+    <div class="col" style="flex: 1.5;">
+      <div class="fig" style="height: 3.3in;"><img src="figures/f01_equity_curve.png"></div>
     </div>
   </div>
+  <div class="rulebar" style="margin-top: 0.22in;"><b>A beta-neutral sleeve.</b> Benchmark-comparable return at near-zero beta and a third of bitcoin's drawdown — genuine diversification, earned <i>through</i> the 2022 bear, from selection rather than market direction.</div>
   <div class="footer">PRISM · 9</div>
-</section>
-<!-- ================================================= 22 · A2 EQUITY CURVE -->
-<section class="slide">
-  <div class="hdr">
-    <div class="kicker">02 · RESULTS · EQUITY CURVE</div>
-    <h1 class="t">Full-sample equity curve</h1>
-    <div class="context">Daily NAV, 2020 → Jun 2026 · 18 assets · net of $1MM cost · vs BTC and SPY buy-and-hold</div>
-  </div>
-  <div class="fig" style="height: 4.5in;"><img src="figures/f01_equity_curve.png"></div>
-  <div class="footer">PRISM · 10</div>
 </section>
 
 <!-- ============================================================ 13 · WFCV -->
@@ -694,7 +682,7 @@
         <div class="body" style="font-size: 10pt; line-height: 1.4; margin-top: 0.04in;">10,000 block-bootstrap resamples put the full-sample 95% Sharpe interval <b>above zero</b> — the edge survives resampling.</div>
       </div>
     </div></div>
-  <div class="footer">PRISM · 11</div>
+  <div class="footer">PRISM · 10</div>
 </section>
 
 <!-- ===================================================== 15 · ALPHA STATS -->
@@ -713,7 +701,7 @@
     <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket is flat (≈ 0).</div></div>
     <div class="col"><div class="glossary"><b>Idiosyncratic:</b> FF5 + momentum betas all insignificant (R² &lt; 1%); the top crypto PCA factor explains 0.2% of PRISM's return — ≈ 99.8% idiosyncratic.</div></div>
   </div>
-  <div class="footer">PRISM · 12</div>
+  <div class="footer">PRISM · 11</div>
 </section>
 <!-- ================================================= 17b · STABILITY -->
 
@@ -746,7 +734,7 @@
       <div class="accent-row" style="margin-top:0.16in; border-left-color: var(--pos);"><b>Evidence</b><br><span>Best configuration (regime-augmented, IC-filtered ridge): net OOS Sharpe 0.64 vs the books' 0.74 on a daily apples-to-apples harness — both run through the same no-trade bands and cost-aware optimisation, at the $25k account scale (the production weekly book is 0.80 net of $1MM).</span></div>
     </div>
   </div>
-  <div class="footer">PRISM · 13</div>
+  <div class="footer">PRISM · 12</div>
 </section>
 <section class="slide">
   <div class="hdr">
@@ -760,7 +748,7 @@
     <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Routed by regime</b><br><span>Sleeve weight is set by the HMM posterior — favoured in trend, reduced in stress (fixed 0.75 / 0.50 / 0.25 schedule, not optimised) — the same regime-authority principle the books use. It exceeds a regime-shuffle placebo (0.86).</span></div></div>
     <div class="col"><div class="accent-row" style="margin-bottom:0; border-left-color: var(--amber);"><b>Bound, stated</b><br><span>A single out-of-sample path with wide confidence bounds; the magnitude is for the forward test to establish. The orthogonality itself is placebo-validated.</span></div></div>
   </div>
-  <div class="footer">PRISM · 14</div>
+  <div class="footer">PRISM · 13</div>
 </section>
 <section class="slide roomy-rows">
   <div class="hdr">
@@ -787,7 +775,7 @@
     </div>
   </div>
   <div style="margin-top: 0.5in; text-align: center; font-size: 12pt; color: var(--muted);"><b>Drew Verzino · drew.verzino@gmail.com</b></div>
-  <div class="footer">PRISM · 15</div>
+  <div class="footer">PRISM · 14</div>
 </section>
 <!-- =============================================== 19 · PLATFORM + CLOSE -->
 <!-- ========================================================== 20 · APPENDIX -->
@@ -798,7 +786,7 @@
     <div style="font-size: 14pt; color: var(--ice); margin-top: 0.3in;">
       The documented research record<br>The three books in full · the full formulation<br>Alpha character · predictive statistics · bootstrap distribution · references</div>
   </div>
-  <div class="footer">PRISM · 16</div>
+  <div class="footer">PRISM · 15</div>
 </section>
 <!-- ================================================ 12 · RESEARCH PROCESS -->
 
@@ -832,7 +820,7 @@
     <tr><td>Credit spread</td><td>HY OAS composite, inverted — 0.05 tilt</td><td>Tightening credit = risk-on tailwind (S32 macro tilt)</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> TSMOM-slow 63d (overlaps cycle), XSMOM 21d (correlation, no IC).</div>
-  <div class="footer">PRISM · 17</div>
+  <div class="footer">PRISM · 16</div>
 </section>
 <!-- ============================================== 26 · A6 CONTRARIAN BOOK -->
 <section class="slide">
@@ -853,7 +841,7 @@
     <tr><td>Put/call OI</td><td>\( z(\text{put OI} / \text{call OI}) \) — BTC/ETH</td><td>Put-heavy open interest = hedged panic · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> Fear &amp; Greed (IC −0.11), OI percentile (anti-predictive in bulls), variance ratio (suspicious-IC).</div>
-  <div class="footer">PRISM · 18</div>
+  <div class="footer">PRISM · 17</div>
 </section>
 <!-- =================================================== 27 · A7 CARRY BOOK -->
 <section class="slide">
@@ -872,7 +860,7 @@
     <tr><td>IV term structure</td><td>\( -z(\text{near IV} - \text{far IV}) \) — BTC/ETH</td><td>Inverted vol curves mark stress · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> absolute funding carry (IC −0.04, redundant), OI-carry (anti-predictive), CME basis (negative IC).</div>
-  <div class="footer">PRISM · 19</div>
+  <div class="footer">PRISM · 18</div>
 </section>
 <!-- ========================================================= 28 · A8 MATH -->
 <section class="slide">
@@ -897,7 +885,7 @@
     $$ s \;=\; \tanh(z/2) \qquad\qquad \text{Sharpe ceiling} \;\approx\; IC\sqrt{BR} $$
     <div class="mathnote">Fundamental Law ceiling: IC 0.05 × √936 (18 assets) ≈ 1.5.</div>
   </div>
-  <div class="footer">PRISM · 20</div>
+  <div class="footer">PRISM · 19</div>
 </section>
 <!-- ============================================ A9 · REGIME AUTHORITY -->
 
@@ -912,7 +900,7 @@
   </div>
   <div class="fig" style="height: 4.68in;"><img src="figures/f09_alpha_character.png"></div>
   <div class="glossary"><b>BTC beta near zero every year</b> (|β| ≤ 0.13) · negative down-capture · a diversifier, not a bull-market vehicle.</div>
-  <div class="footer">PRISM · 21</div>
+  <div class="footer">PRISM · 20</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-18-statistics) -->
 <section class="slide">
@@ -939,7 +927,7 @@
       </table>
     </div>
   </div>
-  <div class="footer">PRISM · 22</div>
+  <div class="footer">PRISM · 21</div>
 </section>
 <section class="slide">
   <div class="hdr">
@@ -949,7 +937,7 @@
   </div>
   <div class="fig" style="height: 4.5in;"><img src="figures/f10_bootstrap.png"></div>
   <div class="glossary"><b>The edge as a distribution:</b> the full-sample 95% Sharpe interval lies above zero, and CPCV finds 13 of 15 purged sub-paths profitable — the result is a distribution, not one path.</div>
-  <div class="footer">PRISM · 23</div>
+  <div class="footer">PRISM · 22</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-24-factor) -->
 <!-- ============================== APPENDIX · FACTOR DECOMPOSITION (moved) -->
@@ -1009,7 +997,7 @@
     <div class="ref">Newey, W. K., &amp; West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. <i>Econometrica, 55</i>(3), 703–708. https://doi.org/10.2307/1913610</div>
     <div class="ref">Politis, D. N., &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association, 89</i>(428), 1303–1313. https://doi.org/10.1080/01621459.1994.10476870</div>
   </div>
-  <div class="footer">PRISM · 24</div>
+  <div class="footer">PRISM · 23</div>
 </section>
 <!-- =============================================== APPENDIX A9 · RESEARCH PROGRAM -->
 
