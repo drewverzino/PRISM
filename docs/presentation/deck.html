@@ -280,59 +280,138 @@
 
 <!-- ============================================================ 1 · TITLE -->
 <section class="slide dark">
-  <div style="margin-top: 1.75in;">
-    <div style="font-size: 8.5pt; font-weight: 700; letter-spacing: 0.18em; color: var(--ice2); text-transform: uppercase; margin-bottom: 0.28in;">Quantitative Research · 2026</div>
+  <div style="position: absolute; left: 0.6in; right: 0.6in; top: 50%; transform: translateY(-54%);">
+    <div style="font-size: 8.5pt; font-weight: 700; letter-spacing: 0.18em; color: var(--ice2); text-transform: uppercase; margin-bottom: 0.26in;">Quantitative Research · 2026</div>
     <div class="title-name">PRISM</div>
     <div style="width: 0.52in; height: 3px; background: var(--accent-light); margin-top: 0.26in; margin-bottom: 0.26in;"></div>
     <div style="font-size: 19pt; color: var(--ice); font-weight: 300; letter-spacing: -0.01em;">
       A regime-conditional, three-book crypto long-short strategy</div>
     <div style="font-size: 12.5pt; color: var(--ice2); margin-top: 0.14in; font-style: italic; font-weight: 300;">
       From behavioral thesis to out-of-sample evidence — with the statistics in between</div>
-    <div style="margin-top: 0.9in; font-size: 11.5pt; color: var(--ice); letter-spacing: 0.01em;">
-      Drew Verzino &nbsp;&middot;&nbsp; Baruch MFE &nbsp;&middot;&nbsp; Fundamentals of Alpha Research</div>
   </div>
+  <div style="position: absolute; left: 0.6in; right: 0.6in; bottom: 0.62in;
+              border-top: 1px solid var(--dark-edge); padding-top: 0.16in;
+              font-size: 11.5pt; color: var(--ice); letter-spacing: 0.02em;">
+    Drew Verzino &nbsp;&middot;&nbsp; Baruch MFE &nbsp;&middot;&nbsp; Fundamentals of Alpha Research</div>
   <div class="footer">PRISM · 1</div>
 </section>
 <!-- =========================================================== 2 · AGENDA -->
 <!-- =========================================================== 3 · THESIS -->
 <section class="slide roomy-rows">
   <div class="hdr">
-    <div class="kicker">01 · STRATEGY · THESIS</div>
-    <h1 class="t">Three documented behavioral edges, one per book</h1>
-    <div class="context">One published edge per book · novelty is the regime-routed combination</div>
+    <div class="kicker">01 · STRATEGY · THE THREE BOOKS</div>
+    <h1 class="t">Three documented edges, each routed to its regime</h1>
+    <div class="context">One behavioral edge per book — weak alone, nearly uncorrelated, each strongest in a different market state</div>
   </div>
-  <div class="cols" style="margin-bottom: 0.34in;">
-    <div class="col card" style="padding: 0.24in 0.26in;">
-      <b style="color: var(--accent);">TF — Trend</b>
-      <div class="body"><b>Under-reaction.</b> Herding makes confirmed moves persist; the book rides them and loses in sideways markets.</div>
+  <div class="cols" style="height: 2.95in; align-items: stretch; margin-bottom: 0.2in;">
+    <div class="col card" style="padding: 0.18in 0.22in; justify-content: flex-start;">
+      <b style="color: var(--accent); font-size: 13pt;">TF — Trend</b>
+      <div style="margin-top:0.06in; display:flex; align-items:center; gap:0.1in;">
+        <span style="font-size:7.3pt; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:var(--accent); background:#E3EFEA; padding:0.025in 0.08in; border-radius:0.16em;">Trending</span>
+        <span style="font-size:8.8pt; color:var(--muted);">14-day horizon</span>
+      </div>
+      <div style="font-size:10pt; line-height:1.45; color:var(--body); margin-top:0.12in;"><b style="color:var(--ink);">Under-reaction.</b> Investors update slowly to confirmed moves, so trends persist — until buyers run out and chop sets in.</div>
+      <div style="font-size:9.3pt; line-height:1.45; color:var(--muted); margin-top:0.1in;"><b style="color:var(--body);">Signals</b> · momentum, open-interest and breadth — confirmation-seeking.</div>
+      <div style="margin-top:auto; padding-top:0.1in; font-size:8.1pt; color:var(--muted); font-style:italic;">Led 2021 &amp; 2024 ETF rally · Moskowitz et al. (2012); Liu et al. (2022)</div>
     </div>
-    <div class="col card amber" style="padding: 0.24in 0.26in;">
-      <b style="color: var(--amber);">CT — Contrarian</b>
-      <div class="body"><b>Over-reaction.</b> Forced sellers and euphoric chasers overshoot. Fades both.</div>
+    <div class="col card amber" style="padding: 0.18in 0.22in; justify-content: flex-start;">
+      <b style="color: var(--amber); font-size: 13pt;">CT — Contrarian</b>
+      <div style="margin-top:0.06in; display:flex; align-items:center; gap:0.1in;">
+        <span style="font-size:7.3pt; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:var(--amber); background:#F5ECDA; padding:0.025in 0.08in; border-radius:0.16em;">Stress · Chop</span>
+        <span style="font-size:8.8pt; color:var(--muted);">21-day horizon</span>
+      </div>
+      <div style="font-size:10pt; line-height:1.45; color:var(--body); margin-top:0.12in;"><b style="color:var(--ink);">Over-reaction.</b> Forced sellers and euphoric chasers push price past fair value; fades both extremes as they turn.</div>
+      <div style="font-size:9.3pt; line-height:1.45; color:var(--muted); margin-top:0.1in;"><b style="color:var(--body);">Signals</b> · valuation, funding, liquidations and implied fear.</div>
+      <div style="margin-top:auto; padding-top:0.1in; font-size:8.1pt; color:var(--muted); font-style:italic;">Led Mar 2020, LUNA, FTX · De Bondt &amp; Thaler (1985)</div>
     </div>
-    <div class="col card fc" style="padding: 0.24in 0.26in;">
-      <b style="color: var(--fc);">FC — Carry</b>
-      <div class="body"><b>Paying for optimism.</b> Leveraged longs pay funding; the book collects it with no directional view.</div>
+    <div class="col card fc" style="padding: 0.18in 0.22in; justify-content: flex-start;">
+      <b style="color: var(--fc); font-size: 13pt;">FC — Carry</b>
+      <div style="margin-top:0.06in; display:flex; align-items:center; gap:0.1in;">
+        <span style="font-size:7.3pt; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:var(--fc); background:#EFE6F4; padding:0.025in 0.08in; border-radius:0.16em;">All states</span>
+        <span style="font-size:8.8pt; color:var(--muted);">7-day horizon</span>
+      </div>
+      <div style="font-size:10pt; line-height:1.45; color:var(--body); margin-top:0.12in;"><b style="color:var(--ink);">Structural carry.</b> Leveraged longs pay funding on ~9 days in 10; harvested with no directional view.</div>
+      <div style="font-size:9.3pt; line-height:1.45; color:var(--muted); margin-top:0.1in;"><b style="color:var(--body);">Signals</b> · the cross-section of funding — richest, steadiest payers.</div>
+      <div style="margin-top:auto; padding-top:0.1in; font-size:8.1pt; color:var(--muted); font-style:italic;">Full weight in chop · Koijen et al. (2018)</div>
     </div>
   </div>
-  <div class="rulebar" style="margin-bottom: 0.26in;"><b>Measured, not assumed:</b> average pairwise signal correlation ≈ <b>0.10</b> — genuine diversification.</div>
-  <div class="cols">
-    <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Trends persist</b> · <b>extremes reverse</b> · <b>funding is harvestable carry</b><br><span>Momentum — Moskowitz, Ooi &amp; Pedersen 2012 (crypto: Liu, Tsyvinski &amp; Wu 2022). Reversal — De Bondt &amp; Thaler 1985. Carry — Koijen et al. 2018. Full list in references.</span></div></div>
-    <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Regime-dependence</b> · <b>weak-signal breadth</b> · <b>overfitting controls</b><br><span>Regime-dependence — Kogan et al. 2024. Sharpe ≈ IC × √breadth — Grinold 1989. Overfitting controls (CPCV, walk-forward) — López de Prado 2018.</span></div></div>
+  <div class="rulebar" style="margin-bottom: 0.16in; padding: 0.15in 0.24in; font-size: 10.8pt; line-height: 1.48;"><b>The edge is the architecture, not the signals.</b> Each edge fires in a different regime, so the books come out nearly uncorrelated — and the combination earns a return that <b>diversifies crypto rather than tracking it</b>. None of the edges is new; the contribution is routing authority to the regime that favors it. A diversifier <i>by construction</i> — not a Sharpe-beating anomaly.</div>
+  <div style="display:flex; align-items:center;">
+    <div style="flex:1; text-align:center;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--accent); line-height:1;">≈ 0.05</div>
+      <div style="font-size:8.3pt; color:var(--muted); margin-top:0.05in; line-height:1.28;">IC per edge · <b style="color:var(--body);">weak alone</b></div>
+    </div>
+    <div style="width:1px; height:0.5in; background:var(--grid);"></div>
+    <div style="flex:1; text-align:center;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--accent); line-height:1;">≈ 0.10</div>
+      <div style="font-size:8.3pt; color:var(--muted); margin-top:0.05in; line-height:1.28;">ρ between books · <b style="color:var(--body);">orthogonal</b></div>
+    </div>
+    <div style="width:1px; height:0.5in; background:var(--grid);"></div>
+    <div style="flex:1; text-align:center;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--accent); line-height:1;">≈ 936</div>
+      <div style="font-size:8.3pt; color:var(--muted); margin-top:0.05in; line-height:1.28;">weekly bets / yr · <b style="color:var(--body);">breadth</b></div>
+    </div>
+    <div style="width:1px; height:0.5in; background:var(--grid);"></div>
+    <div style="flex:1; text-align:center;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--accent); line-height:1;">≈ 0</div>
+      <div style="font-size:8.3pt; color:var(--muted); margin-top:0.05in; line-height:1.28;">β to BTC &amp; S&amp;P · <b style="color:var(--body);">diversifier</b></div>
+    </div>
   </div>
   <div class="footer">PRISM · 2</div>
 </section>
 <!-- ================================== 12b · GROUNDED IN THE LITERATURE -->
 
+<!-- ===================================================== 4 · SIGNAL CONSTRUCTION -->
+<section class="slide">
+  <div class="crumb"><span>DATA</span><span class="on">BOOKS</span><span>REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
+  <div class="hdr">
+    <div class="kicker">01 · STRATEGY · SIGNAL CONSTRUCTION</div>
+    <h1 class="t">Inside the books: how each signal is built</h1>
+    <div class="context">Every signal is z-scored then tanh-squashed to [−1, +1]; long-side priors and cross-sectional ranks as noted · full formulas in the appendix</div>
+  </div>
+  <div class="cols" style="height: 3.95in; align-items: stretch;">
+    <div class="col card" style="justify-content: flex-start; padding: 0.19in 0.24in;">
+      <b style="color:var(--accent); font-size:12.5pt;">TF — Trend</b>
+      <ul class="blist" style="margin-top:0.12in; font-size:9.7pt; line-height:1.4; color:var(--body);">
+        <li><b style="color:var(--ink);">TSMOM (7 &amp; 21-day)</b> — z-scored log-return momentum, 2× long-side prior</li>
+        <li><b style="color:var(--ink);">OI momentum</b> — 14-day open-interest change; new money confirming the move</li>
+        <li><b style="color:var(--ink);">Breadth × sign</b> — share of universe above its 50-day MA, signed by own trend</li>
+        <li><b style="color:var(--ink);">BTC lead–lag</b> — bitcoin's 7-day return propagated to the alts it leads</li>
+      </ul>
+      <div style="margin-top:auto; padding-top:0.1in; font-size:8.3pt; color:var(--muted); font-style:italic;">+ vol-dispersion scaling · copper/gold &amp; credit macro tilt (0.05 prior)</div>
+    </div>
+    <div class="col card amber" style="justify-content: flex-start; padding: 0.19in 0.24in;">
+      <b style="color:var(--amber); font-size:12.5pt;">CT — Contrarian</b>
+      <ul class="blist" style="margin-top:0.12in; font-size:9.7pt; line-height:1.4; color:var(--body);">
+        <li><b style="color:var(--ink);">MVRV stretch</b> — market-to-realized-value z, frac-differenced (504d), transition-gated · BTC/ETH</li>
+        <li><b style="color:var(--ink);">Funding extreme</b> — 14-day mean funding z, inverted; fades crowded leverage</li>
+        <li><b style="color:var(--ink);">Liquidation cascade</b> — long-minus-short liquidation imbalance, z-scored</li>
+        <li><b style="color:var(--ink);">DVOL fear</b> — implied-vol z, inverted; fear marks bottoms · BTC/ETH</li>
+      </ul>
+      <div style="margin-top:auto; padding-top:0.1in; font-size:8.3pt; color:var(--muted); font-style:italic;">+ cross-sectional funding divergence · macro-stress (VIX + DXY) momentum</div>
+    </div>
+    <div class="col card fc" style="justify-content: flex-start; padding: 0.19in 0.24in;">
+      <b style="color:var(--fc); font-size:12.5pt;">FC — Carry</b>
+      <ul class="blist" style="margin-top:0.12in; font-size:9.7pt; line-height:1.4; color:var(--body);">
+        <li><b style="color:var(--ink);">Relative funding</b> — cross-sectional rank of −funding; richest payers vs peers</li>
+        <li><b style="color:var(--ink);">Funding momentum</b> — 4-week funding change, cross-sectionally ranked</li>
+        <li><b style="color:var(--ink);">Funding persistence</b> — fraction of days funding keeps its sign (income, not noise)</li>
+        <li><b style="color:var(--ink);">Funding stability</b> — inverse funding volatility; prefer steady payers</li>
+      </ul>
+      <div style="margin-top:auto; padding-top:0.1in; font-size:8.3pt; color:var(--muted); font-style:italic;">+ variance risk premium (DVOL − realized vol) · BTC/ETH</div>
+    </div>
+  </div>
+  <div class="rulebar" style="margin-top:0.22in; font-size:10.3pt; line-height:1.5;"><b>Two disciplines keep the set honest.</b> <b style="color:var(--accent);">Orthogonality gate</b> — any new signal whose rolling-IC correlation exceeds <b>0.70</b> with an existing one is rejected. <b style="color:var(--accent);">Data integrity</b> — signals lacking ≥ 1 year of history (options skew, dealer gamma) are wired but inactive, never run on degraded data.</div>
+  <div class="footer">PRISM · 3</div>
+</section>
 <!-- ============================================ 4 · SYSTEM MAP + DATA (merged) -->
 <section class="slide">
-  <div class="crumb"><span class="on">DATA</span><span>BOOKS</span><span>REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
   <div class="hdr">
-    <div class="kicker">01 · STRATEGY · SYSTEM ARCHITECTURE</div>
+    <div class="kicker">01 · STRATEGY · END-TO-END WORKFLOW</div>
     <h1 class="t">The system, end to end</h1>
-    <div class="context">Data lake → weekly weights · five strictly-causal stages</div>
+    <div class="context">How point-in-time data becomes a weekly position — each book proposes, the regime sets authority, sizing converts conviction to risk</div>
   </div>
-  <div class="syspipe">
+  <div class="syspipe" style="height: 4.5in; margin-top: 0.5in;">
     <div class="spstage">
       <div class="spk">DATA</div>
       <div class="spnode">18 assets · daily bars<div class="sub">point-in-time · 5 data families<br>price · derivatives · on-chain · options · macro</div></div>
@@ -363,54 +442,6 @@
       <div class="spnode out">Weekly target<br>weights<div class="sub">net ≈ 0 · gross ≤ 2×</div></div>
     </div>
   </div>
-  <div class="rulebar" style="margin-top: 0.3in;"><b>One invariant — strict causality:</b> point-in-time universe · gaps excluded, not filled · research rail never feeds the live path.</div>
-  <div class="footer">PRISM · 3</div>
-</section>
-
-<!-- ================================================= 6 · THE THREE BOOKS -->
-<section class="slide roomy-rows books6">
-  <div class="crumb"><span>DATA</span><span class="on">BOOKS</span><span>REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
-  <div class="hdr">
-    <div class="kicker">01 · STRATEGY · THE THREE BOOKS</div>
-    <h1 class="t">The three books: signals, horizon, and lead regime</h1>
-    <div class="context">One edge per book · own signals, horizon, and winning regime</div>
-  </div>
-  <div class="cols" style="height: 4.35in; align-items: stretch;">
-    <div class="col card">
-      <b style="color: var(--accent);">TF — Trend <span style="font-weight:400;color:var(--muted);">· 14-day horizon</span></b>
-      <div class="body"><b>What's moving keeps moving, once confirmed.</b>
-        <ul class="blist">
-          <li>7- and 21-day momentum (TSMOM)</li>
-          <li>14-day open-interest change</li>
-          <li>50-day breadth · BTC 7-day lead on alts</li>
-        </ul>
-        <div style="margin-top: 0.13in;"><b>Leads <span style="color: var(--accent);">trending</span>:</b> 2021, 2024 ETF rally.</div>
-      </div>
-    </div>
-    <div class="col card amber">
-      <b style="color: var(--amber);">CT — Contrarian <span style="font-weight:400;color:var(--muted);">· 21-day horizon</span></b>
-      <div class="body"><b>Panic and euphoria overshoot — fade extremes as they turn.</b>
-        <ul class="blist">
-          <li>MVRV valuation (504-day) stretched</li>
-          <li>Funding at panic levels · liquidation cascades</li>
-          <li>Options-implied fear (DVOL) extremes</li>
-        </ul>
-        <div style="margin-top: 0.13in;"><b>Leads <span style="color: var(--stress);">stress</span> &amp; <span style="color: var(--amber);">choppy</span>:</b> Mar 2020, LUNA, FTX.</div>
-      </div>
-    </div>
-    <div class="col card fc">
-      <b style="color: var(--fc);">FC — Carry <span style="font-weight:400;color:var(--muted);">· 7-day horizon</span></b>
-      <div class="body"><b>Collect the leverage fee where it's richest and steadiest.</b>
-        <ul class="blist">
-          <li>Funding rich <i>relative to peers</i></li>
-          <li>4-week funding momentum</li>
-          <li>Variance risk premium</li>
-        </ul>
-        <div style="margin-top: 0.13in;"><b>Leads all states:</b> full weight in <span style="color: var(--amber);">choppy</span>.</div>
-      </div>
-    </div>
-  </div>
-  <div class="rulebar" style="margin-top: 0.3in;"><b>Books map to states:</b> each book's weight rises in the regime it exploits — next slide quantifies it.</div>
   <div class="footer">PRISM · 4</div>
 </section>
 <!-- =========================================================== 7 · REGIME -->
