@@ -634,49 +634,64 @@
 </section>
 <!-- ================================================= 19b · THE BUILD -->
 <!-- =============================================== WHAT'S NEXT · RESEARCH ROADMAP -->
-<section class="slide">
+<section class="slide roomy-rows">
   <div class="hdr">
-    <div class="kicker">05 · CLOSE · WHAT'S NEXT</div>
-    <h1 class="t">From a proven edge to a robust one</h1>
-    <div class="context">Next phase: capital efficiency and cross-regime consistency</div>
+    <div class="kicker">05 · CLOSE · ML ENHANCEMENT</div>
+    <h1 class="t">An ML enhancement layer: systematic evaluation</h1>
+    <div class="context">Evaluated end to end, net of cost, on a nested walk-forward — does a learned layer add to the books?</div>
   </div>
   <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.24in; margin-top: 0.18in;">
     <div class="col">
-      <div class="subkick" style="color: var(--pos); margin-bottom: 0.13in;">✓ DONE</div>
-      <div class="card pos" style="margin-bottom: 0.16in; padding: 0.15in 0.18in;">
-        <b>Data foundation</b>
-        <div class="body" style="font-size: 10.5pt; line-height: 1.42;">Binance 5-min lake → daily SQLite. Empirical size-aware cost model (fee + spread + Almgren impact). Capacity floor ~$12MM.</div>
-      </div>
-      <div class="card pos" style="padding: 0.15in 0.18in;">
-        <b>ML Phase 1 — signals confirmed real</b>
-        <div class="body" style="font-size: 10.5pt; line-height: 1.42;">Elastic net, LASSO, PLS, XGBoost, causal walk-forward, net-of-cost gate. All null — signals earn structurally, not from a curve fit.</div>
+      <div class="accent-row"><b>Feature creation &amp; selection</b><br><span>374-feature daily pool — price, funding, on-chain, 5-minute microstructure — narrowed by a causal per-fold ICIR filter.</span></div>
+      <div class="accent-row" style="margin-top:0.16in;"><b>Model &amp; target</b><br><span>Ridge vs gradient-boosting vs elastic-net; vol-scaled forward-return vs triple-barrier target. Ridge on the vol-scaled target was strongest.</span></div>
+    </div>
+    <div class="col">
+      <div class="accent-row"><b>Sizing &amp; optimisation</b><br><span>Cost-aware convex sizing and regime-conditioned exposure, run through the production size-aware cost model.</span></div>
+      <div class="accent-row" style="margin-top:0.16in;"><b>AFML methods</b><br><span>Meta-labeling and triple-barrier labeling, each gated net-of-cost against a placebo.</span></div>
+    </div>
+    <div class="col">
+      <div class="accent-row" style="border-left-color: var(--pos);"><b>Conclusion</b><br><span>The structural alpha resides in the books. A learned layer functions as a near-orthogonal diversifier, not a replacement.</span></div>
+      <div class="accent-row" style="margin-top:0.16in; border-left-color: var(--pos);"><b>Evidence</b><br><span>Best configuration (regime-augmented, IC-filtered ridge): net OOS Sharpe 0.64 vs the books' 0.74 — identical basis (1,764 days, net of cost at $25k, nested walk-forward).</span></div>
+    </div>
+  </div>
+  <div class="footer">PRISM · 15</div>
+</section>
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">05 · CLOSE · ML ENHANCEMENT</div>
+    <h1 class="t">A learned layer as a near-orthogonal, regime-routed diversifier</h1>
+    <div class="context">Net OOS Sharpe by BTC regime — the books are all-weather, the ML sleeve is fair-weather, the regime-routed blend is positive in both</div>
+  </div>
+  <div class="fig" style="height: 3.95in;"><img src="figures/f_ml_regime_blend.png"></div>
+  <div class="cols" style="margin-top: 0.14in;">
+    <div class="col"><div class="accent-row"><b>Orthogonal, and real</b><br><span>ML–books return correlation ρ ≈ 0.02 over the out-of-sample period. A shuffled-noise overlay degrades the blend (Sharpe ≈ 0.30), so the diversification is signal, not a sizing artefact.</span></div></div>
+    <div class="col"><div class="accent-row"><b>Routed by regime</b><br><span>Sleeve weight is set by the HMM posterior — favoured in trend, reduced in stress (fixed 0.75 / 0.50 / 0.25 schedule, not optimised) — the same regime-authority principle the books use. It exceeds a regime-shuffle placebo (0.86).</span></div></div>
+    <div class="col"><div class="accent-row" style="border-left-color: var(--amber);"><b>Bound, stated</b><br><span>A single out-of-sample path with wide confidence bounds; the magnitude is for the forward test to establish. The orthogonality itself is placebo-validated.</span></div></div>
+  </div>
+  <div class="footer">PRISM · 16</div>
+</section>
+<section class="slide roomy-rows">
+  <div class="hdr">
+    <div class="kicker">05 · CLOSE · NEXT STEPS</div>
+    <h1 class="t">Next steps</h1>
+    <div class="context">A live gate, then the one information lever not yet pulled</div>
+  </div>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.3in; margin-top: 0.24in;">
+    <div class="col">
+      <div class="card pos" style="padding: 0.2in 0.22in;">
+        <b>1 · Paper forward test</b>
+        <div class="body" style="font-size: 11pt; line-height: 1.5;">The predetermined gate before any capital — the books and the regime-routed blend evaluated live on unseen data. An out-of-sample backtest is necessary but not sufficient.</div>
       </div>
     </div>
     <div class="col">
-      <div class="subkick" style="color: var(--amber); margin-bottom: 0.13in;">→ IN PROGRESS</div>
-      <div class="card amber" style="padding: 0.15in 0.18in;">
-        <b>ML Phase 2 — new feature families</b>
-        <div class="body" style="font-size: 10.5pt; line-height: 1.42;">Microstructure, on-chain flows, stablecoin supply, crypto macro — one family at a time, each through a net-of-cost gate. Seed pool (21) near-null; full 270-feature pool runs next.</div>
-      </div>
-    </div>
-    <div class="col">
-      <div class="subkick" style="margin-bottom: 0.13in;">ROADMAP · SET ASIDE</div>
-      <div class="card" style="margin-bottom: 0.15in; padding: 0.15in 0.18in;">
-        <b>Cost-aware optimization</b>
-        <div class="body" style="font-size: 10.5pt; line-height: 1.42;">Convex sizing with explicit trade-cost penalty — top lever to cut ~15× turnover.</div>
-      </div>
-      <div class="card" style="margin-bottom: 0.15in; padding: 0.15in 0.18in;">
-        <b>Factor neutralization</b>
-        <div class="body" style="font-size: 10.5pt; line-height: 1.42;">Residualize against crypto risk factors — tighter cross-regime consistency.</div>
-      </div>
-      <div class="card neg" style="padding: 0.13in 0.18in;">
-        <b style="font-size: 10.5pt;">Vol/regime enhancements — tested, set aside</b>
-        <div class="body" style="font-size: 10pt; line-height: 1.38;">6 levers evaluated — all null or noise-band. Alpha is not in the vol/regime layer.</div>
+      <div class="card amber" style="padding: 0.2in 0.22in;">
+        <b>2 · Options / implied-volatility data</b>
+        <div class="body" style="font-size: 11pt; line-height: 1.5;">Deribit skew and term structure — forward-looking downside-risk signals the current feature set lacks. They target the regime where the diversifier is weakest: downside transitions.</div>
       </div>
     </div>
   </div>
-  <div style="margin-top: 0.2in; text-align: center; font-size: 11pt; color: var(--muted);">Next step: a paper forward test — the gate before any real capital.<br><b>Drew Verzino · drew.verzino@gmail.com</b></div>
-  <div class="footer">PRISM · 15</div>
+  <div style="margin-top: 0.34in; text-align: center; font-size: 11pt; color: var(--muted);"><b>Drew Verzino · drew.verzino@gmail.com</b></div>
+  <div class="footer">PRISM · 17</div>
 </section>
 <!-- =============================================== 19 · PLATFORM + CLOSE -->
 <!-- ========================================================== 20 · APPENDIX -->
@@ -687,7 +702,7 @@
     <div style="font-size: 14pt; color: var(--ice); margin-top: 0.3in;">
       Research process — the documented search<br>A1 Causality audit · A2 Exposure mechanics · A3–A5 The books in full<br>A6 The math · A7 How the regime weights are set · A8 References</div>
   </div>
-  <div class="footer">PRISM · 16</div>
+  <div class="footer">PRISM · 18</div>
 </section>
 <!-- ================================================ 12 · RESEARCH PROCESS -->
 <section class="slide roomy-rows">
@@ -702,7 +717,7 @@
     <div class="col"><div class="accent-row"><b>11 signals cut by the evidence</b><br><span>Built, tested, removed — each with a logged rationale.</span></div></div>
     <div class="col"><div class="accent-row" style="border-left-color: var(--pos);"><b>Disciplined trial accounting</b><br><span>Search breadth documented; parameter count known, not hidden.</span></div></div>
   </div>
-  <div class="footer">PRISM · 17</div>
+  <div class="footer">PRISM · 19</div>
 </section>
 <!-- ======================================================== 21 · A1 LEAK -->
 <section class="slide">
@@ -726,7 +741,7 @@
       <div class="body"><b>Every component verified causal</b> — maximum difference of zero. Walk-forward is the standing backstop against any residual leak.</div>
     </div>
   </div>
-  <div class="footer">PRISM · 18</div>
+  <div class="footer">PRISM · 20</div>
 </section>
 <!-- ===================================================== 24 · A4 EXPOSURE -->
 <section class="slide">
@@ -736,7 +751,7 @@
     <div class="context">Gross (blue) vs net (dark), regime shaded · gross caps at 2.00×, de-risks into stress</div>
   </div>
   <div class="fig" style="height: 4.62in;"><img src="figures/f11_exposure.png"></div>
-  <div class="footer">PRISM · 19</div>
+  <div class="footer">PRISM · 21</div>
 </section>
 <!-- ===================================================== 25 · A5 TREND BOOK -->
 <!-- ====================================== APPENDIX · SIGNAL-LEVEL IC (moved) -->
@@ -747,7 +762,7 @@
     <div class="context">Each learner weak (|IC| ≈ 0.05); breadth (≈ 936 bets) compounds them — realized IS Sharpe 0.80</div>
   </div>
   <div class="fig full"><img src="figures/f13_signal_stats.png"></div>
-  <div class="footer">PRISM · 20</div>
+  <div class="footer">PRISM · 22</div>
 </section>
 <!-- ===================================== APPENDIX · DESK DIAGNOSTICS (moved) -->
 <section class="slide roomy-rows">
@@ -767,7 +782,7 @@
     </div>
   </div>
   <div class="rulebar" style="margin-top: 0.22in;"><b>Bottom line:</b> all checks present in full, trading cost inside every number.</div>
-  <div class="footer">PRISM · 21</div>
+  <div class="footer">PRISM · 23</div>
 </section>
 <!-- =========================================================== A3 · TREND BOOK -->
 <section class="slide">
@@ -790,7 +805,7 @@
     <tr><td>Credit spread</td><td>HY OAS composite, inverted — 0.05 tilt</td><td>Tightening credit = risk-on tailwind (S32 macro tilt)</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> TSMOM-slow 63d (overlaps cycle), XSMOM 21d (correlation, no IC).</div>
-  <div class="footer">PRISM · 22</div>
+  <div class="footer">PRISM · 24</div>
 </section>
 <!-- ============================================== 26 · A6 CONTRARIAN BOOK -->
 <section class="slide">
@@ -811,7 +826,7 @@
     <tr><td>Put/call OI</td><td>\( z(\text{put OI} / \text{call OI}) \) — BTC/ETH</td><td>Put-heavy open interest = hedged panic · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> Fear &amp; Greed (IC −0.11), OI percentile (anti-predictive in bulls), variance ratio (suspicious-IC).</div>
-  <div class="footer">PRISM · 23</div>
+  <div class="footer">PRISM · 25</div>
 </section>
 <!-- =================================================== 27 · A7 CARRY BOOK -->
 <section class="slide">
@@ -830,7 +845,7 @@
     <tr><td>IV term structure</td><td>\( -z(\text{near IV} - \text{far IV}) \) — BTC/ETH</td><td>Inverted vol curves mark stress · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> absolute funding carry (IC −0.04, redundant), OI-carry (anti-predictive), CME basis (negative IC).</div>
-  <div class="footer">PRISM · 24</div>
+  <div class="footer">PRISM · 26</div>
 </section>
 <!-- ========================================================= 28 · A8 MATH -->
 <section class="slide">
@@ -855,7 +870,7 @@
     $$ s \;=\; \tanh(z/2) \qquad\qquad \text{Sharpe ceiling} \;\approx\; IC\sqrt{BR} $$
     <div class="mathnote">Fundamental Law ceiling: IC 0.05 × √936 (18 assets) ≈ 1.5.</div>
   </div>
-  <div class="footer">PRISM · 25</div>
+  <div class="footer">PRISM · 27</div>
 </section>
 <!-- ============================================ A9 · REGIME AUTHORITY -->
 <section class="slide">
@@ -887,7 +902,7 @@
     </div>
   </div>
   <div class="rulebar" style="margin-top: 0.12in; font-size:10pt;"><b>The fitted variant loses out of sample:</b> a causal per-regime IC allocation flipped walk-forward +0.66 → negative, −2.60 fold collapse in 2023. The locked M stays.</div>
-  <div class="footer">PRISM · 26</div>
+  <div class="footer">PRISM · 28</div>
 </section>
 <!-- ================================================= A10 · REFERENCES -->
 <!-- ===================================== APPENDIX (moved: move-17-character) -->
@@ -900,7 +915,7 @@
   </div>
   <div class="fig" style="height: 4.68in;"><img src="figures/f09_alpha_character.png"></div>
   <div class="glossary"><b>BTC beta near zero every year</b> (|β| ≤ 0.13) · negative down-capture · a diversifier, not a bull-market vehicle.</div>
-  <div class="footer">PRISM · 27</div>
+  <div class="footer">PRISM · 29</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-18-statistics) -->
 <section class="slide">
@@ -927,7 +942,7 @@
       </table>
     </div>
   </div>
-  <div class="footer">PRISM · 28</div>
+  <div class="footer">PRISM · 30</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-24-factor) -->
 <!-- ============================== APPENDIX · FACTOR DECOMPOSITION (moved) -->
@@ -946,7 +961,7 @@
       <div class="accent-row"><b>Orthogonal to crypto's own market</b><br><span>Top PCA factor = 66% of panel variance, 0.2% of PRISM's — ~99.8% idiosyncratic.</span></div>
     </div>
   </div>
-  <div class="footer">PRISM · 29</div>
+  <div class="footer">PRISM · 31</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-25-conditional) -->
 <!-- ============================== APPENDIX · MACRO-CONDITIONAL PERFORMANCE -->
@@ -957,7 +972,7 @@
     <div class="context">Weekly Sharpe by macro regime — equity-vol, dollar, recession, real yields</div>
   </div>
   <div class="fig" style="height: 4.5in;"><img src="figures/f21_conditional_performance.png"></div>
-  <div class="footer">PRISM · 30</div>
+  <div class="footer">PRISM · 32</div>
 </section>
 <section class="slide">
   <div class="hdr">
@@ -1011,7 +1026,7 @@
     <div class="ref">Harvey, C. R., Liu, Y. &amp; Zhu, H. (2016). … and the cross-section of expected returns. <i>Review of Financial Studies</i>.</div>
     <div class="ref">Politis, D. N. &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association</i>.</div>
   </div>
-  <div class="footer">PRISM · 31</div>
+  <div class="footer">PRISM · 33</div>
 </section>
 <!-- =============================================== APPENDIX A9 · RESEARCH PROGRAM -->
 <section class="slide roomy-rows">
@@ -1065,7 +1080,7 @@
       <td>Alpha is not in the vol/regime layer at the current feature set</td>
     </tr>
   </table>
-  <div class="footer">PRISM · 32</div>
+  <div class="footer">PRISM · 34</div>
 </section>
 <!-- =============================================== APPENDIX A10 · PER-BOOK ML -->
 <section class="slide roomy-rows">
@@ -1096,7 +1111,7 @@
       </div>
     </div>
   </div>
-  <div class="footer">PRISM · 33</div>
+  <div class="footer">PRISM · 35</div>
 </section>
 <!-- =============================================== APPENDIX A11 · REGIME ENGINE -->
 <section class="slide roomy-rows">
@@ -1126,7 +1141,7 @@
       <div class="rulebar" style="margin-top:0.16in; font-size:10pt;"><b>Finding:</b> strongest lever (microstructure) adds +0.023 WFCV — inside the noise band. Alpha is not in the vol/regime layer at this feature set.</div>
     </div>
   </div>
-  <div class="footer">PRISM · 34</div>
+  <div class="footer">PRISM · 36</div>
 </section>
 
 <script>
