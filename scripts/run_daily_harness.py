@@ -13,11 +13,15 @@ horizon.
 from __future__ import annotations
 
 import argparse
+import sys
+from pathlib import Path
 
-from src.config import DB_PATH, DEFAULT_SYMBOLS
-from src.data.features import FeatureStore
-from src.data.store import DataStore
-from src.signals.ml.daily_harness.runner import run_daily_harness
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.config import DB_PATH, DEFAULT_SYMBOLS  # noqa: E402
+from src.data.features import FeatureStore  # noqa: E402
+from src.data.store import DataStore  # noqa: E402
+from src.signals.ml.daily_harness.runner import run_daily_harness  # noqa: E402
 
 
 def main() -> None:

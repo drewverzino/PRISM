@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import logging
+import sys
+from pathlib import Path
 
-from src.data.lake.intraday_features import build_intraday_daily
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.data.lake.intraday_features import build_intraday_daily  # noqa: E402
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
