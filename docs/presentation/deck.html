@@ -127,7 +127,7 @@
   .mb6 .mathnote { font-size: 8.7pt; margin-top: 0.045in; line-height: 1.32; }
   .mathnote { font-size: 9.5pt; color: var(--muted); margin-top: 0.07in; line-height: 1.4; }
   .mlcell { padding: 0.11in 0.2in 0.12in; margin-bottom: 0; }
-  .mlcell .katex { font-size: 0.95em; }
+  .mlcell .katex { font-size: 1.05em; }
   .mlcell .subkick { margin-bottom: 0.05in; font-size: 8.4pt; letter-spacing: 0.07em; }
   .mlcell .mathnote { font-size: 8.2pt; margin-top: 0.055in; line-height: 1.32; }
   .mlstep { color: var(--accent-light); font-weight: 800; margin-right: 0.05in; }
@@ -740,14 +740,14 @@
     <h1 class="t">A learned layer: an orthogonal, regime-routed convexity arm</h1>
     <div class="context">Designed to do what the books can't — concentrate where ML has edge, defer to the all-weather books elsewhere</div>
   </div>
-  <div class="subkick" style="margin-top:0.24in; margin-bottom:0.1in;">Why a learned layer — and why route it by regime</div>
+  <div class="subkick" style="margin-top:0.18in; margin-bottom:0.09in;">Why a learned layer — and why route it by regime</div>
   <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.3in; font-size:9.6pt; color:var(--body); line-height:1.42;">
     <div><b style="color:var(--ink);">Books are hand-specified, and few.</b> Three books, fixed signals, hand-set regime weights. A learned layer fits a <i>data-driven</i> combination across a 374-feature causal pool — structure the books never encode.</div>
     <div><b style="color:var(--ink);">Built to diversify, not duplicate.</b> We model the market-neutral residual, so the sleeve earns <i>only</i> by being orthogonal — ρ ≈ 0.02 to the books, placebo-checked.</div>
     <div><b style="color:var(--ink);">Earn only where it works.</b> ML edge is fair-weather — real in trend, thin in stress. Routing it by the regime posterior makes it <b style="color:var(--accent);">convex</b>: upside when it has edge, out of the way when it doesn't.</div>
   </div>
   <div class="subkick" style="margin-top:0.14in; margin-bottom:0.04in;">The setup, formally — four stages <span style="font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0;">· everything net of cost on a 5-fold nested, purged walk-forward</span></div>
-  <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.13in 0.34in; margin-top:0.1in;">
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.1in 0.34in; margin-top:0.09in;">
     <div class="mathblock mb6 mlcell">
       <div class="subkick"><span class="mlstep">①</span>What we model — the target</div>
       $$ y_{i,t} \;=\; \frac{r_{i,\,t\to t+1}}{\hat\sigma_{i,t}} \;-\; \frac{1}{N}\sum_{j}\frac{r_{j,\,t\to t+1}}{\hat\sigma_{j,t}} $$
