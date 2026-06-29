@@ -19,10 +19,12 @@ ROOT = Path(__file__).resolve().parents[2]
 STATS = ROOT / "analysis" / "ic_dispersion" / "factor_stats.json"
 OUT = ROOT / "docs" / "presentation" / "figures" / "f22_crypto_factor.png"
 
-INK, ACCENT, MUTED, POS, GRID = "#1F2937", "#1A56DB", "#6B7280", "#0E9F6E", "#E5E7EB"
-ACCENT_LIGHT, BTC = "#93B4F5", "#F7931A"
+INK, ACCENT, MUTED, POS, GRID = "#EAEEF4", "#5B9DF0", "#8B94A2", "#46B98A", "#2E343E"
+ACCENT_LIGHT, BTC = "#9BC2F7", "#E0A84A"
+PAPER = "#121519"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 12, "text.color": INK,
                      "axes.edgecolor": GRID, "axes.labelcolor": INK,
+                     "figure.facecolor": PAPER, "axes.facecolor": PAPER,
                      "xtick.color": INK, "ytick.color": INK})
 
 
@@ -40,7 +42,7 @@ def main() -> None:
     labels = ["PC1\n(market)", "PC2", "PC3", "PC4–18\n(other)"]
     vals = [pc1, evr[1] * 100.0, evr[2] * 100.0, other]
     colors = [ACCENT, GRID, GRID, GRID]
-    bars = axA.bar(labels, vals, color=colors, edgecolor="white", width=0.7)
+    bars = axA.bar(labels, vals, color=colors, edgecolor=PAPER, width=0.7)
     for b, v in zip(bars, vals):
         axA.text(b.get_x() + b.get_width() / 2, v + 1.2, f"{v:.0f}%", ha="center",
                  va="bottom", fontsize=13, fontweight="bold",
@@ -56,7 +58,7 @@ def main() -> None:
 
     # ---- Panel B: market factor's share of variance — crypto vs PRISM ----
     b2 = axB.bar(["crypto\npanel", "PRISM"], [pc1, mkt_r2],
-                 color=[BTC, POS], edgecolor="white", width=0.62)
+                 color=[BTC, POS], edgecolor=PAPER, width=0.62)
     axB.text(0, pc1 + 1.2, f"{pc1:.0f}%", ha="center", va="bottom", fontsize=14,
              fontweight="bold", color=BTC)
     axB.text(1, mkt_r2 + 1.2, f"{mkt_r2:.1f}%", ha="center", va="bottom", fontsize=14,
@@ -72,7 +74,7 @@ def main() -> None:
 
     fig.tight_layout(rect=[0, 0.04, 1, 1])
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(OUT, dpi=150, bbox_inches="tight", facecolor="white")
+    fig.savefig(OUT, dpi=150, bbox_inches="tight", facecolor=PAPER)
     print("written:", OUT)
 
 

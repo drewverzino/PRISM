@@ -46,9 +46,9 @@ log = logging.getLogger("gen_turnover")
 
 OUT = ROOT / "docs" / "presentation" / "data"
 START = "2019-11-01"
-END = "2026-06-13"
+END = "2026-06-26"  # $1MM refresh 2026-06-28: match dump_results window
 
-# Identical to dump_results.COMBINED_E2_BV26 — keep in lockstep.
+# Identical to dump_results.COMBINED_E2_BV26 — keep in lockstep ($1MM realistic-spec headline).
 COMBINED_E2_BV26: dict = {
     "base_vol_target": 0.26,
     "regime_conditional_cusum": {"trending": 0.06, "choppy": 0.06, "stress": 0.08},
@@ -56,8 +56,7 @@ COMBINED_E2_BV26: dict = {
     "enable_cusum_gating": True,
     "enable_daily_mode": True,
     "enable_risk_manager": False,
-    "cost_drift_correction": True,  # WS-A 2026-06: buy-and-hold convention (deck headline)
-    "enable_fitted_authority": True, "authority_shrinkage": 0.85,  # WS-B: regularized fitted regime authority (deployed)
+    "cost_model": "empirical", "cost_nav": 1_000_000, "participation_cap": 0.10,
 }
 
 REGIME_NAMES = {0: "trending", 1: "choppy", 2: "stress"}

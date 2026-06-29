@@ -1,65 +1,47 @@
 {
-  "base_costs_bps": {
-    "BTC": 10.0,
-    "ETH": 10.0,
-    "SOL": 25.0,
-    "AVAX": 25.0,
-    "LINK": 40.0,
-    "XRP": 40.0,
-    "DOT": 40.0,
-    "DOGE": 40.0,
-    "LTC": 40.0,
-    "ADA": 40.0,
-    "BCH": 40.0,
-    "UNI": 50.0,
-    "NEAR": 50.0,
-    "RUNE": 60.0,
-    "ICP": 60.0,
-    "AAVE": 40.0,
-    "FIL": 50.0,
-    "INJ": 60.0
-  },
+  "x_axis": "aum_cost_nav",
   "sweep": {
-    "1.0x": {
-      "sharpe_weekly_ann": 1.062769130448538,
-      "cagr": 0.2413266972403827,
-      "realized_vol_ann": 0.22772587695841245,
-      "n_weekly_obs": 330,
+    "gross": {
+      "sharpe_weekly_ann": 1.027552298878424,
+      "cagr": 0.2866552935415583,
+      "realized_vol_ann": 0.32845149801707546,
+      "n_weekly_obs": 332,
       "period_start": "2020-02-09",
-      "period_end": "2026-05-31",
-      "max_drawdown": -0.1672309033855157,
-      "calmar": 1.4430747688066645
+      "period_end": "2026-06-14",
+      "max_drawdown": -0.22528995472207933,
+      "calmar": 1.2723838215298149
     },
-    "0.0x": {
-      "sharpe_weekly_ann": 1.5744207522560127,
-      "cagr": 0.39685337788298036,
-      "realized_vol_ann": 0.22924964731608855,
-      "n_weekly_obs": 330,
+    "100000": {
+      "sharpe_weekly_ann": 0.8907921228744338,
+      "cagr": 0.22847866672683836,
+      "realized_vol_ann": 0.32511299768120383,
+      "n_weekly_obs": 332,
       "period_start": "2020-02-09",
-      "period_end": "2026-05-31",
-      "max_drawdown": -0.1642415407308894,
-      "calmar": 2.41627895182271
+      "period_end": "2026-06-14",
+      "max_drawdown": -0.24246603276447584,
+      "calmar": 0.9423120596391975
     },
-    "2.0x": {
-      "sharpe_weekly_ann": 0.5439578148444478,
-      "cagr": 0.10311647140592228,
-      "realized_vol_ann": 0.2272389420761557,
-      "n_weekly_obs": 330,
+    "1000000": {
+      "sharpe_weekly_ann": 0.8023194549680551,
+      "cagr": 0.19167986386581326,
+      "realized_vol_ann": 0.3195096479018795,
+      "n_weekly_obs": 332,
       "period_start": "2020-02-09",
-      "period_end": "2026-05-31",
-      "max_drawdown": -0.19441814893012635,
-      "calmar": 0.5303850076413505
+      "period_end": "2026-06-14",
+      "max_drawdown": -0.24982468559978754,
+      "calmar": 0.76725750061737
     },
-    "3.0x": {
-      "sharpe_weekly_ann": 0.025014775765639805,
-      "cagr": -0.019705326412224,
-      "realized_vol_ann": 0.22777354567415248,
-      "n_weekly_obs": 330,
+    "10000000": {
+      "sharpe_weekly_ann": 0.5940132372850799,
+      "cagr": 0.09255417367123853,
+      "realized_vol_ann": 0.23657042737739678,
+      "n_weekly_obs": 332,
       "period_start": "2020-02-09",
-      "period_end": "2026-05-31",
-      "max_drawdown": -0.4399561800333606,
-      "calmar": -0.044789293358101716
+      "period_end": "2026-06-14",
+      "max_drawdown": -0.2763143412171074,
+      "calmar": 0.33495971748537035
     }
   },
-  "note": "multiplier on per-asset round-trip cost (incl. fallback 20bps); funding carry on short legs unaffected by the multiplier"
+  "headline_nav": 1000000,
+  "note": "net Sharpe/CAGR vs AUM under the empirical size-aware cost model (impact ~ sqrt(cost_nav*|\u0394w|/ADV)); 'gross' = frictionless reference; idle-cash carry excluded (reporting overlay)."
 }

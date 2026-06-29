@@ -48,17 +48,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 log = logging.getLogger("dump_stats")
 
 OUT = ROOT / "docs" / "presentation" / "data"
-START, END = "2019-11-01", "2026-06-13"  # extended 2026-06-12: deck refresh (was 2026-01-01)
+START, END = "2019-11-01", "2026-06-26"  # $1MM refresh 2026-06-28: match dump_results window
 HORIZONS = [1, 5, 7, 14, 21, 28]
 N_TRIALS_DOCUMENTED = 200  # documented trial-count ceiling check (CLAUDE.md)
 
+# $1MM production headline config — keep in lockstep with dump_results.COMBINED_E2_BV26
+# (empirical size-aware cost @ $1MM, default regime routing). Reproduces strategy Sharpe 0.80.
 COMBINED_E2_BV26 = dict(
     base_vol_target=0.26,
     regime_conditional_cusum={"trending": 0.06, "choppy": 0.06, "stress": 0.08},
     max_rebal_interval_days=14, enable_cusum_gating=True,
     enable_daily_mode=True, enable_risk_manager=False,
-    cost_drift_correction=True,  # WS-A 2026-06: buy-and-hold convention (deck headline)
-    enable_fitted_authority=True, authority_shrinkage=0.85,  # WS-B: regularized fitted regime authority (deployed)
+    cost_model="empirical", cost_nav=1_000_000, participation_cap=0.10,
 )
 
 

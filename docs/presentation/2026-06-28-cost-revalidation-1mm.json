@@ -1,0 +1,223 @@
+[
+  {
+    "id": "C1mm_production",
+    "label": "PRODUCTION @ $1MM (Carver + empirical cost, default regime routing)",
+    "kw": {
+      "cost_model": "empirical",
+      "cost_nav": 1000000,
+      "participation_cap": 0.1
+    },
+    "strategy": {
+      "n_weeks": 332,
+      "sharpe": 0.7429603213234328,
+      "cagr": 0.19225411675025783,
+      "max_dd": -0.2361694636903554,
+      "calmar": 0.8140515447938032,
+      "total_ret": 2.0637248582460277
+    },
+    "period": [
+      "2020-02-09 00:00:00",
+      "2026-06-14 00:00:00"
+    ],
+    "btc_bh_sharpe": 0.7675131176424691,
+    "total_economic": {
+      "n_weeks": 333,
+      "sharpe": 0.9495778971261073,
+      "cagr": 0.2263286330867611,
+      "max_dd": -0.20089244185083222,
+      "calmar": 1.1266159692300217,
+      "total_ret": 2.6801893657738725
+    },
+    "idle_cash_rf_source": "real_FRED_DFF",
+    "idle_sharpe_uplift": 0.20661757580267448,
+    "idle_cagr_uplift": 0.03407451633650327,
+    "boot": {
+      "point": 0.7429603213421885,
+      "lo": -0.049763761263514776,
+      "hi": 1.3574871824787627,
+      "passed": false
+    },
+    "cpcv": {
+      "mean_sharpe": 0.6970766333081693,
+      "pct_positive": 0.8666666666666667,
+      "positive": 13,
+      "total": 15
+    },
+    "regime": {
+      "positive_cells": 2,
+      "eligible_cells": 4,
+      "passed": false
+    },
+    "wfcv": {
+      "n_folds": 5,
+      "folds_positive": 4,
+      "mean_fold_sharpe": 0.5794889132951738,
+      "pct_positive": 0.8,
+      "per_fold": [
+        {
+          "test": [
+            "2022-01-01",
+            "2022-12-31"
+          ],
+          "oos_sharpe": 0.8447537331506099,
+          "oos_cagr": 0.1441757609991976,
+          "oos_max_dd": -0.14797440377545146,
+          "btc_bh_sharpe": -1.2467268968523388
+        },
+        {
+          "test": [
+            "2023-01-01",
+            "2023-12-31"
+          ],
+          "oos_sharpe": 0.7040980486552744,
+          "oos_cagr": 0.11224276364761265,
+          "oos_max_dd": -0.1861113696895782,
+          "btc_bh_sharpe": 2.484800057887992
+        },
+        {
+          "test": [
+            "2024-01-01",
+            "2024-12-31"
+          ],
+          "oos_sharpe": 0.7466696739283144,
+          "oos_cagr": 0.13510624567221496,
+          "oos_max_dd": -0.19263496863760343,
+          "btc_bh_sharpe": 2.0532430252590963
+        },
+        {
+          "test": [
+            "2025-01-01",
+            "2025-12-31"
+          ],
+          "oos_sharpe": 0.7255445986693069,
+          "oos_cagr": 0.10802893771676025,
+          "oos_max_dd": -0.11989963753670951,
+          "btc_bh_sharpe": -0.34037371197093236
+        },
+        {
+          "test": [
+            "2026-01-01",
+            "2026-06-30"
+          ],
+          "oos_sharpe": -0.12362148792763641,
+          "oos_cagr": -0.026338258902178335,
+          "oos_max_dd": -0.06703229747225836,
+          "btc_bh_sharpe": -1.3816504916208394
+        }
+      ]
+    },
+    "elapsed_s": 78.4
+  },
+  {
+    "id": "C1mm_regimeopt",
+    "label": "REGIME-OPT @ $1MM (+ fitted authority + ICIR routing)",
+    "kw": {
+      "cost_model": "empirical",
+      "cost_nav": 1000000,
+      "participation_cap": 0.1,
+      "enable_fitted_authority": true,
+      "authority_shrinkage": 0.5,
+      "ic_routing": "icir"
+    },
+    "strategy": {
+      "n_weeks": 332,
+      "sharpe": 0.5986417816688213,
+      "cagr": 0.10837971910319832,
+      "max_dd": -0.36680176533616593,
+      "calmar": 0.29547218510213724,
+      "total_ret": 0.9254739096642326
+    },
+    "period": [
+      "2020-02-09 00:00:00",
+      "2026-06-14 00:00:00"
+    ],
+    "btc_bh_sharpe": 0.7675131176424691,
+    "total_economic": {
+      "n_weeks": 333,
+      "sharpe": 0.7286182690878008,
+      "cagr": 0.14106874252116852,
+      "max_dd": -0.3360783769267469,
+      "calmar": 0.41974953524581105,
+      "total_ret": 1.322792864672922
+    },
+    "idle_cash_rf_source": "real_FRED_DFF",
+    "idle_sharpe_uplift": 0.1299764874189795,
+    "idle_cagr_uplift": 0.0326890234179702,
+    "boot": {
+      "point": 0.5986417816897661,
+      "lo": -0.35566481985694587,
+      "hi": 1.4798995364009975,
+      "passed": false
+    },
+    "cpcv": {
+      "mean_sharpe": 0.5930672878213166,
+      "pct_positive": 0.9333333333333333,
+      "positive": 14,
+      "total": 15
+    },
+    "regime": {
+      "positive_cells": 2,
+      "eligible_cells": 4,
+      "passed": false
+    },
+    "wfcv": {
+      "n_folds": 5,
+      "folds_positive": 3,
+      "mean_fold_sharpe": -0.21568291780200397,
+      "pct_positive": 0.6,
+      "per_fold": [
+        {
+          "test": [
+            "2022-01-01",
+            "2022-12-31"
+          ],
+          "oos_sharpe": 0.14802944404798818,
+          "oos_cagr": 0.011161205532776997,
+          "oos_max_dd": -0.12475039635922458,
+          "btc_bh_sharpe": -1.2467268968523388
+        },
+        {
+          "test": [
+            "2023-01-01",
+            "2023-12-31"
+          ],
+          "oos_sharpe": -2.599381989247331,
+          "oos_cagr": -0.2726211536406996,
+          "oos_max_dd": -0.2967793840201963,
+          "btc_bh_sharpe": 2.484800057887992
+        },
+        {
+          "test": [
+            "2024-01-01",
+            "2024-12-31"
+          ],
+          "oos_sharpe": 1.429392567075618,
+          "oos_cagr": 0.21559670872882597,
+          "oos_max_dd": -0.07128222830537545,
+          "btc_bh_sharpe": 2.0532430252590963
+        },
+        {
+          "test": [
+            "2025-01-01",
+            "2025-12-31"
+          ],
+          "oos_sharpe": 0.820639795373356,
+          "oos_cagr": 0.1390590318884808,
+          "oos_max_dd": -0.17842477787620592,
+          "btc_bh_sharpe": -0.34037371197093236
+        },
+        {
+          "test": [
+            "2026-01-01",
+            "2026-06-30"
+          ],
+          "oos_sharpe": -0.8770944062596514,
+          "oos_cagr": -0.09137589092245302,
+          "oos_max_dd": -0.07556390013728975,
+          "btc_bh_sharpe": -1.3816504916208394
+        }
+      ]
+    },
+    "elapsed_s": 101.3
+  }
+]

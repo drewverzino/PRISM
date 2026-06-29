@@ -1,24 +1,24 @@
 {
   "causal": {
-    "sharpe_weekly_ann": 1.062769130448538,
-    "cagr": 0.2413266972403827,
-    "realized_vol_ann": 0.22772587695841245,
-    "n_weekly_obs": 330,
+    "sharpe_weekly_ann": 0.8023194549680551,
+    "cagr": 0.19167986386581326,
+    "realized_vol_ann": 0.3195096479018795,
+    "n_weekly_obs": 332,
     "period_start": "2020-02-09",
-    "period_end": "2026-05-31",
-    "max_drawdown": -0.1672309033855157,
-    "calmar": 1.4430747688066645
+    "period_end": "2026-06-14",
+    "max_drawdown": -0.24982468559978754,
+    "calmar": 0.76725750061737
   },
   "leaked": {
-    "sharpe_weekly_ann": 1.841618477251508,
-    "cagr": 0.40504734388827135,
-    "realized_vol_ann": 0.1954801349411255,
-    "n_weekly_obs": 330,
+    "sharpe_weekly_ann": 1.6559012941005655,
+    "cagr": 0.33546156020390994,
+    "realized_vol_ann": 0.19862408461895578,
+    "n_weekly_obs": 332,
     "period_start": "2020-02-09",
-    "period_end": "2026-05-31",
-    "max_drawdown": -0.1586467829124868,
-    "calmar": 2.5531393480049625
+    "period_end": "2026-06-14",
+    "max_drawdown": -0.23193426158786082,
+    "calmar": 1.446364835912055
   },
-  "sharpe_inflation_pct": 0.7328490492326019,
+  "sharpe_inflation_pct": 1.063892734804114,
   "note": "'leaked' uses compute_book_ic_weights over the full sample \u2014 the pre-S32 default that knew at t=0 which books would work. 'causal' is the S32 fix: expanding-window IC, monthly refit."
 }

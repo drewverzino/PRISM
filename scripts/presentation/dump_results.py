@@ -60,8 +60,17 @@ OUT = ROOT / "docs" / "presentation" / "data"
 OUT.mkdir(parents=True, exist_ok=True)
 
 START = "2019-11-01"
-END = "2026-06-13"  # extended 2026-06-12: deck refresh to current data (was 2026-01-01)
+END = "2026-06-26"  # $1MM refresh 2026-06-28: match the cost-revalidation window (n=332, last W-FRI 2026-06-14)
 
+# $1MM REALISTIC-SPEC HEADLINE CONFIG (2026-06-28 refresh).
+# Books (TF/CT/FC) + Carver inverse-vol sizer + advanced EMPIRICAL size-aware transaction
+# cost model @ $1MM NAV + regime-conditional CUSUM cadence + no-trade band. Idle-cash yield
+# is a separate reporting overlay applied downstream (NOT in this P&L). All remaining keys
+# equal the run_v4_pipeline defaults (verified), so this reproduces the verified production
+# headline: strategy Sharpe 0.743 / total-economic 0.95, CAGR 19.2%, MaxDD -23.6%, n=332.
+# NOTE: enable_fitted_authority + cost_drift_correction (the prior "deployed" WS-A/WS-B
+# toggles) are DROPPED — at $1MM the fitted/ICIR "regime optimization" arm LOSES OOS
+# (IS 0.60, WFCV -0.22); the locked first-principles routing wins. See the regime-opt ablation.
 COMBINED_E2_BV26: dict = {
     "base_vol_target": 0.26,
     "regime_conditional_cusum": {"trending": 0.06, "choppy": 0.06, "stress": 0.08},
@@ -69,8 +78,7 @@ COMBINED_E2_BV26: dict = {
     "enable_cusum_gating": True,
     "enable_daily_mode": True,
     "enable_risk_manager": False,
-    "cost_drift_correction": True,  # WS-A 2026-06: buy-and-hold convention (deck headline)
-    "enable_fitted_authority": True, "authority_shrinkage": 0.85,  # WS-B: regularized fitted regime authority (deployed)
+    "cost_model": "empirical", "cost_nav": 1_000_000, "participation_cap": 0.10,
 }
 
 WFCV_FOLDS_18 = [
@@ -265,25 +273,43 @@ def main() -> None:
              cpcv["mean_sharpe"], cpcv["positive_paths"], cpcv["total_paths"],
              pbo["pbo"], boot["ci_lower"], boot["ci_upper"])
 
-    # ---- 3b. Cost sensitivity: scale per-asset round-trip costs ------------
-    from src.portfolio.costs import DEFAULT_COST_BPS, _FALLBACK_COST
-    base_costs = {s: DEFAULT_COST_BPS.get(s, _FALLBACK_COST) for s in DEFAULT_SYMBOLS}
-    cost_sweep = {"1.0x": is_metrics}
-    for mult in (0.0, 2.0, 3.0):
-        log.info("Cost sensitivity run at %.1fx...", mult)
-        scaled = {s: c * mult for s, c in base_costs.items()}
-        res_m = run_v4_pipeline(fs, DEFAULT_SYMBOLS,
-                                book_scores_override=book_scores,
-                                cost_bps_overrides=scaled,
-                                **COMBINED_E2_BV26)
-        cost_sweep[f"{mult:.1f}x"] = metrics_block(res_m.weekly_returns,
-                                                   res_m.daily_returns)
-    (OUT / "cost_sensitivity.json").write_text(json.dumps({
-        "base_costs_bps": {s: c * 1e4 for s, c in base_costs.items()},
-        "sweep": cost_sweep,
-        "note": "multiplier on per-asset round-trip cost (incl. fallback 20bps); "
-                "funding carry on short legs unaffected by the multiplier",
-    }, indent=2))
+    # ---- 3b. Cost vs CAPACITY: net Sharpe as a function of AUM --------------
+    # The empirical model's market impact scales with order size (Q = cost_nav*|Δw|),
+    # so net performance DECREASES with AUM. We sweep cost_nav across scales + a
+    # frictionless (gross) reference. This replaces the old flat-bps multiplier sweep
+    # (orthogonal to the empirical model). The $1MM cell IS the headline (== is_metrics).
+    # Wrapped: a sweep failure must NOT block the downstream benchmarks + WFCV.
+    try:
+        _base_kw = {k: v for k, v in COMBINED_E2_BV26.items()
+                    if k not in ("cost_model", "cost_nav", "participation_cap")}
+        capacity_sweep: dict = {}
+        log.info("Capacity sweep: gross (frictionless)...")
+        res_g = run_v4_pipeline(fs, DEFAULT_SYMBOLS, book_scores_override=book_scores,
+                                cost_model="flat",
+                                cost_bps_overrides={s: 0.0 for s in DEFAULT_SYMBOLS},
+                                **_base_kw)
+        capacity_sweep["gross"] = metrics_block(res_g.weekly_returns, res_g.daily_returns)
+        for nav in (100_000, 1_000_000, 10_000_000):
+            if nav == 1_000_000:
+                capacity_sweep["1000000"] = is_metrics  # headline cell, already computed
+                continue
+            log.info("Capacity sweep: empirical @ $%d...", nav)
+            res_n = run_v4_pipeline(fs, DEFAULT_SYMBOLS, book_scores_override=book_scores,
+                                    cost_model="empirical", cost_nav=nav,
+                                    participation_cap=0.10, **_base_kw)
+            capacity_sweep[str(nav)] = metrics_block(res_n.weekly_returns, res_n.daily_returns)
+        (OUT / "cost_sensitivity.json").write_text(json.dumps({
+            "x_axis": "aum_cost_nav",
+            "sweep": capacity_sweep,
+            "headline_nav": 1_000_000,
+            "note": "net Sharpe/CAGR vs AUM under the empirical size-aware cost model "
+                    "(impact ~ sqrt(cost_nav*|Δw|/ADV)); 'gross' = frictionless reference; "
+                    "idle-cash carry excluded (reporting overlay).",
+        }, indent=2))
+        log.info("Capacity sweep: %s",
+                 {k: round(v["sharpe_weekly_ann"], 3) for k, v in capacity_sweep.items()})
+    except Exception as e:  # noqa: BLE001 — non-fatal; protect downstream benchmarks + WFCV
+        log.exception("Capacity sweep FAILED (non-fatal, continuing): %s", e)
 
     # ---- 4. BTC benchmark over the same period -----------------------------
     btc_close = fs.close("BTC").dropna()

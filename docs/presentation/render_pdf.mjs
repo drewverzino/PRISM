@@ -19,6 +19,7 @@ await page.waitForFunction(
   () => Array.from(document.images).every((i) => i.complete && i.naturalWidth > 0),
   { timeout: 30000 }
 );
+await page.evaluate(() => document.fonts.ready);   // ensure web fonts applied before print
 const nSlides = await page.evaluate(() => document.querySelectorAll("section.slide").length);
 await page.pdf({
   path: out,
