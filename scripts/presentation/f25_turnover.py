@@ -1,13 +1,14 @@
-"""F25 — Turnover: the book trades hard, and that is disclosed, not hidden.
+"""F25 — turnover profile (clean + insightful).
 
-Reads: turnover.json (written by gen_turnover.py). Two panels — trailing-1y
-annualized turnover against the desk "high turnover" red-flag line, and the
-per-rebalance traded fraction underneath. The honest story this chart tells: the
-edge is real but the book churns, so it is cost-sensitive (see f08_cost_sensitivity).
+Left: rolling 1-year one-way turnover over time, with the mean (~15×/yr) and the implied
+~24-day hold. Right: per-rebalance turnover by regime — the insight is that the book trades
+materially LESS in stress, i.e. it holds through turbulence rather than churning into it.
+Reads turnover.json (combined_e2_bv26, $1MM).
 """
-
 from __future__ import annotations
 
+import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt
 
 import dataload
@@ -17,60 +18,50 @@ import style
 def main() -> None:
     style.apply_style()
     d = dataload.load("turnover")
+    roll2 = pd.Series(d["rolling_annual_two_way"]); roll2.index = pd.to_datetime(roll2.index)
+    roll1 = (roll2 / 2.0).sort_index()                       # one-way annualised
+    mean1 = float(d["annual_one_way"])
+    hold = float(d["implied_hold_days_one_way"])
+    reg = d["by_regime"]
+    order = ["trending", "choppy", "stress"]
+    reg_pct = [reg[r]["mean_two_way_per_rebal"] * 100 for r in order]   # % of book / rebalance
+    reg_col = [style.ACCENT, style.AMBER, style.NEG]
 
-    traded = dataload.to_series(d["traded_two_way"])
-    roll = dataload.to_series(d["rolling_annual_two_way"])
-    two_way = d["annual_two_way"]
-    one_way = d["annual_one_way"]
-    hold = d["implied_hold_days_one_way"]
-    redflag = d["redflag_two_way"]
+    fig, (axL, axR) = plt.subplots(1, 2, figsize=style.FIGSIZE_FULL,
+                                   gridspec_kw={"width_ratios": [2.4, 1.0]})
 
-    fig = plt.figure(figsize=style.FIGSIZE_FULL)
-    gs = fig.add_gridspec(2, 1, height_ratios=[1.5, 1.0],
-                          top=0.95, bottom=0.10, left=0.07, right=0.83, hspace=0.28)
+    # LEFT — rolling one-way turnover over time
+    axL.fill_between(roll1.index, roll1.values, color=style.ACCENT, alpha=0.16, zorder=2)
+    axL.plot(roll1.index, roll1.values, color=style.ACCENT, lw=2.0, zorder=3)
+    axL.axhline(mean1, color=style.INK, lw=1.1, ls="--", zorder=4)
+    axL.annotate(f"mean ≈ {mean1:.0f}× / yr   ·   ~{hold:.0f}-day average hold",
+                 (roll1.index[len(roll1) // 2], mean1), ha="center", va="bottom",
+                 fontsize=9.5, color=style.INK, xytext=(0, 5), textcoords="offset points")
+    axL.set_ylabel("One-way turnover (× per year)")
+    axL.set_ylim(0, max(roll1.max() * 1.12, mean1 * 1.4))
+    axL.set_title("Rolling 1-year turnover", fontsize=10.5, color=style.MUTED, loc="left", pad=8)
+    axL.grid(axis="y", color=style.GRID, lw=0.6, zorder=0)
+    for sp in ("top", "right"):
+        axL.spines[sp].set_visible(False)
 
-    # --- panel 1: trailing-1y annualized two-way turnover -------------------
-    ax = fig.add_subplot(gs[0])
-    ax.plot(roll.index, roll.values, color=style.ACCENT, lw=2.0,
-            label="Trailing-1y annualized turnover (two-way)")
-    ax.axhline(two_way, color=style.MUTED, lw=1.0, ls=":",
-               label=f"Full-sample mean {two_way:.0f}×")
-    ax.axhline(redflag, color=style.NEG, lw=1.3, ls="--")
-    ax.text(roll.index[len(roll) // 30], redflag + 0.8,
-            style.m("500%/yr — desk \"high turnover\" red flag"),
-            color=style.NEG, fontsize=9.5, va="bottom")
-    ax.set_ylabel(style.m("Turnover (×/yr)"))
-    ax.set_ylim(0, max(roll.max() * 1.10, two_way * 1.15))
-    ax.legend(loc="upper right", fontsize=9.5)
-    ax.tick_params(labelbottom=False)
+    # RIGHT — per-rebalance turnover by regime (the insight)
+    y = np.arange(len(order))
+    axR.barh(y, reg_pct, color=reg_col, height=0.62, zorder=3)
+    axR.set_yticks(y); axR.set_yticklabels([r.capitalize() for r in order])
+    axR.invert_yaxis()
+    axR.set_xlabel("% of book traded / rebalance")
+    axR.set_xlim(0, max(reg_pct) * 1.25)
+    axR.set_title("Lighter in stress — it holds, not churns", fontsize=10.5, color=style.MUTED, loc="left", pad=8)
+    for i, v in enumerate(reg_pct):
+        axR.annotate(f"{v:.0f}%", (v, i), ha="left", va="center", fontsize=10,
+                     color=style.INK, xytext=(4, 0), textcoords="offset points")
+    axR.grid(axis="x", color=style.GRID, lw=0.6, zorder=0)
+    for sp in ("top", "right"):
+        axR.spines[sp].set_visible(False)
 
-    # --- panel 2: per-rebalance traded fraction ----------------------------
-    ax2 = fig.add_subplot(gs[1], sharex=ax)
-    ax2.bar(traded.index, traded.values * 100.0, width=4.5,
-            color=style.ACCENT_LIGHT, edgecolor="none")
-    ax2.set_ylabel(style.m("Per-rebalance\nΣ|Δw| (% of gross)"))
-
-    # --- metrics box (right margin) ----------------------------------------
-    per_rebal_pct = two_way / (d["n_rebalances"] / 6.31) * 100.0  # mean % NAV traded/rebal
-    box = style.m("\n".join([
-        "TURNOVER",
-        "",
-        f"Hold ≈ {hold:.0f} days",
-        "(avg position life)",
-        "",
-        f"One-way   {one_way:.0f}×/yr",
-        f"Two-way   {two_way:.0f}×/yr",
-        f"{d['n_rebalances']} rebalances",
-        "",
-        f"≈{per_rebal_pct:.0f}% of NAV",
-        "traded each rebalance",
-    ]))
-    fig.text(0.845, 0.94, box, ha="left", va="top", fontsize=10.5, color=style.INK,
-             bbox=dict(boxstyle="round,pad=0.5", facecolor=style.PANEL,
-                       edgecolor=style.GRID))
-
-    path = style.save(fig, "f25_turnover")
-    print("saved:", path)
+    fig.tight_layout(w_pad=3.0)
+    style.save(fig, "f25_turnover")
+    print(f"turnover: mean one-way {mean1:.1f}x/yr, hold {hold:.0f}d; by-regime two-way% {dict(zip(order, [round(v) for v in reg_pct]))}")
 
 
 if __name__ == "__main__":

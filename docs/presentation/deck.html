@@ -407,14 +407,14 @@
   <div class="crumb"><span>DATA</span><span>BOOKS</span><span class="on">REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
   <div class="hdr">
     <div class="kicker">01 · STRATEGY · REGIME CLASSIFICATION</div>
-    <h1 class="t">Regime classification: a causal HMM ensemble</h1>
-    <div class="context">3-state Gaussian HMM + rule gate + changepoint alarm · all causal · π routes book authority</div>
+    <h1 class="t">Regime classification: a causal Gaussian HMM</h1>
+    <div class="context">A 3-state diagonal Gaussian HMM on five cross-sectional emissions · causal, monthly refit · soft posterior π routes book authority</div>
   </div>
   <div class="cols">
     <div class="col" style="flex: 1.3;">
       <div class="accent-row"><b>3-state diagonal Gaussian HMM — the engine</b><br><span>Five emissions → z-score → diagonal Gaussian HMM with a MAP covariance prior and sticky self-transitions. Rolling 504-day window, refit every 21 days, warm-started; hierarchical relabeling locks state identity; perturbation-audited for leakage.</span></div>
-      <div class="accent-row"><b>BOCPD — changepoint alarm</b><br><span>P(break) &gt; 0.80 forces Stress for 5 days — early warning the HMM confirms late.</span></div>
-      <div class="accent-row"><b>Blend → π</b><br><span>50/50 rule + HMM on agreement; rule gate is the safety net on disagreement.</span></div>
+      <div class="accent-row"><b>States identified by variance, not by hand</b><br><span>After each refit, states are ordered by emission variance — lowest → Trending, highest → Stress — then hierarchically relabeled, so state identity is deterministic across refits with no label-switching.</span></div>
+      <div class="accent-row"><b>A soft posterior, not a hard switch</b><br><span>The HMM emits π = P(Trending, Choppy, Stress) each day. Authority φ = M · π is a probability-weighted blend of the locked regime matrix, so regimes transition smoothly rather than flipping.</span></div>
     </div>
     <div class="col">
       <div class="subkick" style="margin-bottom:0.08in;">Emissions (cross-sectional)</div>
@@ -552,11 +552,11 @@
     <div class="context">Train on the past, trade next year blind · 18 assets · net of $1MM cost · 4 of 5 OOS folds positive (mean 0.66)</div>
   </div>
   <div class="cols">
-    <div class="col" style="flex: 1;">
-      <div class="fig" style="height: 3.95in;"><img src="figures/f05_wfcv_folds.png"></div>
+    <div class="col" style="flex: 1.3;">
+      <div class="fig" style="height: 4.7in;"><img src="figures/f05_wfcv_folds.png"></div>
     </div>
-    <div class="col" style="flex: 1.4;">
-      <table class="roomy">
+    <div class="col" style="flex: 1.0;">
+      <table class="roomy" style="font-size: 9.5pt;">
         <tr><th style="width: 27%;"></th><th class="num">2022</th><th class="num">2023</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026 H1*</th></tr>
         <tr><td><b>OOS Sharpe</b></td><td class="num"><b>+0.92</b></td><td class="num"><b>+0.78</b></td><td class="num"><b>+0.85</b></td><td class="num"><b>+0.80</b></td><td class="num"><b>−0.05</b></td></tr>
         <tr><td>BTC B&amp;H Sharpe</td><td class="num">−1.51</td><td class="num">+1.85</td><td class="num">+1.83</td><td class="num">−0.03</td><td class="num">−1.50</td></tr>
@@ -584,7 +584,7 @@
     <h1 class="t">A diversifier: positive across macro regimes</h1>
     <div class="context">Weekly Sharpe by macro regime · ≈ 99.8% idiosyncratic to crypto and equity risk factors</div>
   </div>
-  <div class="fig" style="height: 4.4in;"><img src="figures/f21_conditional_performance.png"></div>
+  <div class="fig" style="height: 5.05in;"><img src="figures/f21_conditional_performance.png"></div>
   <div class="cols" style="margin-top: 0.14in;">
     <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket is flat (≈ 0).</div></div>
     <div class="col"><div class="glossary"><b>Idiosyncratic:</b> FF5 + momentum betas all insignificant (R² &lt; 1%); the top crypto PCA factor explains 0.2% of PRISM's return — ≈ 99.8% idiosyncratic.</div></div>
@@ -604,7 +604,7 @@
 <!-- =============================================== WHAT'S NEXT · RESEARCH ROADMAP -->
 <section class="slide roomy-rows">
   <div class="hdr">
-    <div class="kicker">05 · CLOSE · ML ENHANCEMENT</div>
+    <div class="kicker">03 · CLOSE · ML ENHANCEMENT</div>
     <h1 class="t">An ML enhancement layer: systematic evaluation</h1>
     <div class="context">Evaluated end to end, net of cost, on a nested walk-forward — does a learned layer add to the books?</div>
   </div>
@@ -626,7 +626,7 @@
 </section>
 <section class="slide">
   <div class="hdr">
-    <div class="kicker">05 · CLOSE · ML ENHANCEMENT</div>
+    <div class="kicker">03 · CLOSE · ML ENHANCEMENT</div>
     <h1 class="t">A learned layer as a near-orthogonal, regime-routed diversifier</h1>
     <div class="context">Net OOS Sharpe by BTC regime — the books are all-weather, the ML sleeve is fair-weather, the regime-routed blend is positive in both</div>
   </div>
@@ -640,7 +640,7 @@
 </section>
 <section class="slide roomy-rows">
   <div class="hdr">
-    <div class="kicker">05 · CLOSE · NEXT STEPS</div>
+    <div class="kicker">03 · CLOSE · NEXT STEPS</div>
     <h1 class="t">Next steps</h1>
     <div class="context">A live gate, the information lever not yet pulled, and two construction levers in queue</div>
   </div>
@@ -753,7 +753,7 @@
 <!-- ========================================================= 28 · A8 MATH -->
 <section class="slide">
   <div class="hdr">
-    <div class="kicker">APPENDIX</div>
+    <div class="kicker">APPENDIX · FORMULATION</div>
     <h1 class="t">Full mathematical formulation</h1>
     <div class="context">The main deck's claims, in full notation</div>
   </div>

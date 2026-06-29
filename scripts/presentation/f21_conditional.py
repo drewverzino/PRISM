@@ -63,15 +63,12 @@ def main() -> None:
     dxy_ret = _macro_to_weekly(fs.dxy(), widx).pct_change()
     rec = _macro_to_weekly(fs.recession_prob(), widx); rec_med = rec.median()
     tips_diff = _macro_to_weekly(fs.tips_10y(), widx).diff()
-    dr = pd.Series(isb["dominant_regime"]); dr.index = pd.to_datetime(dr.index)
-    dr_w = dr.resample(RULE).apply(lambda x: x.mode()[0] if len(x) else np.nan).reindex(widx, method="ffill")
 
     groups = [
         ("VIX", style.ACCENT, [("low", vix < t33), ("mid", (vix >= t33) & (vix < t67)), ("high", vix >= t67)]),
         ("Dollar", style.BTC, [("DXY up", dxy_ret > 0), ("DXY down", dxy_ret <= 0)]),
         ("Recession", style.NEG, [("low", rec <= rec_med), ("high", rec > rec_med)]),
         ("Real yield", style.POS, [("rising", tips_diff > 0), ("falling", tips_diff <= 0)]),
-        ("Own regime", style.MUTED, [("trending", dr_w == 0), ("choppy", dr_w == 1), ("stress", dr_w == 2)]),
     ]
 
     labels, vals, ns, colors, seps = [], [], [], [], []
