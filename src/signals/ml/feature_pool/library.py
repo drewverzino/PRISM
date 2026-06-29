@@ -23,6 +23,16 @@ def build_daily_feature_library(fs) -> dict[str, pd.DataFrame]:
     return {spec.name: spec.build(fs).reindex(columns=cols) for spec in DAILY_REGISTRY}
 
 
+def build_combined_feature_library(fs) -> dict[str, pd.DataFrame]:
+    """Union of the slow (weekly REGISTRY, multi-horizon) and fast (daily DAILY_REGISTRY,
+    intraday + short-horizon) feature libraries: 292 + 82 = 374 causal (dates x assets)
+    panels, zero name overlap. Slow features make pooled predictions persist (lower
+    turnover); fast features carry the short-horizon signal. Used by the turnover-frontier
+    experiment as the default pool.
+    """
+    return {**build_feature_library(fs), **build_daily_feature_library(fs)}
+
+
 def library_coverage(library: dict[str, pd.DataFrame]) -> dict[str, float]:
     """Empirical coverage fraction (non-NaN cells) per feature — reporting only.
 
