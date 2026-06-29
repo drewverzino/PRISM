@@ -2,9 +2,25 @@
 **Type:** architecture  **Updated:** 2026-04-13  
 **Tags:** #cpcv #pbo #dsr #holdout #validation #walk-forward #wfcv #ic-leakage
 
+> ## ⚠️ SUPERSEDED — read this first (2026-06-28)
+> **This page is stale and states false current-state.** Two things changed after it was written:
+> 1. **DSR and PBO are RETIRED** (2026-06-27). They are no longer gates or metrics. DSR was
+>    mis-specified (used CPCV path-dispersion as the Sharpe SE); PBO sat at a structural floor
+>    (~0.375) that portfolio-layer changes could not move. **The nested walk-forward OOS is now the
+>    sole trust anchor** (per-fold retrain + purge + embargo, reported with fold distribution +
+>    bootstrap CI + regime coverage vs the frozen `prism.db.pre_lake_baseline`). CPCV is a
+>    subsample-stability *descriptor* only. See memory `validation-no-dsr-pbo`.
+> 2. **The S32 numbers below (IS Sharpe 1.24, etc.) are pre-audit + pre-data-remediation and are
+>    NOT current.** After the 2026-06-24 universe-lookahead/cost fixes and the data rebuild, the
+>    honest headline is a **near-null: IS Sharpe ≈ 0.38–0.50 net of $10MM costs, below BTC B&H (0.77).**
+>
+> **Canonical current state:** `docs/STRATEGY_STATE.md` §3 and
+> `docs/research/2026-06-28-research-consolidation.md`. Where this page and those disagree, those win.
+
 ## Summary
 Six-gate validation framework: CPCV + PBO + DSR + Regime stability + WFCV + Holdout.
 All gates PASS except PBO (0.375 vs 0.30 threshold). 18-asset selective universe (S32).
+**(Historical — DSR/PBO retired 2026-06-27; see banner above.)**
 
 **S32 findings:** (1) Fixed IC weight lookahead leak (38% Sharpe inflation). (2) Selective
 18-asset expansion via per-asset IC screening (IS Sharpe 1.04 -> 1.24, PBO 0.750 -> 0.375).

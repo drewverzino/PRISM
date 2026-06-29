@@ -2,9 +2,19 @@
 **Type:** performance  **Updated:** 2026-04-11  
 **Tags:** #v4 #config #backtest #cpcv #pbo
 
+> ## ⚠️ SUPERSEDED — every number on this page is pre-remediation (2026-06-28)
+> All metrics below (Sharpe 0.45 / 0.998 / 1.24 / 1.42, CPCV/PBO/DSR figures, the S22–S24 tables)
+> **pre-date the 2026-06-24 audit remediation and the 2026-06-26 data rebuild.** They are no longer
+> valid for current state. The honest current headline on rebuilt data at realistic $10MM costs is a
+> **disciplined near-null: IS Sharpe ≈ 0.38–0.50, CAGR ~6–9%, MaxDD ~−30%, below BTC B&H (0.77)**;
+> the entire ML/vol-regime/sizing research program is net-of-cost NULL; the one deployable gain
+> (idle-cash yield) is an accounting overlay, not alpha. **DSR and PBO are retired** (see
+> `architecture/validation_framework`). Canonical current state: **`docs/STRATEGY_STATE.md`** and
+> **`docs/research/2026-06-28-research-consolidation.md`**. Retain this page only as a historical record.
+
 ---
 
-## ★ CURRENT VALIDATED STATE (2026-04-11, S23 baseline restored)
+## ★ CURRENT VALIDATED STATE (2026-04-11, S23 baseline restored) — HISTORICAL, see banner
 
 **Active config:** S23 baseline — universe curation + LW correlation + vol target calibration.
 GARCH (S24-1) and MSM (S24-2) **reverted** after confirming IS overfit pattern.

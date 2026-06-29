@@ -1,15 +1,20 @@
 # PRISM — Golden State (authoritative current truth)
 
-**As of:** 2026-06-27 · **Branch merged to:** `master` · **Phase:** post Spec-#2 data remediation
+**As of:** 2026-06-28 · **Branch merged to:** `master` · **Phase:** post Spec-#2 data remediation +
+"ship the books" research arc (see `docs/research/2026-06-28-research-consolidation.md` for the full
+thread-by-thread ledger)
 
 This is the single authoritative statement of where PRISM stands. It supersedes the
 scattered metrics in `CLAUDE.md` / `wiki/`. Where this file and others disagree, **this
 file wins for current state** (the master design spec still governs architecture).
 
-> **One-line truth:** The **data foundation has been rebuilt and validated** to an
-> institutional standard. The **strategy's performance on this new data is NOT yet
-> established** — prior Sharpe figures pre-date the data overhaul and must be re-validated.
-> Do not quote a current Sharpe.
+> **One-line truth:** The data foundation has been rebuilt and validated to an institutional
+> standard, and the strategy's performance on it **has now been established — and it is a
+> disciplined near-null: IS Sharpe ≈ 0.38–0.50 net of $10MM costs, below BTC buy-and-hold (0.77)**
+> (§3). The old ~0.85 was substantially a property of the old data. The entire ML/vol-regime/sizing
+> research program is net-of-cost NULL; the one deployable gain (idle-cash yield) is an accounting
+> overlay, not alpha. **Ship the hand-built books.** Lead any pitch with the methodology and the
+> honest near-null, never with cell C as a winning strategy.
 
 ---
 
@@ -98,8 +103,21 @@ B 0.47/0.34/0.44; C 0.14/0.30/0.38._
 **Do not present cell C as a winning strategy.** The defensible claim is a **disciplined near-null
 result**: on clean data and real costs at scale, this signal set is not a statistically
 distinguishable alpha (n=332 / Sharpe ~0.4 — indistinguishable from noise, Rule 9; the bootstrap CI
-confirms it). The one genuine positive is consistently-positive (if weak) walk-forward OOS. This is
-the validation framework doing its job before capital is risked.
+confirms it). This is the validation framework doing its job before capital is risked.
+
+**Addendum (2026-06-28 re-run + 5-fold extension):**
+- A re-run on a silently-rewritten `prism.db` reported cell C **0.497** (cell B 0.628) — ~0.1 higher
+  than the 06-27 figures. Confirmed a **data-version effect, not noise** (pipeline deterministic;
+  bit-identical reruns; DB rewritten 06-27 09:55/11:27). **Pin a data-version hash to any quoted metric.**
+  The canonical published headline remains the 06-27 set (cell C **0.377**). Report:
+  `docs/presentation/2026-06-28-cost-revalidation.{md,json}`.
+- 🔴 **LIVE OPEN ITEM — 2026-H1 strategy-level OOS failure.** Extending WFCV from 3 to 5 folds exposed
+  a **2026-H1 fold ≈ −0.9 across ALL configs** (the 3-fold cutoff had hidden it), collapsing the
+  5-fold mean from ~0.27 to **0.06–0.18**. This is **not** a vol/regime-feature problem (identical with
+  every lever on/off) — it is a strategy-level failure in the live paper-trading window. **Deferred by
+  the user; the single most important follow-up.** Source: `2026-06-27-extended-folds-revalidation.md`.
+- **Op gotcha:** the frozen baseline DB throws `sqlite3.OperationalError: disk I/O error` on a
+  read-WRITE open — run cell A against a copy (read-only/immutable open is fine).
 
 ---
 
@@ -141,26 +159,57 @@ mean net Sharpe negative everywhere). Artifacts: `docs/presentation/2026-06-27-{
 Interpretation: the existing per-signal features carry no hidden ML-extractable edge — the signals
 earn structurally, which is the integrity signal we wanted.
 
-### 6c. Per-book ML — Phase 2 (IN PROGRESS — branch `feat/per-book-ml-phase2`)
+### 6c. Per-book ML — Phase 2 (DONE — NULL — merged to master via `feat/per-book-ml-phase2`)
 Framework built (8 FeatureStore accessors, 21-seed feature registry, causal partition, nested WF seam).
-Seed-pool measurement done: near-null (same conclusion as Phase 1). Full 270-feature transcription
-(`A6`) pending before a final pool run. 2025/2026 folds added; 2025 is now spent (see
-memory `prism-ml-phase1-done-phase2-designed`). Next action: complete registry transcription → re-run.
+Seed-pool measurement is a clean near-null: **5-fold mean OOS net Sharpe negative on all three books
+(TF −0.18, CT −0.43, FC −0.85)**; TF's earlier 3-fold "+0.22" was a small-sample artifact that flipped
+to −0.18 on adding 2025/2026. The full ~270-feature transcription (`A6`, `task_f79606b8`) is the only
+open lever; prior is that breadth will not change the null. **The 2025 Rule-7 holdout was deliberately
+spent in this run** (user-directed) and can no longer serve as a clean final OOS gate. Do NOT tune to
+chase a number. See `2026-06-27-{tf,ct,fc}-ml-phase2.json`.
 
-### 6d. Vol/regime enhancement program (DONE — 6 levers gated, null)
-Tested: realized-vol sizing, RV emission in HMM, microstructure features in HMM, cross-book
-correlation adjustment, macro-VIX overlay, PCA absorption ratio. ALL NULL or noise-band
-(best lever: WFCV 0.274→0.297, fragile). HAR-RV untested. Recommend stopping; alpha is
-not in the vol/regime layer at current feature set. See memory `prism-vol-regime-phase1a`.
+### 6d. Vol/regime enhancement program (DONE — 7 levers gated, all null)
+Tested: realized-vol sizing, RV/microstructure/cross-book/VIX/PCA HMM emissions, **and HAR-RV +
+GARCH(1,1) forecasters**. ALL NULL or noise-band (best lever 2b vol_of_vol+order_flow: WFCV 0.274→0.297,
+fragile/2023-concentrated, not adopted). The HAR h=7 R²=0.998 is a **smoothing artifact** (the truth
+proxy is a 21d-rolling RV); at the trustworthy h=1 horizon Parkinson ties-to-beats HAR and GARCH is
+worse. New intraday data buys better vol/regime *measurement*, not alpha. All flags default bit-exact;
+none adopted. See memory `prism-vol-regime-phase1a`.
 
-### 6e. Current priorities
-1. **Phase 2 ML feature transcription** (`A6`) — append ~270 features to registry, re-run
-   `scripts/run_book_ml_phase2.py`, gate per-book OOS IC positive ≥3/4 folds.
-2. **Cost-aware position optimization** — reduce turnover without IC loss (construction layer).
-3. **Factor neutralization** — tighten cross-regime consistency.
+### 6e. ML beyond per-book — all NULL/MIRAGE (DONE)
+- **Meta-labeling** (triple-barrier keep/drop gate): NULL — secondary AUC ≈ 0.50 (chance) on all books;
+  ship UNGATED. Merged to master via `feat/per-book-ml-phase2`. `2026-06-27-metalabel-summary.md`.
+- **Factor-neutral pooled ML + label-overlap:** both NULL — neutralizing beta+vol zeroes the matched IC
+  (−0.003), proving the signal WAS the tilt; disjoint-subsample == overlapping fit. The 0.951>books-0.806
+  headline is a noise mirage (no reproduction in a clean cost-explicit backtest). `2026-06-28-factor-neutral-pooled-ml.md`.
+- **Learned multi-book (5-family ensemble):** MIRAGE→NULL — best gross IC of the effort (+0.094) but net
+  gate −1.25 vs books +0.42, loses GROSS at 0bps. Canonical **rank-IC ≠ PnL** case (low-vol tilt shorts
+  the high-vol winners). memory `prism-learned-multibook-null`.
+- **ML diversifying overlay:** MIRAGE — the "0.53→0.72" was a cvx-demeaning artifact (pure-noise overlay
+  also "beat" books); under a fair harness no overlay beats the books. memory `prism-overnight-ml-loop`.
+- **Triple-barrier signal-gen / daily cadence:** NULL — cost-aware barrier floor never binds; daily
+  cadence churns (5×) and underperforms weekly. `prism-factor-neutral-pooled-ml-null`.
 
-Do NOT re-run DSR or PBO. Do NOT change template weights based on IS results. Keep universe
-curation causal (2026-06-24 audit fix). See memory `validation-no-dsr-pbo`.
+### 6f. Sizing & capital (DONE)
+- **cvx MVO vs Carver:** NEAR-NULL as a return edge — at 0-cost cvx ≈ Carver (1.386 vs 1.379); the +0.13
+  net gap was pure cost-savings within bootstrap noise; cvx runs hot. **Carver kept** (cvx reverted/deleted).
+  The durable benefit (lower turnover/DD) is captured via the existing Carver `rebal_threshold` no-trade band.
+- **Leverage frontier:** CAGR plateaus ~20% by vt 0.35; Sharpe/Calmar peak at vt 0.20 — current vt 0.26 is
+  slightly past the efficiency optimum. Leverage is not a free CAGR lever.
+- **✅ Idle-cash yield + no-trade band — DEPLOYED (merged `7f9cb04`).** The one deployable gain, and it is an
+  accounting overlay not alpha: carver vt0.26 standalone CAGR 0.195→0.228→~0.24, Sharpe 0.87→0.99→~1.06.
+  Both default-OFF (bit-exact), enabled via live yaml. **Contingent on idle collateral actually earning the
+  rate** (T-bill sweep / paying venue). These are standalone numbers, NOT the §3 institutional harness.
+
+### 6g. Current priorities
+1. **🔴 Investigate the 2026-H1 strategy-level OOS failure** (§3 addendum) — the single most important
+   open item; strategy-level, not a vol/regime feature.
+2. **Operationalize idle-cash** (T-bill/paying-venue sweep) so the +~3–4pp CAGR is real.
+3. **(Optional) Task A6** full-pool ML re-run — low expected value; do not treat as a rescue.
+
+Do NOT re-run DSR or PBO (retired). Do NOT change template weights based on IS results. Keep universe
+curation causal (2026-06-24 audit fix). Do NOT re-litigate the ML/vol/sizing nulls above. See memory
+`validation-no-dsr-pbo` and `docs/research/2026-06-28-research-consolidation.md` for the full ledger.
 
 ---
 

@@ -1,6 +1,19 @@
 # PRISM Wiki Index
 This is the master catalog of all wiki pages. Updated automatically by `uv run python -m src wiki ingest`.
 For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/results_detail.jsonl`.
+
+> ## 📍 CURRENT STATE — start here (2026-06-28)
+> Much of this wiki is auto-generated and **stale at Session 32** (pre-audit, pre-data-remediation).
+> For the authoritative current picture, read these first; where they disagree with a wiki page, they win:
+> - **`docs/STRATEGY_STATE.md`** — golden one-pager (data foundation, the honest near-null headline, deployed levers).
+> - **`docs/research/2026-06-28-research-consolidation.md`** — the full "ship the books" research ledger
+>   (2026-06-24 → 06-28): every ML/vol-regime/sizing thread, verdicts, sourced numbers, dispositions.
+>
+> **Honest current headline:** IS Sharpe ≈ 0.38–0.50 net of $10MM costs (below BTC B&H 0.77) — a
+> disciplined near-null. The entire ML/vol-regime/sizing program is net-of-cost NULL; the one deployable
+> gain (idle-cash yield) is an accounting overlay, not alpha. **DSR and PBO are retired**; the nested
+> walk-forward OOS is the sole trust anchor. 🔴 Open: 2026-H1 strategy-level OOS failure (deferred).
+
 ---
 ## Experiments
 
