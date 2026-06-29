@@ -13,6 +13,7 @@ from src.portfolio.idle_cash import (
     add_idle_cash,
     idle_fraction,
     idle_yield,
+    total_economic_weekly_returns,
 )
 
 
@@ -82,6 +83,42 @@ def test_period_idle_yield_closed_form():
     y = period_idle_yield(0.6, 0.05, 7, margin_rate=0.10, spread=0.0010)
     assert y == pytest.approx(0.94 * 0.049 * 7 / DAYS_PER_YEAR)
     assert period_idle_yield(12.0, 0.05, 7) == pytest.approx(0.0)  # over-levered -> 0 idle
+
+
+def test_total_economic_weekly_equals_resampled_overlay():
+    """Weekly total-economic series == W-FRI compounding of (strategy + idle) daily."""
+    dates = pd.date_range("2024-01-01", periods=21, freq="D")
+    w = _weights(dates, gross=0.6)
+    dr = pd.Series(0.001, index=dates)
+    rf = pd.Series(0.05, index=dates)
+    total_wk = total_economic_weekly_returns(dr, w, rf, margin_rate=0.10, spread=0.0010)
+    overlay_daily = add_idle_cash(dr, w, rf, margin_rate=0.10, spread=0.0010)
+    expected = ((1.0 + overlay_daily).resample("W-FRI").prod() - 1.0).dropna()
+    assert np.allclose(total_wk.values, expected.values)
+    assert (total_wk.index == expected.index).all()
+
+
+def test_total_economic_weekly_zero_when_rate_below_spread():
+    """If rf <= spread, idle yield is clipped to 0 -> total weekly == strategy weekly."""
+    dates = pd.date_range("2024-01-01", periods=21, freq="D")
+    w = _weights(dates, gross=0.6)
+    dr = pd.Series(0.002, index=dates)
+    rf = pd.Series(0.0005, index=dates)  # below the 0.0010 spread -> net rf clipped to 0
+    total_wk = total_economic_weekly_returns(dr, w, rf, margin_rate=0.10, spread=0.0010)
+    strat_wk = ((1.0 + dr).resample("W-FRI").prod() - 1.0).dropna()
+    assert np.allclose(total_wk.values, strat_wk.values)
+
+
+def test_total_economic_weekly_exceeds_strategy_when_rate_positive():
+    """With a positive net rate, total weekly return >= strategy weekly return each week."""
+    dates = pd.date_range("2024-01-01", periods=28, freq="D")
+    w = _weights(dates, gross=0.6)
+    dr = pd.Series(-0.001, index=dates)  # losing strategy
+    rf = pd.Series(0.05, index=dates)
+    total_wk = total_economic_weekly_returns(dr, w, rf)
+    strat_wk = ((1.0 + dr).resample("W-FRI").prod() - 1.0).dropna().reindex(total_wk.index)
+    assert (total_wk.values >= strat_wk.values - 1e-12).all()
+    assert (total_wk.values > strat_wk.values).any()
 
 
 def test_annual_rf_on_fallback_and_real():

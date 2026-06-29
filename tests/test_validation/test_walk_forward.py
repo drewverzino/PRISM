@@ -320,3 +320,48 @@ class TestReportFormatting:
     def test_report_contains_sortino(self, mock_result):
         report = format_wfcv_report(mock_result)
         assert "Sortino" in report
+
+    def test_report_contains_idle_cash_lines(self, mock_result):
+        """The idle-cash total-economic overlay is reported per-fold and in aggregate."""
+        report = format_wfcv_report(mock_result)
+        assert "+ idle cash" in report                 # per-fold + aggregate lines
+        assert "total economic" in report
+
+    def test_report_idle_cash_is_not_a_gate(self, mock_result):
+        """Report must state idle cash never enters a pass/fail decision (it is rf carry)."""
+        report = format_wfcv_report(mock_result)
+        assert "never enters a pass/fail" in report
+
+    def test_idle_cash_does_not_change_pass_fail_gates(self):
+        """Folds with large idle-cash uplift must NOT flip the strategy-based gates."""
+        rng = np.random.default_rng(7)
+        folds = []
+        for fold_id in range(3):
+            weekly = pd.Series(
+                rng.normal(0.004, 0.03, 52),
+                index=pd.date_range(f"{2022 + fold_id}-01-07", periods=52, freq="W-FRI"),
+            )
+            folds.append(WalkForwardFold(
+                fold_id=fold_id + 1, train_start="2020-01-01", train_end=f"{2021 + fold_id}-12-31",
+                test_start=f"{2022 + fold_id}-01-01", test_end=f"{2022 + fold_id}-12-31",
+                oos_sharpe=_annualized_sharpe(weekly), oos_cagr=_annualized_cagr(weekly),
+                oos_max_dd=_max_drawdown(weekly), oos_realized_vol=0.20,
+                oos_hit_rate=_hit_rate(weekly), n_rebalances=26, oos_return_series=weekly,
+                # huge idle uplift baked in — must NOT influence any gate
+                oos_total_sharpe=_annualized_sharpe(weekly) + 5.0, oos_total_cagr=0.99,
+                oos_total_return_series=weekly,
+            ))
+        result = WalkForwardResult(
+            fold_results=folds, aggregate_sharpe=_annualized_sharpe(folds[0].oos_return_series),
+            aggregate_cagr=0.1, aggregate_max_dd=-0.2,
+            aggregate_return_series=folds[0].oos_return_series, pct_folds_positive=1.0,
+            mean_fold_sharpe=float(np.mean([f.oos_sharpe for f in folds])),
+            min_fold_sharpe=float(np.min([f.oos_sharpe for f in folds])),
+            aggregate_total_sharpe=99.0, aggregate_total_cagr=0.99,
+        )
+        report = format_wfcv_report(result)
+        # The OVERALL verdict is computed from strategy mean_fold_sharpe (~0.7-1.x here),
+        # not the inflated +idle 99.0 — a >0.50 strategy mean passes regardless of idle.
+        mean_strat = float(np.mean([f.oos_sharpe for f in folds]))
+        expected = "PASS" if (mean_strat > 0.50) else "FAIL"
+        assert f"OVERALL: {expected}" in report

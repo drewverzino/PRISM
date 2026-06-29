@@ -122,3 +122,30 @@ def add_idle_cash(
     dr = daily_returns.copy()
     dr.index = pd.to_datetime(dr.index)
     return dr.add(iy.reindex(dr.index).fillna(0.0), fill_value=0.0).rename("total_return")
+
+
+def total_economic_weekly_returns(
+    daily_returns: pd.Series,
+    daily_weights: pd.DataFrame,
+    rf_series: pd.Series | None = None,
+    *,
+    margin_rate: float = DEFAULT_MARGIN_RATE,
+    spread: float = DEFAULT_SPREAD,
+) -> pd.Series:
+    """Weekly (W-FRI) total-economic returns = strategy return + idle-cash yield.
+
+    Convenience for reporting paths that summarise on a weekly basis (WFCV, CLI
+    backtests, the baseline scripts). Composes :func:`add_idle_cash` (daily) and the
+    project's W-FRI simple-return bucketing, so a caller can feed the result straight
+    into ``benchmarks.compute_strategy_metrics`` as a *second, total-economic* line.
+
+    This is reporting-only: idle yield is risk-free carry on idle collateral, NOT
+    trading edge — keep it OUT of CPCV/PBO/DSR/bootstrap and out of any pass/fail gate.
+    """
+    total_daily = add_idle_cash(
+        daily_returns, daily_weights, rf_series, margin_rate=margin_rate, spread=spread
+    )
+    if total_daily.empty:
+        return pd.Series(dtype=float, name="total_economic_weekly")
+    return (((1.0 + total_daily).resample("W-FRI").prod() - 1.0)
+            .dropna().rename("total_economic_weekly"))
