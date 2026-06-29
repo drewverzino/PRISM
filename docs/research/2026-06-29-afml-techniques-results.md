@@ -1,0 +1,101 @@
+# AFML / de Prado Techniques on the Best ML Config — Results (2026-06-29)
+
+**Scope:** the user asked to apply meta-labeling and other *Advances in Financial ML*
+(López de Prado) techniques to the best daily pooled-ML config, "think outside the box,"
+evaluate honestly. Best config (from E1/E2) = regime-augmented + per-fold IC-filtered
+**ridge**, monetized through the production pipeline (cvx sizer, empirical cost model,
+$25K, idle-cash overlay), nested walk-forward OOS. Deployable form = **books + orthogonal
+ML diversifying blend** (the ML sleeve is ≈ books standalone but near-uncorrelated, ρ≈0.02).
+
+**Discipline:** every result causal, per-fold, placebo-controlled where a selection/blend is
+involved, honest CIs, no global tuning. NULL reported as NULL (Rule 8). Holdout untouched
+(Rule 7). All numbers single-OOS-path with wide CIs unless noted — magnitudes are indicative,
+the *mechanism* (and its placebo separation) is the trustworthy part.
+
+## Reference (E1/E2, full OOS 1764d from 2021-08-28, $25K)
+
+| | standalone net Sharpe | corr to books | books+ML 50/50 | inv-vol |
+|---|--:|--:|--:|--:|
+| books | 0.742 | — | — | — |
+| **ML sleeve (ridge, regime, IC-filtered)** | **0.642** | 0.020 | **0.956** | **0.969** |
+| noise placebo | −0.88 | 0.04 | 0.303 | −0.096 |
+
+Model selection by blend (E2): ridge > gbt (0.407→0.848) > elastic-net (0.296→0.795). The
+ridge blend is the only one whose bootstrap lower bound clears 0 ([0.094, 1.878]). corr≈0
+robust to model. Elastic-net's L1 *hurt* — the signal is diffuse (see E5), so sparsity is wrong.
+
+## AFML techniques tried
+
+### Meta-labeling (Ch. 3 & 10) — E3 — WEAK, REAL, NOT ROBUST
+Primary sets the per-asset cross-sectional side (sign of the demeaned forecast); a secondary
+binary model predicts P(side correct) from confidence/regime/vol/dispersion; bet-size by that
+probability. Meta layer fit by purged WF over the primary's OOS panel (window shifts to
+2022-08; books 0.823, primary 0.896 on it).
+- Meta signal is **real but thin**: AUC 0.540 (logit) / 0.549 (hgb) vs placebo 0.516.
+- Placebo control works: shuffled-label `placebo/dprado` collapses to std 0.277, blend 0.839
+  (<< primary 1.147) — random sizing destroys value, so sizing genuinely responds to the signal.
+- But only **2 of 4** active cells improve the blend (hgb/dprado 1.29→1.34 best; logit/prob 1.18);
+  2 worsen it (logit/dprado 1.01, hgb/prob 1.04). The standout is post-hoc selection from a
+  config-sensitive grid with wide overlapping CIs → **not a robust win**. Did NOT claim the 1.34.
+
+### Triple-barrier target (Ch. 3) — E4a — NULL
+Path-aware first-touch (vol-scaled barriers, demeaned) replacing the fixed-horizon vol_scaled
+target; primary fixed. All barrier configs lose: TB(1,1,h5) 0.288/0.776, TB(1.5,1.5,h5)
+0.305/0.786, TB(1,1,h3) −0.021/0.631 vs vol_scaled 0.642/0.956. Triple-barrier suits single-asset
+trade-timing; collapsing each label to first-touch return discards info + adds barrier-choice
+noise for a continuously-rebalanced cross-sectional book.
+
+### Sample uniqueness / sequential bootstrap (Ch. 4) — E4b — SKIPPED (gated)
+Uniqueness weighting only matters for overlapping labels and only helps a *competitive* target.
+The triple-barrier target lost (E4a) and uniqueness is a strict no-op at the production h=1
+(non-overlapping). `triple_barrier.average_uniqueness` is built + tested but not wired (no
+sample_weight plumbing added to golden code).
+
+### Dynamic / regime-conditional blend weighting (Ch. 10 bet sizing, applied to the blend) — E6 — NULL
+Outside-the-box: learn *when to lean ML vs books* causally (rolling-Sharpe, regime-conditional
+expanding-Sharpe), optimizing the deployable blend directly. **Decisive null for DYNAMIC:** learned
+schemes (0.456–0.591 roll-sharpe, 0.490 regime-cond) fall **below even the random-weight placebo
+(0.764)** and regime-shuffle placebo (0.679). Timing the allocation chases noise (de Prado's
+two-stream overfit warning, confirmed). The **fixed** inverse-vol rule wins (1.107 > static 50/50
+0.956). Deployable blend = fixed inv-vol (~1.1).
+
+### MDA feature importance (Ch. 8) — E5 — DIAGNOSTIC
+OOS rank-IC drop when each top-ICIR feature is shuffled in the test block (causal, purged WF).
+- Signal is **diffuse**: regime_interaction dominates by sum (0.062 / 120 feats) but tiny mean
+  (0.0005) — confirms why sparsity (elastic-net) hurt.
+- Credible fold-consistent carriers (selected in all 5 folds) = **intraday microstructure +
+  funding**: id_intraday_drawdown_xs (0.0125), id_intraday_drawdown_xs_x_p_trending (0.0066),
+  id_avg_trade_size_xs_x_p_trending (0.0043); families `id` (mean 0.0021) and `funding` (0.0020)
+  are the two highest. Validates the 5m intraday-lake + regime augmentation.
+- `liq_*`/`rev_*` have negative aggregate importance (hypothesis for a future *theory-driven* prune,
+  not acted on — pruning by this diagnostic would be selection bias).
+
+### Already in production (Ch. 4/5/7/17/19)
+Purged WF + embargo (Ch.7) ✓; frac-diff on MVRV/NUPL (Ch.5) ✓; microstructure features (Ch.19) ✓
+in the pool (and the top MDA carriers!); CUSUM events (Ch.17) ✓ for rebalance gating. DSR/PBO
+(Ch.11-15) retired per project policy.
+
+## Verdict
+
+The AFML toolkit did **not** move the deployable result. Meta-labeling found a genuine but thin,
+non-robust signal; triple-barrier and dynamic blending were null. This is consistent with every
+prior measurement program: **the ceiling is the signal/data, not the technique.** The durable,
+deployable result is unchanged — **the IC-filtered regime ridge ML sleeve (≈0.64) used as a
+fixed inverse-vol diversifying overlay on the books (combined ≈1.0–1.1, placebo-confirmed)**.
+
+The MDA diagnostic is the most useful by-product: the edge is diffuse and carried by intraday
+microstructure + funding under regime conditioning. The only lever likely to raise a data-limited
+ceiling is **new information (options/IV)** — which needs API keys and the user's go-ahead — not
+more modeling technique.
+
+## Harness causality verdict (adversarial code review)
+
+_(filled in from the lookahead/leakage audit of meta_label.py, triple_barrier.py,
+dynamic_blend.py, mda.py + runners — pending at time of first write.)_
+
+## New code (all additive; golden/shared code untouched this session)
+- `src/signals/ml/daily_harness/meta_label.py` (+7 tests) — meta-labeling
+- `src/signals/ml/daily_harness/triple_barrier.py` (+5 tests) — triple-barrier + uniqueness
+- `src/signals/ml/daily_harness/dynamic_blend.py` (+5 tests) — causal dynamic blend weights
+- `src/signals/ml/daily_harness/mda.py` (+1 test) — MDA permutation importance
+- runners: `scripts/exp_meta_label.py`, `exp_target_variable.py`, `exp_dynamic_blend.py`, `exp_mda.py`
