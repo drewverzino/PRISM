@@ -246,6 +246,14 @@
 
   /* book tables (slides 5-7): one type size; the roomy variants vary padding only */
   .feat td, .feat th { font-size: 11pt; }
+  /* per-table row-padding scaled to row count so each book table fills its page
+     without kissing the bottom edge. Scoped to .feat.* so the bare .roomy tables
+     on slides 7/11 are untouched. */
+  .feat.compact td, .feat.compact th { padding-top: 0.07in; padding-bottom: 0.07in; }
+  .feat.roomy td, .feat.roomy th { padding-top: 0.092in; padding-bottom: 0.092in; }
+  /* slide 22 predictive-stats table: 8 rows beside a fixed figure — compact rows
+     so the last row clears the bottom padding. */
+  .statstbl td, .statstbl th { padding-top: 0.066in; padding-bottom: 0.066in; }
 
   /* A9 per-cell regime-authority table: compact so 9 rows + two cards fit one page */
   .a9tbl td { padding: 0.06in 0.11in; font-size: 10pt; }
@@ -257,7 +265,8 @@
   .lit-table td:nth-child(2) { font-size: 9.2pt; color: var(--muted); line-height: 1.4; }
   /* references appendix: dense two-column author–year list */
   .refs { columns: 2; column-gap: 0.4in; font-size: 8.4pt; color: var(--ink); line-height: 1.36; }
-  .refs .ref { break-inside: avoid; margin-bottom: 0.066in; }
+  /* APA 7 hanging indent: subsequent lines of each entry indent under the author. */
+  .refs .ref { break-inside: avoid; margin-bottom: 0.046in; padding-left: 0.92em; text-indent: -0.92em; }
   .refs .ref b { color: var(--accent); }
   .refs .grp { font-size: 8.2pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
                color: var(--muted); margin: 0.02in 0 0.05in; break-after: avoid; }
@@ -433,7 +442,7 @@
       </div>
     </div>
   </div>
-  <div class="rulebar" style="margin-top: 0.2in; font-size:10pt;"><b>Extensions tested and gated:</b> microstructure (+0.023 WFCV), realized-vol, cross-asset-correlation, VIX-stress, PCA and HAR-RV/GARCH emissions — all null or inside the noise band. The alpha is not in the vol/regime layer.</div>
+  <div class="rulebar" style="margin-top: 0.12in; font-size:10pt;"><b>Extensions tested and gated:</b> microstructure (+0.023 WFCV), realized-vol, cross-asset-correlation, VIX-stress, PCA and HAR-RV/GARCH emissions — all null or inside the noise band. The alpha is not in the vol/regime layer.</div>
   <div class="footer">PRISM · 5</div>
 </section>
 <!-- ======================================================= 8 · HMM STATES -->
@@ -565,9 +574,9 @@
         <tr><td>Jensen α (BTC / SPY)</td><td class="num">+20 / +14</td><td class="num">+7 / +8</td><td class="num">+7 / +13</td><td class="num">+7 / +7</td><td class="num">−11 / −7</td></tr>
         <tr><td>Beta (BTC / SPY)</td><td class="num">+.08/+.10</td><td class="num">+.04/+.17</td><td class="num">+.06/−.07</td><td class="num">−.05/+.05</td><td class="num">−.08/+.11</td></tr>
       </table>
-      <div class="card pos" style="margin-top: 0.16in; padding: 0.14in 0.2in;">
+      <div class="card pos" style="margin-top: 0.12in; padding: 0.12in 0.2in;">
         <b>The same path as a distribution:</b>
-        <div class="body" style="font-size: 10.4pt; line-height: 1.42;">10,000 block-bootstrap resamples put the full-sample 95% Sharpe interval <b>above zero</b> — the edge survives resampling.</div>
+        <div class="body" style="font-size: 10pt; line-height: 1.4; margin-top: 0.04in;">10,000 block-bootstrap resamples put the full-sample 95% Sharpe interval <b>above zero</b> — the edge survives resampling.</div>
       </div>
     </div></div>
   <div class="footer">PRISM · 11</div>
@@ -584,8 +593,8 @@
     <h1 class="t">A diversifier: positive across macro regimes</h1>
     <div class="context">Weekly Sharpe by macro regime · ≈ 99.8% idiosyncratic to crypto and equity risk factors</div>
   </div>
-  <div class="fig" style="height: 4.45in;"><img src="figures/f21_conditional_performance.png"></div>
-  <div class="cols" style="margin-top: 0.14in;">
+  <div class="fig" style="height: 4.4in;"><img src="figures/f21_conditional_performance.png"></div>
+  <div class="cols" style="margin-top: 0.1in;">
     <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket is flat (≈ 0).</div></div>
     <div class="col"><div class="glossary"><b>Idiosyncratic:</b> FF5 + momentum betas all insignificant (R² &lt; 1%); the top crypto PCA factor explains 0.2% of PRISM's return — ≈ 99.8% idiosyncratic.</div></div>
   </div>
@@ -608,7 +617,7 @@
     <h1 class="t">An ML enhancement layer: systematic evaluation</h1>
     <div class="context">Evaluated end to end, net of cost, on a nested walk-forward — does a learned layer add to the books?</div>
   </div>
-  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.24in; margin-top: 0.18in;">
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.28in; margin-top: 0.42in;">
     <div class="col">
       <div class="accent-row"><b>Feature creation &amp; selection</b><br><span>374-feature daily pool — price, funding, on-chain, 5-minute microstructure — narrowed by a causal per-fold ICIR filter.</span></div>
       <div class="accent-row" style="margin-top:0.16in;"><b>Model &amp; target</b><br><span>Ridge vs gradient-boosting vs elastic-net; vol-scaled forward-return vs triple-barrier target. Ridge on the vol-scaled target was strongest.</span></div>
@@ -630,11 +639,11 @@
     <h1 class="t">A learned layer as a near-orthogonal, regime-routed diversifier</h1>
     <div class="context">Net OOS Sharpe by BTC regime — the books are all-weather, the ML sleeve is fair-weather, the regime-routed blend is positive in both</div>
   </div>
-  <div class="fig" style="height: 3.95in;"><img src="figures/f_ml_regime_blend.png"></div>
-  <div class="cols" style="margin-top: 0.14in;">
-    <div class="col"><div class="accent-row"><b>Orthogonal, and real</b><br><span>ML–books return correlation ρ ≈ 0.02 over the out-of-sample period. A shuffled-noise overlay degrades the blend (Sharpe ≈ 0.30), so the diversification is signal, not a sizing artefact.</span></div></div>
-    <div class="col"><div class="accent-row"><b>Routed by regime</b><br><span>Sleeve weight is set by the HMM posterior — favoured in trend, reduced in stress (fixed 0.75 / 0.50 / 0.25 schedule, not optimised) — the same regime-authority principle the books use. It exceeds a regime-shuffle placebo (0.86).</span></div></div>
-    <div class="col"><div class="accent-row" style="border-left-color: var(--amber);"><b>Bound, stated</b><br><span>A single out-of-sample path with wide confidence bounds; the magnitude is for the forward test to establish. The orthogonality itself is placebo-validated.</span></div></div>
+  <div class="fig" style="height: 3.5in;"><img src="figures/f_ml_regime_blend.png"></div>
+  <div class="cols" style="margin-top: 0.16in;">
+    <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Orthogonal, and real</b><br><span>ML–books return correlation ρ ≈ 0.02 over the out-of-sample period. A shuffled-noise overlay degrades the blend (Sharpe ≈ 0.30), so the diversification is signal, not a sizing artefact.</span></div></div>
+    <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Routed by regime</b><br><span>Sleeve weight is set by the HMM posterior — favoured in trend, reduced in stress (fixed 0.75 / 0.50 / 0.25 schedule, not optimised) — the same regime-authority principle the books use. It exceeds a regime-shuffle placebo (0.86).</span></div></div>
+    <div class="col"><div class="accent-row" style="margin-bottom:0; border-left-color: var(--amber);"><b>Bound, stated</b><br><span>A single out-of-sample path with wide confidence bounds; the magnitude is for the forward test to establish. The orthogonality itself is placebo-validated.</span></div></div>
   </div>
   <div class="footer">PRISM · 14</div>
 </section>
@@ -644,25 +653,25 @@
     <h1 class="t">Next steps</h1>
     <div class="context">A live gate, the information lever not yet pulled, and two construction levers in queue</div>
   </div>
-  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.22in; margin-top: 0.2in;">
-    <div class="card pos" style="padding: 0.17in 0.2in;">
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.3in; margin-top: 0.4in;">
+    <div class="card pos" style="padding: 0.26in 0.26in;">
       <b>1 · Paper forward test</b>
-      <div class="body" style="font-size: 10.5pt; line-height: 1.45;">The predetermined gate before any capital — the books and the regime-routed blend evaluated live on unseen data. An out-of-sample backtest is necessary but not sufficient.</div>
+      <div class="body" style="font-size: 11.4pt; line-height: 1.58;">The predetermined gate before any capital — the books and the regime-routed blend evaluated live on unseen data. An out-of-sample backtest is necessary but not sufficient.</div>
     </div>
-    <div class="card amber" style="padding: 0.17in 0.2in;">
+    <div class="card amber" style="padding: 0.26in 0.26in;">
       <b>2 · Options / implied-volatility data</b>
-      <div class="body" style="font-size: 10.5pt; line-height: 1.45;">Deribit skew and term structure — forward-looking downside-risk signals the current feature set lacks. They target the regime where the diversifier is weakest: downside transitions.</div>
+      <div class="body" style="font-size: 11.4pt; line-height: 1.58;">Deribit skew and term structure — forward-looking downside-risk signals the current feature set lacks. They target the regime where the diversifier is weakest: downside transitions.</div>
     </div>
-    <div class="card" style="padding: 0.17in 0.2in;">
+    <div class="card" style="padding: 0.26in 0.26in;">
       <b>3 · Cost-aware optimisation</b>
-      <div class="body" style="font-size: 10.5pt; line-height: 1.45;">Convex sizing with an explicit transaction-cost penalty — the primary lever to reduce ≈ 15×/yr turnover and widen the break-even, while holding the dollar-neutral constraint.</div>
+      <div class="body" style="font-size: 11.4pt; line-height: 1.58;">Convex sizing with an explicit transaction-cost penalty — the primary lever to reduce ≈ 15×/yr turnover and widen the break-even, while holding the dollar-neutral constraint.</div>
     </div>
-    <div class="card" style="padding: 0.17in 0.2in;">
+    <div class="card" style="padding: 0.26in 0.26in;">
       <b>4 · Factor neutralisation</b>
-      <div class="body" style="font-size: 10.5pt; line-height: 1.45;">Residualise against crypto risk factors and trade the idiosyncratic component — aimed at tighter cross-regime consistency and a higher bootstrap lower bound.</div>
+      <div class="body" style="font-size: 11.4pt; line-height: 1.58;">Residualise against crypto risk factors and trade the idiosyncratic component — aimed at tighter cross-regime consistency and a higher bootstrap lower bound.</div>
     </div>
   </div>
-  <div style="margin-top: 0.24in; text-align: center; font-size: 11pt; color: var(--muted);"><b>Drew Verzino · drew.verzino@gmail.com</b></div>
+  <div style="margin-top: 0.5in; text-align: center; font-size: 12pt; color: var(--muted);"><b>Drew Verzino · drew.verzino@gmail.com</b></div>
   <div class="footer">PRISM · 15</div>
 </section>
 <!-- =============================================== 19 · PLATFORM + CLOSE -->
@@ -694,7 +703,7 @@
     <h1 class="t">Trend book: features and definitions</h1>
     <div class="context">8 features active · long side weighted 2× · IC horizon 14 days</div>
   </div>
-  <table class="feat">
+  <table class="feat compact">
     <tr><th>Feature</th><th>Definition</th><th>Plain English</th></tr>
     <tr><td>TSMOM — fast</td><td>\( z\!\left(\ln P_t / P_{t-7}\right) \), 2× prior</td><td>One-week momentum: the knee-jerk move</td></tr>
     <tr><td>TSMOM — medium</td><td>\( z\!\left(\ln P_t / P_{t-21}\right) \), 2× prior</td><td>One-month momentum: the developing trend</td></tr>
@@ -802,7 +811,7 @@
       <div class="fig" style="height: 4.5in;"><img src="figures/f14_quintiles.png"></div>
     </div>
     <div class="col" style="flex: 1.3;">
-      <table>
+      <table class="statstbl">
         <tr><th style="width: 34%;">Statistic</th><th style="width: 22%;">Value</th><th>Detail</th></tr>
         <tr><td>Sharpe (ann., weekly)</td><td class="num"><b>0.80</b></td><td>\( t_{NW} \approx +2.0 \) on the mean — marginal, reported as such</td></tr>
         <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.8%</b></td><td>P(true Sharpe &gt; 1.0) = 24% · adjusts for skew, fat tails, sample length</td></tr>
@@ -839,51 +848,51 @@
     <h1 class="t">References</h1>
     <div class="context">Published sources for every non-original claim in this deck.</div>
   </div>
-  <div class="refs" style="columns: 3; font-size: 7.6pt; line-height: 1.3;">
+  <div class="refs" style="columns: 3; font-size: 7.2pt; line-height: 1.25;">
     <div class="grp">Momentum, reversal &amp; carry</div>
-    <div class="ref">Jegadeesh, N. &amp; Titman, S. (1993). Returns to buying winners and selling losers. <i>Journal of Finance</i>.</div>
-    <div class="ref">Hong, H. &amp; Stein, J. C. (1999). A unified theory of underreaction, momentum trading and overreaction in asset markets. <i>Journal of Finance</i>.</div>
-    <div class="ref">Moskowitz, T. J., Ooi, Y. H. &amp; Pedersen, L. H. (2012). Time series momentum. <i>Journal of Financial Economics</i>.</div>
-    <div class="ref">De Bondt, W. F. M. &amp; Thaler, R. (1985). Does the stock market overreact? <i>Journal of Finance</i>.</div>
-    <div class="ref">Liu, Y., Tsyvinski, A. &amp; Wu, X. (2022). Common risk factors in cryptocurrency. <i>Journal of Finance</i>.</div>
-    <div class="ref">Dobrynskaya, V. (2023). Cryptocurrency momentum and reversal. <i>Journal of Alternative Investments</i>.</div>
-    <div class="ref">Han, Y., Kang, J. &amp; Ryu, D. (2024). Time-series and cross-sectional momentum in the cryptocurrency market. <i>SSRN 4675565</i>.</div>
-    <div class="ref">Israel, R. &amp; Moskowitz, T. J. (2013). The role of shorting, firm size, and time on market anomalies. <i>Journal of Financial Economics</i>.</div>
-    <div class="ref">Koijen, R. S. J., Moskowitz, T. J., Pedersen, L. H. &amp; Vrugt, E. B. (2018). Carry. <i>Journal of Financial Economics</i>.</div>
+    <div class="ref">De Bondt, W. F. M., &amp; Thaler, R. (1985). Does the stock market overreact? <i>Journal of Finance, 40</i>(3), 793–805. https://doi.org/10.1111/j.1540-6261.1985.tb05004.x</div>
+    <div class="ref">Dobrynskaya, V. (2023). Cryptocurrency momentum and reversal. <i>Journal of Alternative Investments, 26</i>(1), 65–76. https://doi.org/10.3905/jai.2023.1.189</div>
+    <div class="ref">Han, Y., Kang, J., &amp; Ryu, D. (2024). Time-series and cross-sectional momentum in the cryptocurrency market [Working paper]. SSRN. https://doi.org/10.2139/ssrn.4675565</div>
+    <div class="ref">Hong, H., &amp; Stein, J. C. (1999). A unified theory of underreaction, momentum trading, and overreaction in asset markets. <i>Journal of Finance, 54</i>(6), 2143–2184. https://doi.org/10.1111/0022-1082.00184</div>
+    <div class="ref">Israel, R., &amp; Moskowitz, T. J. (2013). The role of shorting, firm size, and time on market anomalies. <i>Journal of Financial Economics, 108</i>(2), 275–301. https://doi.org/10.1016/j.jfineco.2012.11.005</div>
+    <div class="ref">Jegadeesh, N., &amp; Titman, S. (1993). Returns to buying winners and selling losers. <i>Journal of Finance, 48</i>(1), 65–91. https://doi.org/10.1111/j.1540-6261.1993.tb04702.x</div>
+    <div class="ref">Koijen, R. S. J., Moskowitz, T. J., Pedersen, L. H., &amp; Vrugt, E. B. (2018). Carry. <i>Journal of Financial Economics, 127</i>(2), 197–225. https://doi.org/10.1016/j.jfineco.2017.11.002</div>
+    <div class="ref">Liu, Y., Tsyvinski, A., &amp; Wu, X. (2022). Common risk factors in cryptocurrency. <i>Journal of Finance, 77</i>(2), 1133–1177. https://doi.org/10.1111/jofi.13119</div>
+    <div class="ref">Moskowitz, T. J., Ooi, Y. H., &amp; Pedersen, L. H. (2012). Time series momentum. <i>Journal of Financial Economics, 104</i>(2), 228–250. https://doi.org/10.1016/j.jfineco.2011.11.003</div>
     <div class="grp">Regime &amp; market state</div>
-    <div class="ref">Hamilton, J. D. (1989). A new approach to the economic analysis of nonstationary time series and the business cycle. <i>Econometrica</i>.</div>
-    <div class="ref">Nystrup, P., Hansen, B. W., Madsen, H. &amp; Lindström, E. (2016). Detecting change points in VIX and S&amp;P 500. <i>Journal of Asset Management</i>.</div>
-    <div class="ref">Agakishiev, I., Härdle, W. K., Becker, D. et al. (2025). Regime switching forecasting for cryptocurrencies. <i>Digital Finance</i>.</div>
-    <div class="ref">Adams, R. P. &amp; MacKay, D. J. C. (2007). Bayesian online changepoint detection. <i>arXiv:0710.3742</i>.</div>
-    <div class="ref">Corsi, F. (2009). A simple approximate long-memory model of realized volatility. <i>Journal of Financial Econometrics</i>.</div>
-    <div class="ref">Fox, E. B., Sudderth, E. B., Jordan, M. I. &amp; Willsky, A. S. (2011). A sticky HDP-HMM with application to speaker diarization. <i>Annals of Applied Statistics</i>.</div>
-    <div class="ref">Arthur, D. &amp; Vassilvitskii, S. (2007). k-means++: the advantages of careful seeding. <i>SODA</i>.</div>
-    <div class="ref">Kogan, S., Makarov, I., Niessner, M. &amp; Schoar, A. (2024). Are cryptos different? Evidence from retail trading. <i>Journal of Financial Economics</i>.</div>
-    <div class="ref">State transitions and momentum effect in the cryptocurrency market (2025). <i>Finance Research Letters</i>.</div>
-    <div class="ref">Ang, A. &amp; Chen, J. (2002). Asymmetric correlations of equity portfolios. <i>Journal of Financial Economics</i>.</div>
-    <div class="ref">Conlon, T., Corbet, S. &amp; McGee, R. J. (2020). Are cryptocurrencies a safe haven for equity markets? <i>Research in International Business and Finance</i>.</div>
-    <div class="ref">Hong, H. &amp; Yogo, M. (2012). What does futures market interest tell us about the macroeconomy and asset prices? <i>Journal of Financial Economics</i>.</div>
-    <div class="ref">Gilchrist, S. &amp; Zakrajšek, E. (2012). Credit spreads and business cycle fluctuations. <i>American Economic Review</i>.</div>
+    <div class="ref">Adams, R. P., &amp; MacKay, D. J. C. (2007). Bayesian online changepoint detection. arXiv. https://arxiv.org/abs/0710.3742</div>
+    <div class="ref">Agakishiev, I., Härdle, W. K., Becker, D., et al. (2025). Regime switching forecasting for cryptocurrencies. <i>Digital Finance, 7</i>(1), 107–131. https://doi.org/10.1007/s42521-024-00123-2</div>
+    <div class="ref">Ang, A., &amp; Chen, J. (2002). Asymmetric correlations of equity portfolios. <i>Journal of Financial Economics, 63</i>(3), 443–494. https://doi.org/10.1016/S0304-405X(02)00068-5</div>
+    <div class="ref">Arthur, D., &amp; Vassilvitskii, S. (2007). k-means++: The advantages of careful seeding. In <i>Proceedings of the 18th ACM-SIAM Symposium on Discrete Algorithms</i> (pp. 1027–1035). SIAM.</div>
+    <div class="ref">Conlon, T., Corbet, S., &amp; McGee, R. J. (2020). Are cryptocurrencies a safe haven for equity markets? <i>Research in International Business and Finance, 54</i>, 101248. https://doi.org/10.1016/j.ribaf.2020.101248</div>
+    <div class="ref">Corsi, F. (2009). A simple approximate long-memory model of realized volatility. <i>Journal of Financial Econometrics, 7</i>(2), 174–196. https://doi.org/10.1093/jjfinec/nbp001</div>
+    <div class="ref">Fox, E. B., Sudderth, E. B., Jordan, M. I., &amp; Willsky, A. S. (2011). A sticky HDP-HMM with application to speaker diarization. <i>Annals of Applied Statistics, 5</i>(2A), 1020–1056. https://doi.org/10.1214/10-AOAS395</div>
+    <div class="ref">Gilchrist, S., &amp; Zakrajšek, E. (2012). Credit spreads and business cycle fluctuations. <i>American Economic Review, 102</i>(4), 1692–1720. https://doi.org/10.1257/aer.102.4.1692</div>
+    <div class="ref">Hamilton, J. D. (1989). A new approach to the economic analysis of nonstationary time series and the business cycle. <i>Econometrica, 57</i>(2), 357–384. https://doi.org/10.2307/1912559</div>
+    <div class="ref">Hong, H., &amp; Yogo, M. (2012). What does futures market interest tell us about the macroeconomy and asset prices? <i>Journal of Financial Economics, 105</i>(3), 473–490. https://doi.org/10.1016/j.jfineco.2012.04.005</div>
+    <div class="ref">Hsieh, C.-H., Huang, P.-H., &amp; Liu, H.-C. (2025). State transitions and momentum effect in cryptocurrency market. <i>Finance Research Letters, 86</i>, 108356. https://doi.org/10.1016/j.frl.2025.108356</div>
+    <div class="ref">Kogan, S., Makarov, I., Niessner, M., &amp; Schoar, A. (2024). Are cryptos different? Evidence from retail trading. <i>Journal of Financial Economics, 159</i>, 103897. https://doi.org/10.1016/j.jfineco.2024.103897</div>
+    <div class="ref">Nystrup, P., Hansen, B. W., Madsen, H., &amp; Lindström, E. (2016). Detecting change points in VIX and S&amp;P 500: A new approach to dynamic asset allocation. <i>Journal of Asset Management, 17</i>(5), 361–374. https://doi.org/10.1057/jam.2016.12</div>
     <div class="grp">Portfolio construction &amp; sizing</div>
-    <div class="ref">Grinold, R. C. (1989). The fundamental law of active management. <i>Journal of Portfolio Management</i>.</div>
-    <div class="ref">Grinold, R. C. &amp; Kahn, R. N. (1999). <i>Active Portfolio Management</i> (2nd ed.). McGraw-Hill.</div>
-    <div class="ref">Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. <i>Journal of Business</i>.</div>
-    <div class="ref">Ledoit, O. &amp; Wolf, M. (2004). Honey, I shrunk the sample covariance matrix. <i>Journal of Portfolio Management</i>.</div>
-    <div class="ref">Carver, R. (2015). <i>Systematic Trading</i>. Harriman House.</div>
+    <div class="ref">Carver, R. (2015). <i>Systematic trading: A unique new method for designing trading and investing systems</i>. Harriman House.</div>
+    <div class="ref">Grinold, R. C. (1989). The fundamental law of active management. <i>Journal of Portfolio Management, 15</i>(3), 30–37. https://doi.org/10.3905/jpm.1989.409211</div>
+    <div class="ref">Grinold, R. C., &amp; Kahn, R. N. (1999). <i>Active portfolio management</i> (2nd ed.). McGraw-Hill.</div>
+    <div class="ref">Ledoit, O., &amp; Wolf, M. (2004). Honey, I shrunk the sample covariance matrix. <i>Journal of Portfolio Management, 30</i>(4), 110–119. https://doi.org/10.3905/jpm.2004.110</div>
+    <div class="ref">Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. <i>Journal of Business, 53</i>(1), 61–65. https://doi.org/10.1086/296071</div>
     <div class="grp">Execution &amp; microstructure</div>
-    <div class="ref">Almgren, R., Thum, C., Hauptmann, E. &amp; Li, H. (2005). Direct estimation of equity market impact. <i>Risk</i>.</div>
-    <div class="ref">Tóth, B., Lemperière, Y., Deremble, C. et al. (2011). Anomalous price impact and the critical nature of liquidity. <i>Physical Review X</i>.</div>
-    <div class="ref">Corwin, S. A. &amp; Schultz, P. (2012). A simple way to estimate bid-ask spreads from daily high and low prices. <i>Journal of Finance</i>.</div>
-    <div class="ref">Abdi, F. &amp; Ranaldo, A. (2017). A simple estimation of bid-ask spreads from daily close, high, and low prices. <i>Review of Financial Studies</i>.</div>
+    <div class="ref">Abdi, F., &amp; Ranaldo, A. (2017). A simple estimation of bid–ask spreads from daily close, high, and low prices. <i>Review of Financial Studies, 30</i>(12), 4437–4480. https://doi.org/10.1093/rfs/hhx084</div>
+    <div class="ref">Almgren, R., Thum, C., Hauptmann, E., &amp; Li, H. (2005). Direct estimation of equity market impact. <i>Risk</i>.</div>
+    <div class="ref">Corwin, S. A., &amp; Schultz, P. (2012). A simple way to estimate bid–ask spreads from daily high and low prices. <i>Journal of Finance, 67</i>(2), 719–760. https://doi.org/10.1111/j.1540-6261.2012.01729.x</div>
+    <div class="ref">Tóth, B., Lemperière, Y., Deremble, C., et al. (2011). Anomalous price impact and the critical nature of liquidity in financial markets. <i>Physical Review X, 1</i>(2), 021006. https://doi.org/10.1103/PhysRevX.1.021006</div>
     <div class="grp">Inference &amp; validation</div>
-    <div class="ref">Newey, W. K. &amp; West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. <i>Econometrica</i>.</div>
-    <div class="ref">Lo, A. W. (2002). The statistics of Sharpe ratios. <i>Financial Analysts Journal</i>.</div>
-    <div class="ref">Getmansky, M., Lo, A. W. &amp; Makarov, I. (2004). An econometric model of serial correlation and illiquidity in hedge fund returns. <i>Journal of Financial Economics</i>.</div>
-    <div class="ref">Bailey, D. H. &amp; López de Prado, M. (2012). The Sharpe ratio efficient frontier. <i>Journal of Risk</i>.</div>
-    <div class="ref">Bailey, D. H., Borwein, J. M., López de Prado, M. &amp; Zhu, Q. J. (2017). The probability of backtest overfitting. <i>Journal of Computational Finance</i>.</div>
-    <div class="ref">López de Prado, M. (2018). <i>Advances in Financial Machine Learning</i>. Wiley.</div>
-    <div class="ref">Harvey, C. R., Liu, Y. &amp; Zhu, H. (2016). … and the cross-section of expected returns. <i>Review of Financial Studies</i>.</div>
-    <div class="ref">Politis, D. N. &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association</i>.</div>
+    <div class="ref">Bailey, D. H., Borwein, J. M., López de Prado, M., &amp; Zhu, Q. J. (2017). The probability of backtest overfitting. <i>Journal of Computational Finance</i>. https://doi.org/10.21314/JCF.2016.322</div>
+    <div class="ref">Bailey, D. H., &amp; López de Prado, M. (2012). The Sharpe ratio efficient frontier. <i>Journal of Risk, 15</i>(2), 3–44. https://doi.org/10.21314/JOR.2012.255</div>
+    <div class="ref">Getmansky, M., Lo, A. W., &amp; Makarov, I. (2004). An econometric model of serial correlation and illiquidity in hedge fund returns. <i>Journal of Financial Economics, 74</i>(3), 529–609. https://doi.org/10.1016/j.jfineco.2004.04.001</div>
+    <div class="ref">Harvey, C. R., Liu, Y., &amp; Zhu, H. (2016). … and the cross-section of expected returns. <i>Review of Financial Studies, 29</i>(1), 5–68. https://doi.org/10.1093/rfs/hhv059</div>
+    <div class="ref">Lo, A. W. (2002). The statistics of Sharpe ratios. <i>Financial Analysts Journal, 58</i>(4), 36–52. https://doi.org/10.2469/faj.v58.n4.2453</div>
+    <div class="ref">López de Prado, M. (2018). <i>Advances in financial machine learning</i>. Wiley.</div>
+    <div class="ref">Newey, W. K., &amp; West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. <i>Econometrica, 55</i>(3), 703–708. https://doi.org/10.2307/1913610</div>
+    <div class="ref">Politis, D. N., &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association, 89</i>(428), 1303–1313. https://doi.org/10.1080/01621459.1994.10476870</div>
   </div>
   <div class="footer">PRISM · 24</div>
 </section>
