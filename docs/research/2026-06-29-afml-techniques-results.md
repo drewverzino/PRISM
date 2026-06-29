@@ -90,8 +90,28 @@ more modeling technique.
 
 ## Harness causality verdict (adversarial code review)
 
-_(filled in from the lookahead/leakage audit of meta_label.py, triple_barrier.py,
-dynamic_blend.py, mda.py + runners — pending at time of first write.)_
+An adversarial lookahead/leakage audit (feature-dev:code-reviewer) of all four new modules
++ runners returned:
+
+- **`meta_label.py`, `dynamic_blend.py`, `mda.py` — CLEAN** on causality (label alignment,
+  as-of-t features, purged-WF train/test isolation, `.shift(1)` on every dynamic weight,
+  permutation confined to the test block). Eval fairness of `exp_meta_label.py`,
+  `exp_dynamic_blend.py`, `exp_mda.py` — CLEAN (same OOS window + identical EVAL_KW for ML
+  and books). ⇒ **E3 (meta-labeling), E5 (MDA), E6 (dynamic-blend) conclusions are trustworthy.**
+- **C-1 (CRITICAL, fixed):** `exp_target_variable.py` ran the triple-barrier targets with the
+  default `embargo_days=2` while `max_h ∈ {3,5}`, so the last `max_h−2` train labels read
+  forward returns into the test fold. This **inflates** TB (lets it peek), and TB still LOST —
+  so the E4a NULL was conservative. Fixed: `embargo_days=max_h` per config; E4a re-run clean.
+- **M-1 (MEDIUM, addressed):** the flat ±pt·σ barrier is de Prado's canonical form, but with
+  pt=sl=1 a ~1σ daily move touches at k=1, collapsing TB to a noisy 1-day signal — so E4a
+  hadn't given TB a *fair* multi-day test. Added `barrier_scale="sqrt"` (±pt·σ·√k) + a wider
+  barrier grid; E4a re-run includes both flat and sqrt so the path can matter.
+- **H-1 (HIGH, fixed latent):** `meta_oos` had no `embargo ≥ h` contract; the h=1 E3 run was
+  already safe (embargo 2 ≥ 1) but a future h>2 call would reintroduce the C-1 leak class. Added
+  an assert.
+
+Net: only E4a needed correction, and the correction does not flip its NULL — see the clean
+re-run numbers in the running-log doc. All other AFML conclusions stand on causally-clean code.
 
 ## New code (all additive; golden/shared code untouched this session)
 - `src/signals/ml/daily_harness/meta_label.py` (+7 tests) — meta-labeling
