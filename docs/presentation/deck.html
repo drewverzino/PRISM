@@ -643,8 +643,8 @@
     <h1 class="t">Headline results: a beta-neutral diversifier</h1>
     <div class="context">18 assets · 2020–2026 · 332 weekly obs · net of $1MM cost · daily NAV vs BTC &amp; S&amp;P buy-and-hold</div>
   </div>
-  <div class="cols" style="align-items: center; margin-top: 0.66in; gap: 0.4in;">
-    <div class="col" style="flex: 0.88; display: flex; flex-direction: column; justify-content: center; gap: 0.55in;">
+  <div class="cols" style="align-items: center; margin-top: 0.78in; gap: 0.42in;">
+    <div class="col" style="flex: 1.05; display: flex; flex-direction: column; justify-content: center; gap: 0.6in;">
       <div style="display:flex; align-items:center; gap:0.2in;">
         <div style="font-family:var(--head); font-size:37pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.68in; flex-shrink:0; white-space:nowrap;">≈ 0</div>
         <div>
@@ -667,7 +667,7 @@
         </div>
       </div>
     </div>
-    <div class="col" style="flex: 1.92; display:flex; align-items:center;">
+    <div class="col" style="flex: 1.5; display:flex; align-items:center;">
       <div class="fig" style="width:100%;"><img src="figures/f01_equity_curve.png" style="width:100%; height:auto;"></div>
     </div>
   </div>
@@ -799,7 +799,7 @@
     <div class="kicker">PRISM · APPENDIX</div>
     <div class="title-name" style="margin-top: 0.12in;">Appendix</div>
     <div style="font-size: 14pt; color: var(--ice); margin-top: 0.3in;">
-      The documented research record<br>The three books in full · the full formulation<br>Alpha character · predictive statistics · bootstrap distribution · references</div>
+      The documented research record<br>The three books in full · predictive statistics<br>Bootstrap distribution · references</div>
   </div>
   <div class="footer">PRISM · 15</div>
 </section>
@@ -877,46 +877,6 @@
   <div class="glossary"><b>Killed by the gates:</b> absolute funding carry (IC −0.04, redundant), OI-carry (anti-predictive), CME basis (negative IC).</div>
   <div class="footer">PRISM · 18</div>
 </section>
-<!-- ========================================================= 28 · A8 MATH -->
-<section class="slide">
-  <div class="hdr">
-    <div class="kicker">APPENDIX · FORMULATION</div>
-    <h1 class="t">Full mathematical formulation</h1>
-    <div class="context">The main deck's claims, in full notation</div>
-  </div>
-  <div class="mathblock">
-    $$ f_{i,t} \;=\; \sum_{b \in \{TF,\,CT,\,FC\}} \underbrace{[M\pi_t]_b}_{\text{regime authority}} \cdot \underbrace{\omega_{b,i,t}}_{\text{realized-skill weight}} \cdot \underbrace{s_{b,i,t}}_{\text{book signal}}
-       \qquad\quad
-       \omega_{b,i,t} \;=\; \mathrm{IC}^{+}_{b,i}\big(\text{data} \le t\big) $$
-    <div class="mathnote">\( s_{b,i,t} \in [-1,1] \) book signal · \( [M\pi_t]_b \) regime authority · \( \omega \) causal IC, expanding window, clipped at zero.</div>
-  </div>
-  <div class="mathblock">
-    $$ w_i \;=\; \frac{f_i \cdot c_i \cdot \sigma^{*}}{\hat{\sigma}_i\,\sqrt{N}}
-       \qquad c_i = v_i^{1/5} \qquad
-       \hat{\sigma}_{P}^2 \;=\; \frac{1}{4\ln 2}\,\Big(\ln \frac{H_t}{L_t}\Big)^{\!2} $$
-    <div class="mathnote">\( \sigma^{*} \) vol budget · \( \hat\sigma_i \) Parkinson vol · \( \sqrt{N} \) diversification (Ledoit–Wolf) · \( c_i \) vol-stability only.</div>
-  </div>
-  <div class="mathblock" style="margin-bottom: 0;">
-    $$ s \;=\; \tanh(z/2) \qquad\qquad \text{Sharpe ceiling} \;\approx\; IC\sqrt{BR} $$
-    <div class="mathnote">Fundamental Law ceiling: IC 0.05 × √936 (18 assets) ≈ 1.5.</div>
-  </div>
-  <div class="footer">PRISM · 19</div>
-</section>
-<!-- ============================================ A9 · REGIME AUTHORITY -->
-
-<!-- ================================================= A10 · REFERENCES -->
-<!-- ===================================== APPENDIX (moved: move-17-character) -->
-<!-- ======================================================= APPENDIX · ALPHA CHARACTER -->
-<section class="slide">
-  <div class="hdr">
-    <div class="kicker">APPENDIX · ALPHA CHARACTER</div>
-    <h1 class="t">Alpha character: return net of benchmark exposure</h1>
-    <div class="context">Walk-forward · 18 assets · 2022→2026 · alpha net of benchmark exposure</div>
-  </div>
-  <div class="fig" style="height: 4.68in;"><img src="figures/f09_alpha_character.png"></div>
-  <div class="glossary"><b>BTC beta near zero every year</b> (|β| ≤ 0.13) · negative down-capture · a diversifier, not a bull-market vehicle.</div>
-  <div class="footer">PRISM · 20</div>
-</section>
 <!-- ===================================== APPENDIX (moved: move-18-statistics) -->
 <section class="slide">
   <div class="hdr">
@@ -942,7 +902,7 @@
       </table>
     </div>
   </div>
-  <div class="footer">PRISM · 21</div>
+  <div class="footer">PRISM · 19</div>
 </section>
 <section class="slide">
   <div class="hdr">
@@ -952,7 +912,7 @@
   </div>
   <div class="fig" style="height: 4.5in;"><img src="figures/f10_bootstrap.png"></div>
   <div class="glossary"><b>The edge as a distribution:</b> the full-sample 95% Sharpe interval lies above zero, and CPCV finds 13 of 15 purged sub-paths profitable — the result is a distribution, not one path.</div>
-  <div class="footer">PRISM · 22</div>
+  <div class="footer">PRISM · 20</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-24-factor) -->
 <!-- ============================== APPENDIX · FACTOR DECOMPOSITION (moved) -->
@@ -1012,7 +972,7 @@
     <div class="ref">Newey, W. K., &amp; West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. <i>Econometrica, 55</i>(3), 703–708. https://doi.org/10.2307/1913610</div>
     <div class="ref">Politis, D. N., &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association, 89</i>(428), 1303–1313. https://doi.org/10.1080/01621459.1994.10476870</div>
   </div>
-  <div class="footer">PRISM · 23</div>
+  <div class="footer">PRISM · 21</div>
 </section>
 <!-- =============================================== APPENDIX A9 · RESEARCH PROGRAM -->
 

@@ -29,10 +29,11 @@ def main() -> None:
 
     m = isb["metrics"]
 
-    fig = plt.figure(figsize=style.FIGSIZE_WIDE)
+    # taller aspect (1.69:1) so the curve reads large in the slide-9 side-by-side
+    fig = plt.figure(figsize=(10.5, 6.2))
     gs = fig.add_gridspec(2, 1, height_ratios=[2.6, 1.0],
-                          top=0.955, bottom=0.10, left=0.06, right=0.97,
-                          hspace=0.18)
+                          top=0.95, bottom=0.085, left=0.07, right=0.975,
+                          hspace=0.16)
 
     # --- NAV panel ---------------------------------------------------------
     ax = fig.add_subplot(gs[0])
