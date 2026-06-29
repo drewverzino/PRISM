@@ -15,6 +15,19 @@ from src.portfolio.pipeline_v4 import run_v4_pipeline
 from src.signals.ml.daily_harness.metrics import bootstrap_sharpe_ci, sharpe
 
 
+def _smooth_predictions(pred_panel: pd.DataFrame, span: int) -> pd.DataFrame:
+    """Causal EWMA smoothing of the prediction panel along time (past-only).
+
+    ``span <= 1`` returns the panel unchanged. Larger spans damp day-to-day signal
+    noise so the downstream book re-trades less (lower turnover) at the cost of some
+    responsiveness. pandas-3 ewm has no ``axis`` arg — it smooths each column (asset)
+    along the row (date) index, which is what we want.
+    """
+    if span <= 1:
+        return pred_panel
+    return pred_panel.ewm(span=span, min_periods=1).mean()
+
+
 def predictions_to_forecast(pred_panel: pd.DataFrame) -> pd.DataFrame:
     """Per-date cross-sectional z-score -> tanh, mapped to [-1, +1].
 
@@ -69,8 +82,9 @@ def _metrics_from_result(result, fs, oos_start) -> dict:
     }
 
 
-def evaluate_via_pipeline(fs, symbols, pred_panel: pd.DataFrame, **pipeline_kwargs) -> dict:
+def evaluate_via_pipeline(fs, symbols, pred_panel: pd.DataFrame, smooth_span: int = 1, **pipeline_kwargs) -> dict:
     """Monetize OOS predictions through the real pipeline + idle cash."""
+    pred_panel = _smooth_predictions(pred_panel, smooth_span)
     forecast = predictions_to_forecast(pred_panel)
     oos_start = pred_panel.index.min()
     result = run_v4_pipeline(

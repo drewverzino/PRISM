@@ -50,6 +50,21 @@ def test_evaluate_via_pipeline_and_books_smoke():
     assert "net_sharpe" in books and books["n_days"] > 0
 
 
+def test_smooth_predictions():
+    import numpy as np
+    import pandas as pd
+    from src.signals.ml.daily_harness.pipeline_eval import _smooth_predictions
+    dates = pd.date_range("2022-01-01", periods=20).strftime("%Y-%m-%d").tolist()
+    rng = np.random.default_rng(0)
+    pred = pd.DataFrame(rng.normal(0, 1, (20, 3)), index=dates, columns=["A", "B", "C"])
+    # span<=1 is identity
+    pd.testing.assert_frame_equal(_smooth_predictions(pred, 1), pred)
+    # span>1 reduces day-to-day churn
+    sm = _smooth_predictions(pred, 5)
+    assert sm.shape == pred.shape
+    assert sm.diff().abs().mean().mean() < pred.diff().abs().mean().mean()
+
+
 def test_format_matrix_table():
     from scripts.run_daily_harness_matrix import format_matrix_table
     rows = [
