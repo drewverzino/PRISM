@@ -386,13 +386,31 @@ class FeatureStore:
     # Raw daily series only — no .shift()/.ffill(); causality is the recipe's job.
     # ------------------------------------------------------------------
 
-    def order_flow(self, symbol: str) -> pd.DataFrame:
-        """Daily taker order-flow for *symbol* (taker_buy_ratio, net_taker_base, quote_volume)."""
-        key = f"order_flow_{symbol}"
+    def intraday_daily(self, symbol: str, lake_dir=None) -> pd.DataFrame:
+        """Cached 5m-derived daily intraday features for *symbol* (string-date-indexed).
+
+        Reads ``<lake_dir>/intraday_daily/symbol=<symbol>`` (built by
+        ``src.data.lake.intraday_features.build_intraday_daily``). Returns an empty
+        DataFrame when the cache is absent. Raw daily values — no ``.shift()``/``.ffill()``;
+        causality is the recipe's job (feature@t is a complete-day-t statistic).
+        """
+        from pathlib import Path
+
+        from src.config import LAKE_DIR
+
+        key = f"intraday_daily_{symbol}"
         if key not in self._cache:
-            df = self._store.query("order_flow", symbol=symbol, start=self._start, end=self._end)
-            cols = ["taker_buy_ratio", "net_taker_base", "quote_volume"]
-            self._cache[key] = df[cols] if not df.empty else pd.DataFrame(dtype=float, columns=cols)
+            root = Path(lake_dir) if lake_dir is not None else Path(LAKE_DIR)
+            part = root / "intraday_daily" / f"symbol={symbol}"
+            if not part.exists():
+                self._cache[key] = pd.DataFrame()
+            else:
+                df = pd.read_parquet(part)
+                df["date"] = df["date"].astype(str)
+                df = df.set_index("date").sort_index()
+                df = df.loc[(df.index >= self._start) & (df.index <= self._end)]
+                drop = [c for c in ("symbol", "year", "source") if c in df.columns]
+                self._cache[key] = df.drop(columns=drop)
         return self._cache[key]  # type: ignore[return-value]
 
     def perp_basis(self, symbol: str) -> pd.Series:

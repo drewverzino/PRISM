@@ -16,6 +16,13 @@ def build_feature_library(fs) -> dict[str, pd.DataFrame]:
     return {spec.name: spec.build(fs).reindex(columns=cols) for spec in REGISTRY}
 
 
+def build_daily_feature_library(fs) -> dict[str, pd.DataFrame]:
+    """Execute every DAILY_REGISTRY recipe -> {name: (dates x assets) panel}."""
+    from src.signals.ml.feature_pool.registry_daily import DAILY_REGISTRY
+    cols = list(fs._symbols)
+    return {spec.name: spec.build(fs).reindex(columns=cols) for spec in DAILY_REGISTRY}
+
+
 def library_coverage(library: dict[str, pd.DataFrame]) -> dict[str, float]:
     """Empirical coverage fraction (non-NaN cells) per feature — reporting only.
 
