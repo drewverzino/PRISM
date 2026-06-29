@@ -77,8 +77,14 @@ where a blend/selection is involved) → append result below → decide next.
   **E4b (sample uniqueness, Ch.4) SKIPPED per pre-stated gate** — uniqueness only helps a competitive
   target (TB lost) and is a no-op at the production h=1 (non-overlapping labels). Module built+tested
   (`triple_barrier.average_uniqueness`) but not wired (no sample_weight plumbing added to golden code).
-- E6 (RUNNING): dynamic causal books+ML blend weighting (rolling-Sharpe + regime-conditional) vs the
-  fixed 50/50 / inv-vol blend, with regime-shuffle + random-weight placebos.
+- E6 (`b0nietxum`, DONE): dynamic causal books+ML blend weighting, full OOS (1764d). **Decisive NULL
+  for DYNAMIC:** learned schemes underperform fixed AND lose to their own placebos — static inv-vol
+  (fixed) 1.107, static 50/50 0.956, PLACEBO random-w 0.764, PLACEBO regime-shuf 0.679, roll-sharpe
+  0.456–0.591, regime-cond 0.490. Timing the books-vs-ML allocation chases noise (de Prado's two-stream
+  overfit warning, confirmed). ✅ Deployable blend = the FIXED inverse-vol rule (~1.1; causal rolling-63d
+  inv-vol 1.107 > static 50/50 0.956). Dynamic/regime weighting adds nothing.
+- E5 (RUNNING): MDA permutation importance (AFML Ch.8) — signal-carrier diagnostic on the best config
+  (what features/families drive the sleeve's OOS rank-IC). Diagnostic only (ICIR already selects).
 
 ## AFML / de Prado queue (user-requested; try with the best config; evaluate by BLEND; stay causal)
 
