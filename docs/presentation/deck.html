@@ -122,6 +122,9 @@
   .mathblock { background: var(--panel); border: 1px solid var(--grid); border-radius: 10px; padding: 0.16in 0.24in; margin-bottom: 0.16in; }
   .mathblock .katex { color: var(--accent); font-size: 1.4em; }
   .mathblock.compact .katex { font-size: 1.05em; }
+  .mb6 { padding: 0.07in 0.22in 0.08in; }
+  .mb6 .katex { font-size: 0.93em; }
+  .mb6 .mathnote { font-size: 8.7pt; margin-top: 0.045in; line-height: 1.32; }
   .mathnote { font-size: 9.5pt; color: var(--muted); margin-top: 0.07in; line-height: 1.4; }
 
   .accent-row { background: var(--panel); border: 1px solid var(--grid);
@@ -519,27 +522,35 @@
 </section>
 <!-- ======================================================= 8 · HMM STATES -->
 <!-- ====================================================== 9 · COMBINATION -->
-<section class="slide roomy-rows">
+<section class="slide">
   <div class="crumb"><span>DATA</span><span>BOOKS</span><span>REGIME</span><span class="on">COMBINE</span><span class="on">SIZE</span><span>COSTS</span></div>
-  <div class="hdr">
+  <div class="hdr" style="margin-bottom: 0.13in;">
     <div class="kicker">01 · STRATEGY · COMBINATION &amp; SIZING</div>
     <h1 class="t">Signal combination and position sizing</h1>
-    <div class="context">Route three weak books by regime authority × per-asset skill, then size to constant risk</div>
+    <div class="context">Combine three weak books into one forecast per asset, then size every position to constant risk</div>
   </div>
-  <div class="mathblock" style="margin-bottom:0.18in;">
-    <div style="text-align:center; font-size: 12pt; font-weight: 700; color: var(--mint);">Net forecast = regime authority × demonstrated skill × book signal&ensp;→&ensp;Position = forecast × conviction × risk budget ÷ asset volatility</div>
-    <div class="mathnote" style="margin-top:0.1in; font-size:10.5pt;"><b>Fundamental Law:</b> Sharpe ≈ IC × √breadth — three books at IC ≈ 0.05 across ≈ 936 weekly bets imply a ceiling near 1.5. Full formulas in appendix.</div>
+  <div class="mathblock mb6" style="margin-bottom: 0.05in;">
+    <div class="subkick" style="margin-bottom:0.04in;">Combine — net forecast per asset</div>
+    $$ f_{i,t} \;=\; \sum_{b \in \{TF,\,CT,\,FC\}} \underbrace{[M\pi_t]_b}_{\text{regime authority}} \cdot \underbrace{\omega_{b,i,t}}_{\text{causal skill}} \cdot \underbrace{s_{b,i,t}}_{\text{book signal}} $$
+    <div class="mathnote">Authority \([M\pi_t]_b\) from the HMM · skill \(\omega = \mathrm{IC}^{+}_{b,i}(\text{data}\le t)\) — per-asset IC, expanding window, floored at zero · signal \(s=\tanh(z/2)\in[-1,1]\).</div>
   </div>
-  <div class="cols" style="height: 3.7in;">
-    <div class="col">
-      <div class="subkick" style="margin-bottom:0.1in;">Combination — routed, not blended</div>
-      <div class="accent-row"><b>Weak components, by design</b><br><span>Each book alone has IC ≈ 0.05; the edge is the architecture, not any single signal.</span></div>
-      <div class="accent-row" style="margin-top:0.14in;"><b>Authority × skill, both causal</b><br><span>Fixed regime-authority matrix × per-asset realized IC (expanding window, refit monthly). Skill below an IC floor of 0.08 routes to no position.</span></div>
+  <div class="mathblock mb6" style="margin-bottom: 0.02in;">
+    <div class="subkick" style="margin-bottom:0.04in;">Size — to constant risk</div>
+    $$ w_i \;=\; \frac{f_i \cdot c_i \cdot \sigma^{*}}{\hat{\sigma}_i\,\sqrt{N}} \quad c_i = v_i^{1/5} \quad v_i = \mathrm{clip}\!\big(1 - \lvert \sigma^{30}/\sigma^{90} - 1\rvert,\; 0,\, 1\big) $$
+    <div class="mathnote">\(\sigma^{*}\) risk budget · \(\hat\sigma_i\) Parkinson high–low vol \(\big(\tfrac{1}{4\ln 2}(\ln H/L)^2\), ≈ 5× more efficient\()\) · \(\sqrt{N}\) diversification, tightened by Ledoit–Wolf as correlations rise · <b>vol-stability</b> \(v_i\) = 1 when 30- and 90-day vol agree (steadier vol → more conviction).</div>
+  </div>
+  <div class="cols">
+    <div class="col" style="flex: 1.18;">
+      <div class="card pos" style="padding: 0.13in 0.2in;">
+        <b style="font-size:11.5pt;">Why three weak books clear the bar</b>
+        <div style="text-align:center; font-size:12.5pt; color:var(--accent); margin: 0.09in 0 0.07in;">\( \text{Sharpe} \;\approx\; \mathrm{IC}\,\sqrt{\mathrm{BR}} \;\approx\; 0.05\,\sqrt{936} \;\approx\; 1.5 \)</div>
+        <div class="body" style="font-size:9.7pt; line-height:1.4;">Skill × √breadth: each book is weak (IC ≈ 0.05), but across ≈ 936 weekly bets the <b>theoretical ceiling sits near 1.5</b> — the edge is breadth, not any single signal.</div>
+      </div>
     </div>
     <div class="col">
-      <div class="subkick" style="margin-bottom:0.1in;">Sizing — constant risk</div>
-      <div class="accent-row"><b>Risk-based and vol-targeted</b><br><span>Parkinson high–low volatility (≈ 5× more efficient than close-to-close); the √N diversification credit is removed by Ledoit–Wolf shrinkage when correlations rise.</span></div>
-      <div class="accent-row" style="margin-top:0.14in;"><b>Hard caps and overlays</b><br><span>30% per-asset and 2× gross-leverage ceilings; drawdown de-risking and a −25% kill switch sit on top of the alpha engine.</span></div>
+      <div class="subkick" style="margin-bottom:0.06in;">Risk overlays — on top of the engine</div>
+      <div class="accent-row"><b>Hard caps</b><br><span>30% gross per asset · 2× gross-leverage ceiling · net exposure held near zero.</span></div>
+      <div class="accent-row" style="margin-top:0.05in;"><b>Drawdown control</b><br><span>Convex de-risking as drawdown deepens · a −25% kill switch halts trading.</span></div>
     </div>
   </div>
   <div class="footer">PRISM · 6</div>
