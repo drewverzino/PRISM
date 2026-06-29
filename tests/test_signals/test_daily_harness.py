@@ -76,6 +76,58 @@ def test_long_short_weights_dollar_neutral():
     assert np.allclose(w.abs().sum(axis=1).to_numpy(), 1.0, atol=1e-9)  # gross 1
 
 
+def test_book_pnl_uses_simple_returns():
+    """Pin that book_pnl aggregates on simple returns, NOT log returns.
+
+    Deterministic 2-asset, 2-date case with known log returns ℓ_BTC and ℓ_ETH.
+    Weights at date 0 earn the return at date 1 (shift(-1)).  Both dates are
+    retained in ``gross`` because pandas ``.sum(axis=1, skipna=True)`` returns 0.0
+    (not NaN) for the last row whose forward return is all-NaN — this matches the
+    existing test_book_pnl_cost_scale_matches_default_cost_bps behaviour.
+
+    The gross value at date 0 must equal Σ wᵢ·(expm1(ℓᵢ)) within 1e-12,
+    confirming simple-basis aggregation rather than log-sum.
+    """
+    dates = ["2022-01-01", "2022-01-02"]
+    assets = ["BTC", "ETH"]
+
+    # Constant dollar-neutral weights: +0.6 BTC, -0.6 ETH (already normalised).
+    weights = pd.DataFrame(
+        [[0.6, -0.6], [0.6, -0.6]],
+        index=dates,
+        columns=assets,
+    )
+    # Known log returns at date 1 (the forward return earned by date-0 weights).
+    # Date-0 values in returns_panel are ignored because shift(-1) moves them
+    # out of scope; only date-1 values contribute to the date-0 gross.
+    log_btc = 0.05   # ln(P1/P0) for BTC
+    log_eth = -0.03  # ln(P1/P0) for ETH
+    returns_panel = pd.DataFrame(
+        [[0.0, 0.0], [log_btc, log_eth]],
+        index=dates,
+        columns=assets,
+    )
+
+    gross, _turn, _net = book_pnl(weights, returns_panel)
+
+    # Date 0 earns the forward simple return; date 1 has no t+1 so sum=0 (not NaN).
+    # Both dates are retained — we assert on date 0 specifically.
+    assert "2022-01-01" in gross.index, "date 0 must be in gross"
+    actual_gross_date0 = float(gross["2022-01-01"])
+    expected_gross = 0.6 * np.expm1(log_btc) + (-0.6) * np.expm1(log_eth)
+    log_sum_approx = 0.6 * log_btc + (-0.6) * log_eth  # what log-aggregation would give
+
+    assert abs(actual_gross_date0 - expected_gross) < 1e-12, (
+        f"gross[date0]={actual_gross_date0:.15f} != expected_simple={expected_gross:.15f}  "
+        f"(log-sum would have been {log_sum_approx:.15f}). "
+        "Confirms simple-return aggregation via expm1, not log-sum."
+    )
+    # Ensure it is meaningfully different from the log-sum (the bug we are guarding).
+    assert abs(actual_gross_date0 - log_sum_approx) > 1e-6, (
+        "simple-return gross should differ from log-sum by more than 1e-6 for these inputs"
+    )
+
+
 def test_book_pnl_net_below_gross_with_turnover():
     dates = pd.date_range("2022-01-01", periods=10, freq="D").strftime("%Y-%m-%d").tolist()
     assets = ["BTC", "ETH"]

@@ -4,11 +4,13 @@ Design notes
 ------------
 * ``long_short_weights`` demeanes raw predictions cross-sectionally and scales so
   gross exposure = 1 (∑|w|=1, ∑w=0 by construction).
-* ``book_pnl`` uses *next-day* returns (`.shift(-1)`) so weights at close_t earn the
-  return from close_t to close_{t+1}. Cost basis is PRISM's canonical
-  ``compute_tiered_cost`` convention — per-asset ``DEFAULT_COST_BPS`` (round-trip bps
-  as decimal) applied to one-way turnover ``|Δw|`` — so the harness net Sharpe is
-  directly comparable to the pipeline's net-of-cost results.
+* ``book_pnl`` accepts a LOG-return panel (``returns_panel``), converts each leg to a
+  simple return via ``np.expm1`` before computing the weight-sum, and aggregates on the
+  simple basis per PRISM's project convention (simple returns are cross-sectionally
+  additive; weighting-and-summing log returns is only a small-horizon approximation).
+  Cost basis is PRISM's canonical ``compute_tiered_cost`` convention — per-asset
+  ``DEFAULT_COST_BPS`` (round-trip bps as decimal) applied to one-way turnover ``|Δw|``
+  — so the harness net Sharpe is directly comparable to the pipeline's net-of-cost results.
 * Crypto annualisation uses 365 calendar days throughout.
 * Bootstrap CI uses a fixed ``np.random.default_rng(seed)`` for reproducibility.
 """
@@ -47,6 +49,14 @@ def book_pnl(
     """Compute daily gross return, turnover, and net return for a LS book.
 
     Weights set at ``close_t`` earn ``returns_panel`` at ``t+1``.
+
+    **Return convention:** ``returns_panel`` is a LOG-return panel.  Each leg is
+    converted to a simple return via ``np.expm1`` before the weight-sum so that PnL
+    is aggregated on the simple basis: ``gross = Σ wᵢ · (exp(ℓᵢ) − 1)``.  This
+    matches PRISM's project convention: simple returns are cross-sectionally additive
+    (portfolio return = Σ wᵢ · rᵢ); weighting-and-summing log returns is only a
+    small-horizon approximation.
+
     Cost basis is PRISM's canonical ``compute_tiered_cost`` convention:
     per-asset ``DEFAULT_COST_BPS`` (round-trip bps as decimal, already in decimal
     form — NOT divided by 1e4 again) applied to one-way turnover ``|Δw|`` per asset
@@ -60,7 +70,8 @@ def book_pnl(
         ``(dates × assets)`` dollar-neutral weight DataFrame from
         ``long_short_weights``.
     returns_panel:
-        ``(dates × assets)`` simple return panel (same index/columns as *weights*).
+        ``(dates × assets)`` LOG return panel (same index/columns as *weights*).
+        Values are log returns (ln(P_t+1 / P_t)); converted to simple internally.
 
     Returns
     -------
@@ -74,8 +85,11 @@ def book_pnl(
     idx = weights.index
     cols = weights.columns
 
-    # Forward return: weight at t earns return at t+1
-    fwd = returns_panel.reindex(index=idx, columns=cols).shift(-1)
+    # Forward return: weight at t earns return at t+1.
+    # Convert log returns to simple returns (expm1) before weight-sum so that
+    # PnL aggregates on the simple basis per PRISM's project convention.
+    fwd_log = returns_panel.reindex(index=idx, columns=cols).shift(-1)
+    fwd = np.expm1(fwd_log)
     gross = (weights * fwd).sum(axis=1)
 
     # Turnover: absolute weight change; first row uses full absolute weight

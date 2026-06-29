@@ -14,7 +14,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import duckdb
-import duckdb as _duckdb
 import numpy as np
 import pandas as pd
 
@@ -214,7 +213,7 @@ def build_intraday_daily(lake_dir: Path | str | None = None) -> int:
         Total (symbol, date) rows written across all partitions.
     """
     lake = Path(lake_dir) if lake_dir is not None else Path(LAKE_DIR)
-    con = _duckdb.connect()
+    con = duckdb.connect()
     spot = compute_spot_intraday_daily(con, f"{lake}/spot_klines_5m/**/*.parquet")
     perp = compute_perp_intraday_daily(con, f"{lake}/perp_metrics_5m/**/*.parquet")
     if spot.empty:

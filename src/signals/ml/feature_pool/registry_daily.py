@@ -100,6 +100,8 @@ def _oi_chg_fn(h: int):
         oi = fs.open_interest(s)
         if oi.empty:
             return pd.Series(dtype=float)
+        # Replace non-positive OI with NaN before log to avoid log(0) = -inf.
+        oi = oi.where(oi > 0)
         return ts_standardize(np.log(oi / oi.shift(h)))
     return fn
 
