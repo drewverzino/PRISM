@@ -48,3 +48,15 @@ def test_evaluate_via_pipeline_and_books_smoke():
     assert res["n_days"] > 0
     books = evaluate_books_baseline(fs, DEFAULT_SYMBOLS, res["oos_start"])
     assert "net_sharpe" in books and books["n_days"] > 0
+
+
+def test_format_matrix_table():
+    from scripts.run_daily_harness_matrix import format_matrix_table
+    rows = [
+        {"label": "books", "net_sharpe": 0.40, "net_ci": (0.1, 0.7),
+         "mean_turnover": 0.3, "cagr": 0.12, "max_dd": -0.2, "n_days": 900},
+        {"label": "linear / vol_scaled", "net_sharpe": -1.2, "net_ci": (-1.8, -0.6),
+         "mean_turnover": 0.9, "cagr": -0.1, "max_dd": -0.4, "n_days": 900},
+    ]
+    md = format_matrix_table(rows)
+    assert "books" in md and "net Sharpe" in md and "-1.2" in md
