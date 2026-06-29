@@ -83,6 +83,17 @@ where a blend/selection is involved) → append result below → decide next.
   TB(sqrt,pt1.5,h10) 0.385/0.800 (best TB, but weaker AND less orthogonal: corr 0.086 vs 0.023).
   Removing the leak made TB slightly worse (as predicted — the original NULL was conservative). Even
   with fair multi-day barriers, triple-barrier loses. ✅ vol_scaled is the right target, audit-verified.
+- E8 (`bmpn3vutu`, DONE): **per-fold/regime decomposition of the deployable blend — the night's most
+  important finding, and it TEMPERS the headline.** Pooled blend 1.107 (CI [0.22,1.98]) but per fold
+  (5 expanding WF windows): F1 2021-08→2022-08 books 0.36/sleeve −0.88/blend −0.14; F2 →2023-08
+  −0.67/−0.72/−0.73; F3 →2024-07 1.40/0.22/1.28; F4 →2025-07 0.72/**2.22**/2.23; F5 →2026-06
+  1.91/0.98/2.03. **Blend positive 3/5.** ❌ NOT fold-consistent: 2 folds negative (incl. the 2022
+  bear/chop where books+sleeve+blend ALL lose); pooled is carried by 2023-2026. The ML sleeve's 0.642
+  is largely ONE-FOLD-DRIVEN (F4=2.22) → Rule 3 red flag. Pooled daily-bootstrap CI is misleading
+  (treats days exchangeable, blind to sub-period structure). Strategy-wide (books fail 2021-22 too),
+  consistent with [[prism-vol-regime-phase1a]] 2026-H1 concern. **Corrected verdict: the blend does
+  NOT clear Rule 7 gate #1 (positive+stable across folds) — fair-weather (2023-26), NOT holdout-ready.**
+  Earlier "deployable result" framing was overstated; corrected here.
 - E6 (`b0nietxum`, DONE): dynamic causal books+ML blend weighting, full OOS (1764d). **Decisive NULL
   for DYNAMIC:** learned schemes underperform fixed AND lose to their own placebos — static inv-vol
   (fixed) 1.107, static 50/50 0.956, PLACEBO random-w 0.764, PLACEBO regime-shuf 0.679, roll-sharpe

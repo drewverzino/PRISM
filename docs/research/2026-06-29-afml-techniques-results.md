@@ -80,11 +80,24 @@ in the pool (and the top MDA carriers!); CUSUM events (Ch.17) ✓ for rebalance 
 
 ## Verdict
 
-The AFML toolkit did **not** move the deployable result. Meta-labeling found a genuine but thin,
-non-robust signal; triple-barrier and dynamic blending were null. This is consistent with every
-prior measurement program: **the ceiling is the signal/data, not the technique.** The durable,
-deployable result is unchanged — **the IC-filtered regime ridge ML sleeve (≈0.64) used as a
-fixed inverse-vol diversifying overlay on the books (combined ≈1.0–1.1, placebo-confirmed)**.
+The AFML toolkit did **not** move the result. Meta-labeling found a genuine but thin, non-robust
+signal; triple-barrier and dynamic blending were null. This is consistent with every prior
+measurement program: **the ceiling is the signal/data, not the technique.**
+
+**Critical caveat from the per-fold decomposition (E8) — the pooled blend is NOT robust.** The
+combined ≈1.1 pooled Sharpe is a *fair-weather* number: per the 5 expanding walk-forward folds the
+blend is **positive in only 3/5**, and is *negative through the entire 2021-08→2023-08 bear/chop
+stretch* (F1 −0.14, F2 −0.73) where books, sleeve, and blend all lose. The ML sleeve's 0.642 is
+**largely one-fold-driven** (fold 4 = 2.22; folds 1-2 = −0.88, −0.72) — a Rule 3 red flag. The
+pooled daily-bootstrap CI [0.22, 1.98] is misleading because it treats days as exchangeable and is
+blind to this sub-period structure. The weakness is strategy-wide (the books fail 2021-2022 too),
+not ML-specific, and is consistent with the prior 2026-H1 OOS concern.
+
+**So: the books+ML blend does NOT clear the fold-consistency gate (Rule 7 #1). It is not
+holdout-ready.** The honest characterization of the ML overlay is "near-uncorrelated to the books
+and additive *in the 2023-2026 regime*, but it shares the books' failure in 2021-2022 bear/chop and
+its standalone edge is concentrated in a single fold." The diversification *mechanism* (ρ≈0.02) is
+real and placebo-confirmed; the *magnitude and persistence* are not established.
 
 The MDA diagnostic is the most useful by-product: the edge is diffuse and carried by intraday
 microstructure + funding under regime conditioning. The only lever likely to raise a data-limited
