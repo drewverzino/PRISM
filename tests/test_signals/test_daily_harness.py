@@ -226,3 +226,25 @@ def test_vol_scaled_demeaned_forward_return():
     assert np.allclose(out.iloc[:-1].sum(axis=1).to_numpy(), 0.0, atol=1e-9)
     # scaling: row0 fwd = rets.row1 = [0.01,-0.02,0.03]; /0.02 = [0.5,-1.0,1.5]; demean(=0.333)
     assert out.iloc[0]["A"] == pytest.approx(0.5 - (0.5 - 1.0 + 1.5) / 3, abs=1e-9)
+
+
+def test_build_pooled_dataset_vol_scaled_target():
+    import numpy as np
+    dates = pd.date_range("2022-01-01", periods=6, freq="D").strftime("%Y-%m-%d").tolist()
+    assets = ["A", "B", "C"]
+    rng = np.random.default_rng(0)
+    rets = pd.DataFrame(rng.normal(0, 0.02, (6, 3)), index=dates, columns=assets)
+    vol = pd.DataFrame(0.02, index=dates, columns=assets)
+    lib = {"f1": pd.DataFrame(rng.normal(0, 1, (6, 3)), index=dates, columns=assets)}
+    X, y = build_pooled_dataset(lib, rets, h=1, target="vol_scaled", vol_panel=vol)
+    assert len(X) == len(y) > 0
+    # demeaned per date => grouped sum ~0
+    assert np.allclose(y.groupby(level="date").sum().to_numpy(), 0.0, atol=1e-9)
+
+
+def test_build_pooled_dataset_vol_scaled_requires_vol_panel():
+    dates = ["2022-01-01", "2022-01-02"]
+    rets = pd.DataFrame([[0.01, -0.01], [0.0, 0.0]], index=dates, columns=["A", "B"])
+    lib = {"f1": pd.DataFrame([[1.0, -1.0], [0.5, -0.5]], index=dates, columns=["A", "B"])}
+    with pytest.raises(ValueError):
+        build_pooled_dataset(lib, rets, h=1, target="vol_scaled", vol_panel=None)

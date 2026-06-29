@@ -3,13 +3,17 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src.signals.ml.target import demeaned_forward_return
+from src.signals.ml.target import demeaned_forward_return, vol_scaled_demeaned_forward_return
 
 
 def build_pooled_dataset(
-    library: dict[str, pd.DataFrame], returns_panel: pd.DataFrame, h: int = 1,
+    library: dict[str, pd.DataFrame],
+    returns_panel: pd.DataFrame,
+    h: int = 1,
+    target: str = "demeaned",
+    vol_panel: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.Series]:
-    """Pooled (date, asset) design matrix X and demeaned forward-return target y.
+    """Pooled (date, asset) design matrix X and forward-return target y.
 
     Feature value at date t (complete-day-t statistic) is aligned to the demeaned
     return over t..t+h. Rows with a NaN target are dropped; feature NaNs are kept
@@ -24,6 +28,14 @@ def build_pooled_dataset(
         h-day forward return target.
     h:
         Forecast horizon in days. Default 1 (next-day return).
+    target:
+        Target construction method. ``"demeaned"`` (default) uses
+        ``demeaned_forward_return``; ``"vol_scaled"`` uses
+        ``vol_scaled_demeaned_forward_return`` and requires ``vol_panel``.
+        Unknown values raise ``ValueError``.
+    vol_panel:
+        Volatility panel of shape (dates x assets), required when
+        ``target="vol_scaled"``. Ignored otherwise.
 
     Returns
     -------
@@ -31,8 +43,15 @@ def build_pooled_dataset(
         Design matrix indexed by MultiIndex[(date, asset)] with one column per
         feature in ``library``.
     y : pd.Series
-        Cross-sectionally demeaned h-day forward log return, aligned to X's index.
-        Rows with NaN target (e.g. the last h dates) are excluded.
+        Cross-sectionally demeaned h-day forward return (optionally vol-scaled),
+        aligned to X's index. Rows with NaN target (e.g. the last h dates) are
+        excluded.
+
+    Raises
+    ------
+    ValueError
+        If ``target="vol_scaled"`` and ``vol_panel`` is None, or if ``target``
+        is not one of the supported values.
     """
     feat_cols: dict[str, pd.Series] = {}
     for name, panel in library.items():
@@ -43,7 +62,15 @@ def build_pooled_dataset(
     X = pd.DataFrame(feat_cols)
     X.index.names = ["date", "asset"]
 
-    target_panel = demeaned_forward_return(returns_panel, h)
+    if target == "demeaned":
+        target_panel = demeaned_forward_return(returns_panel, h)
+    elif target == "vol_scaled":
+        if vol_panel is None:
+            raise ValueError("target='vol_scaled' requires vol_panel")
+        target_panel = vol_scaled_demeaned_forward_return(returns_panel, vol_panel, h)
+    else:
+        raise ValueError(f"unknown target {target!r}")
+
     y = target_panel.stack()  # pandas 3.0: NaN columns are dropped by default
     y.index.names = ["date", "asset"]
     y = y.rename("y")

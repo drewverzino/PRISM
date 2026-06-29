@@ -19,6 +19,7 @@ def run_daily_harness(
     model: str = "linear",
     n_folds: int = 5,
     embargo_days: int = 2,
+    target: str = "demeaned",
 ) -> dict:
     """Build library -> pooled dataset -> OOS predictions -> net-of-cost metrics.
 
@@ -42,6 +43,9 @@ def run_daily_harness(
         Number of expanding walk-forward folds for OOS evaluation.
     embargo_days:
         Days of embargo between train tail and test start to prevent label leakage.
+    target:
+        Target construction method passed to ``build_pooled_dataset``.
+        ``"demeaned"`` (default) or ``"vol_scaled"`` (uses Parkinson 21-day vol panel).
 
     Returns
     -------
@@ -67,7 +71,8 @@ def run_daily_harness(
     """
     library = build_daily_feature_library(fs)
     returns_panel = fs.log_returns_panel(1)
-    X, y = build_pooled_dataset(library, returns_panel, h=1)
+    vol_panel = fs.parkinson_vol_panel(21) if target == "vol_scaled" else None
+    X, y = build_pooled_dataset(library, returns_panel, h=1, target=target, vol_panel=vol_panel)
     pred = oos_predictions(X, y, model=model, n_folds=n_folds, embargo_days=embargo_days)
     ic = rank_ic(pred, returns_panel, h=1)
     weights = long_short_weights(pred)
