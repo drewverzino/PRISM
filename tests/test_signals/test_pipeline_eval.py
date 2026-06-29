@@ -87,3 +87,15 @@ def test_format_frontier_table():
     ]
     md = format_frontier_table(rows)
     assert "books (baseline)" in md and "net Sharpe" in md and "zero-cost" in md and "-0.40" in md
+
+
+def test_format_validation_table():
+    from scripts.run_nested_wf_validation import format_validation_table
+    rows = [
+        {"label": "books (cvx, empirical $10MM)", "net_sharpe": 0.31, "net_ci": (-0.5, 1.1),
+         "mean_turnover": 0.55, "cagr": 0.06, "max_dd": -0.28, "spans": "—"},
+        {"label": "linear (regime, nested-WF)", "net_sharpe": 0.12, "net_ci": (-0.7, 0.9),
+         "mean_turnover": 0.7, "cagr": 0.02, "max_dd": -0.45, "spans": "[21, 42, 21, 10, 21]"},
+    ]
+    md = format_validation_table(rows)
+    assert "books" in md and "net Sharpe" in md and "spans" in md and "0.12" in md
