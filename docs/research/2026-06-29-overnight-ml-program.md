@@ -94,6 +94,24 @@ where a blend/selection is involved) → append result below → decide next.
   consistent with [[prism-vol-regime-phase1a]] 2026-H1 concern. **Corrected verdict: the blend does
   NOT clear Rule 7 gate #1 (positive+stable across folds) — fair-weather (2023-26), NOT holdout-ready.**
   Earlier "deployable result" framing was overstated; corrected here.
+- E9 (`bobsp9v3v`, DONE): BTC up/down market-conditional diagnostic (no tuning). **Sharpens + partly
+  REVERSES the overlay claim.** BTC UP (53%): books 0.842 / sleeve 1.479 / blend 1.848. BTC DOWN (47%):
+  books **0.608** / sleeve **−0.620** / blend **−0.097**. ⇒ (1) the BOOKS are genuinely all-weather
+  (positive both regimes — NOT just long-beta); (2) the ML SLEEVE is fair-weather (strong up, negative
+  down — momentum-crash behavior, not beta); (3) the overlay is **not an unconditional improvement** —
+  it AMPLIFIES in up-markets (0.842→1.848) but DEGRADES the books in down-markets (0.608→−0.097). Pooled
+  blend>books exists only because 2021-26 was net up-trending (53/47); in a bear-dominated future the
+  overlay would likely hurt. **Books alone are the more robust artifact.** Evidence-based implication:
+  options/IV (skew/term-structure/put-call = downside-regime signals) are the principled candidate to
+  fix the sleeve's specific down-market failure → justifies the new-data ask.
+
+## Terminal state (night complete)
+AFML toolkit exhausted on the best config — all levers null/weak (E2-E6), audit-clean (C-1/H-1 fixed).
+Honest endpoint: the ML overlay is fair-weather and does NOT robustly improve the all-weather books;
+it is NOT holdout-ready. Further autonomous iteration to make the folds look consistent would be
+overfitting (Rule 7/9) — STOPPED here. Next move requires the user: (a) pursue options/IV data to
+target the sleeve's down-market failure, or (b) ship the books alone (the robust artifact) and shelve
+the ML overlay. Holdout UNTOUCHED.
 - E6 (`b0nietxum`, DONE): dynamic causal books+ML blend weighting, full OOS (1764d). **Decisive NULL
   for DYNAMIC:** learned schemes underperform fixed AND lose to their own placebos — static inv-vol
   (fixed) 1.107, static 50/50 0.956, PLACEBO random-w 0.764, PLACEBO regime-shuf 0.679, roll-sharpe

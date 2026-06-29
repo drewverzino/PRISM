@@ -94,10 +94,26 @@ blind to this sub-period structure. The weakness is strategy-wide (the books fai
 not ML-specific, and is consistent with the prior 2026-H1 OOS concern.
 
 **So: the books+ML blend does NOT clear the fold-consistency gate (Rule 7 #1). It is not
-holdout-ready.** The honest characterization of the ML overlay is "near-uncorrelated to the books
-and additive *in the 2023-2026 regime*, but it shares the books' failure in 2021-2022 bear/chop and
-its standalone edge is concentrated in a single fold." The diversification *mechanism* (ρ≈0.02) is
-real and placebo-confirmed; the *magnitude and persistence* are not established.
+holdout-ready.** The diversification *mechanism* (ρ≈0.02) is real and placebo-confirmed; the
+*magnitude and persistence* are not.
+
+**E9 (BTC up/down conditional) sharpens and partly reverses the overlay story.** BTC-UP days (53%):
+books 0.842 / sleeve 1.479 / blend 1.848. BTC-DOWN days (47%): books **0.608** / sleeve **−0.620** /
+blend **−0.097**. The BOOKS are genuinely *all-weather* (positive in both regimes — not long-beta);
+the ML SLEEVE is *fair-weather* (negative in BTC downtrends — momentum-crash behavior). So the ML
+overlay **amplifies in up-markets but degrades the books in down-markets** (0.608→−0.097); the pooled
+"blend > books" holds only because the sample was net up-trending (53/47). **The books alone are the
+more robust artifact.** This gives an evidence-based case for the one untried lever: options/IV data
+(skew, term structure, put/call) are downside-regime signals that directly target the sleeve's
+down-market failure mode — the principled next step, requiring the user's go-ahead on API keys.
+
+## Decision for the user
+1. **Pursue options/IV data** to attack the sleeve's down-market fragility (evidence-justified by E9), or
+2. **Ship the books alone** (the all-weather, robust artifact) and shelve the ML overlay, or
+3. Keep the ML overlay only as an *up-regime-gated* amplifier (would require a causal regime gate —
+   another experiment, and a risk of overfitting the gate to the observed bear period).
+
+Recommendation: (1) or (2). Do NOT touch the holdout until a config is fold-consistent (it is not yet).
 
 The MDA diagnostic is the most useful by-product: the edge is diffuse and carried by intraday
 microstructure + funding under regime conditioning. The only lever likely to raise a data-limited
