@@ -146,6 +146,16 @@ where a blend/selection is involved) → append result below → decide next.
   TIMING adds nothing. Closes the crash-management thread conclusively (E10b/d/e all null by their
   honest cost/placebo controls; E10c was the cost-free mirage).
 
+
+- E11 (`97cd541`): fixed a-priori REGIME blend (lean ML in trend, books in stress; reallocate ML->books
+  not ->cash). **Nuanced — beats placebo but not the fixed blend.** regime blend 1.003 (up 1.67/dn +0.04,
+  3/5) vs fixed inv-vol 1.107 (up 1.99/dn -0.34) vs placebo(regime-shuffle) 0.863. ✓ fixes the bear drag
+  (-0.34->+0.04) and BEATS its placebo (regime timing is REAL here, unlike E6/E10) but ✗ LOWER overall
+  Sharpe than naive inv-vol (down-weights ML 0.54 vs 0.65, sacrificing up-market alpha) and does NOT fix
+  fold-consistency (still 3/5). Verdict: risk-BALANCING (even across regimes), not Sharpe-improving. For a
+  PITCH it's the more defensible story (positive both regimes, placebo-validated, thesis-consistent) at
+  ~0.1 Sharpe cost vs inv-vol. Do NOT tune the 0.75/0.5/0.25 schedule (OOS overfit).
+
 ## Terminal state (night complete) — FINAL after E10d/E10e
 Exhaustive, cost-honest sweep of every principled lever — data, features (MDA), selection (IC-filter),
 model (ridge), target (vol_scaled vs triple-barrier), sizing/blend (E6), AND the targeted momentum-crash
