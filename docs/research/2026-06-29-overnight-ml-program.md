@@ -156,6 +156,18 @@ where a blend/selection is involved) → append result below → decide next.
   PITCH it's the more defensible story (positive both regimes, placebo-validated, thesis-consistent) at
   ~0.1 Sharpe cost vs inv-vol. Do NOT tune the 0.75/0.5/0.25 schedule (OOS overfit).
 
+- E12 (`826b954`): regime blend routed by the TARGETED crash composite (BTC-trend+breadth+realvol+DVOL)
+  instead of the HMM posterior — definitive test of "better regime signal -> better blend". **Refutes
+  the hypothesis.** composite-routed 0.919 (up 1.62/dn -0.11, 3/5) is WORSE than HMM-routed (E11 1.003)
+  AND below fixed inv-vol (1.107); barely beats its placebo (0.870, ~0.05 margin). Better crash detector
+  did NOT help; the smoother HMM timed it better. CORRECTION logged: the production HMM is fit on FIVE
+  features (apmem_innovation, autocorr_lag5, xs_dispersion, funding_level, signed_breadth — already incl.
+  breadth+funding), NOT the [return,vol,autocorr] of the old spec; + supports extra emissions
+  (vol_of_vol/order_flow/cross_asset_corr/vix_stress) which the prior vol/regime program tested NULL.
+  **Regime CLOSED: routing tested 3 ways (E6 adaptive / E11 HMM / E12 composite) + HMM enrichment (prior),
+  all agree — regime routing buys robustness/balance not Sharpe; regime layer is NOT the bottleneck. The
+  binding constraint is the up-market-sacrifice tradeoff, not regime-signal quality.**
+
 ## Terminal state (night complete) — FINAL after E10d/E10e
 Exhaustive, cost-honest sweep of every principled lever — data, features (MDA), selection (IC-filter),
 model (ridge), target (vol_scaled vs triple-barrier), sizing/blend (E6), AND the targeted momentum-crash
