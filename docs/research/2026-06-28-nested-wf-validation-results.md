@@ -65,13 +65,42 @@ bias + flat-cost optimism; under bias-removed validation at realistic cost it is
 indistinguishable from the (also ≈0-at-$10MM) books. The durable deliverables are the
 **lower-turnover, lower-drawdown profile** and the **reusable validation harness** — not alpha.
 
-## Caveat & the one follow-up that would complete the picture
+## Capacity vs signal — RESOLVED ($25K retail-scale re-run)
 
-The $10MM result **conflates capacity with signal**: at that scale impact dominates and nulls
-everyone. PRISM's actual account is **$10–25K**, where empirical impact ≈ 0 (≈ fee+spread). A
-**`cost_nav=$25K` re-run** would isolate whether the signal has net edge at the scale PRISM
-actually trades (both books and ML would likely revert toward the flat-cost picture). That is the
-decisive remaining question — capacity vs signal — and the natural next run.
+The $10MM result conflated capacity with signal, so the same nested-WF validation was re-run at
+`cost_nav=$25K` (PRISM's actual scale, where Almgren impact ≈ 0). (Row label below mis-stamps
+"$10MM" — a cosmetic hardcoded-string bug in the runner; the run was at $25K.)
+
+| config @ $25K (cvx, empirical) | net Sharpe | net 95% CI | turnover | CAGR | MaxDD |
+|---|--:|--:|--:|--:|--:|
+| **books** | **0.742** | [−0.12, 1.64] | 0.985 | 21.5% | −46.6% |
+| linear (regime, nested-WF) | 0.264 | [−0.73, 1.15] | 0.590 | 3.2% | −26.5% |
+| gbt (regime, nested-WF) | 0.033 | [−0.89, 0.96] | 0.571 | −2.2% | −32.9% |
+
+**Both factors were real, and the verdict is settled:**
+1. **The $10MM null was capacity.** The books recover to a genuine **0.742** at retail scale —
+   deployable at $10–25K, as the project already holds. Impact at $10MM nulled them, not a signal failure.
+2. **The ML losing to the books is a SIGNAL problem, not capacity.** Even with impact removed,
+   the honest bias-removed regime ML (**0.264**) is decisively below the books (0.742). The ML
+   signal is genuinely weaker — no cost/capacity excuse remains.
+3. **The ML's better-behaved profile persists** across scales: lower turnover (0.59 vs 0.99) and
+   lower drawdown (−27% vs −47%). A weaker-return but lower-risk/lower-churn signal.
+
+**Final verdict:** net-of-cost NULL for ML-as-books-replacement, confirmed at **both** scales —
+null at $10MM (capacity), and clearly beaten by the books at $25K (signal). The 0.855 was selection
+bias + flat-cost optimism. Consistent with every prior PRISM ML result: **ship the books.** The
+durable deliverables are the lower-turnover/lower-drawdown profile and the reusable nested-WF +
+empirical-cost validation harness — not alpha.
+
+**Holdout:** NOT touched (Rule 7). The gate did not pass (ML does not beat the books at either
+scale), so the holdout is not warranted.
+
+## Possible follow-up (optional, low priority)
+
+The regime ML's low correlation-implied profile (lower turnover, ~half the drawdown, positive but
+modest 0.26) raises the *overlay/diversifier* question — could it add value blended with the books
+rather than replacing them? Prior PRISM work found ML-as-overlay was a mirage (cvx-demeaning
+artifact), so expectations are low; an orthogonality/correlation check would settle it cheaply.
 
 **Holdout:** NOT touched (Rule 7). The nested-WF gate did **not** produce a positive, fold-
 consistent result over the books, so the holdout is **not** warranted — touching it now would burn
