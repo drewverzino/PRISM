@@ -777,13 +777,25 @@
   <div class="hdr">
     <div class="kicker">03 · CLOSE · ML ENHANCEMENT</div>
     <h1 class="t">A learned layer as a near-orthogonal, regime-routed diversifier</h1>
-    <div class="context">Net OOS Sharpe by BTC regime — the books are all-weather, the ML sleeve is fair-weather, the regime-routed blend is positive in both</div>
+    <div class="context">Net OOS Sharpe by BTC regime — books all-weather, sleeve fair-weather; routing by regime removes the sleeve's bear-market drag</div>
   </div>
-  <div class="fig" style="height: 3.5in;"><img src="figures/f_ml_regime_blend.png"></div>
+  <div class="fig" style="height: 3.0in;"><img src="figures/f_ml_regime_blend.png"></div>
   <div class="cols" style="margin-top: 0.16in;">
-    <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Orthogonal, and real</b><br><span>ML–books return correlation ρ ≈ 0.02 over the out-of-sample period. A shuffled-noise overlay degrades the blend (Sharpe ≈ 0.30), so the diversification is signal, not a sizing artefact.</span></div></div>
-    <div class="col"><div class="accent-row" style="margin-bottom:0;"><b>Routed by regime</b><br><span>Sleeve weight is set by the HMM posterior — favoured in trend, reduced in stress (fixed 0.75 / 0.50 / 0.25 schedule, not optimised) — the same regime-authority principle the books use. It exceeds a regime-shuffle placebo (0.86).</span></div></div>
-    <div class="col"><div class="accent-row" style="margin-bottom:0; border-left-color: var(--amber);"><b>Bound, stated</b><br><span>A single out-of-sample path with wide confidence bounds; the magnitude is for the forward test to establish. The orthogonality itself is placebo-validated.</span></div></div>
+    <div class="col"><div class="card" style="padding:0.15in 0.22in; justify-content:flex-start;">
+      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">ρ ≈ 0.02</div>
+      <b style="display:block; margin-top:0.08in; font-size:11pt;">Genuinely orthogonal</b>
+      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">Near-zero correlation to the books. The blend (1.00) clears a regime-shuffle placebo (0.86) and collapses under a shuffled-noise overlay (0.30) — diversification that is signal, not a sizing artefact.</div>
+    </div></div>
+    <div class="col"><div class="card" style="padding:0.15in 0.22in; justify-content:flex-start;">
+      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">−0.55 → +0.04 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">down-trend</span></div>
+      <b style="display:block; margin-top:0.08in; font-size:11pt;">Regime routing fixes the bear drag</b>
+      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">The sleeve is fair-weather — up-trend 1.46, down-trend −0.55. Routing its weight by the HMM posterior turns the down-trend flat and lifts the blend to 1.00 overall, versus 0.74 for the books alone.</div>
+    </div></div>
+    <div class="col"><div class="card amber" style="padding:0.15in 0.22in; justify-content:flex-start;">
+      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--amber); line-height:1;">3 / 5 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">folds positive</span></div>
+      <b style="display:block; margin-top:0.08in; font-size:11pt;">What this is not</b>
+      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">One OOS path. The regime routing doesn't beat a naive fixed blend on headline Sharpe — its edge is the bear-drag fix alone. Not fold-consistent, not holdout-ready; the forward test settles the magnitude.</div>
+    </div></div>
   </div>
   <div class="footer">PRISM · 13</div>
 </section>
