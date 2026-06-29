@@ -68,6 +68,17 @@ where a blend/selection is involved) → append result below → decide next.
   CIs → ❌ not a robust win. Deployable claim stays the primary blend. (Honest per Rule 8 — did not
   claim the 1.34.) Possible cheap follow-up if revisited: confirm hgb/dprado under seed/fold
   perturbation before believing it.
+- E4a (`bw08k21hn`, DONE): target variable — triple-barrier (AFML Ch.3) vs vol_scaled, full OOS
+  (1764d from 2021-08). **Clean NULL:** vol_scaled 0.642/0.956 beats ALL triple-barrier configs —
+  TB(1,1,h5) 0.288/0.776, TB(1.5,1.5,h5) 0.305/0.786, TB(1,1,h3) −0.021/0.631. Consistent across
+  barrier widths/horizons. Mechanism: TB suits single-asset trade-timing (path-to-stop matters);
+  collapsing each label to first-touch return discards info + adds barrier-choice noise vs the smooth
+  vol-scaled fwd return for a continuously-rebalanced cross-sectional book. ❌ vol_scaled stays best.
+  **E4b (sample uniqueness, Ch.4) SKIPPED per pre-stated gate** — uniqueness only helps a competitive
+  target (TB lost) and is a no-op at the production h=1 (non-overlapping labels). Module built+tested
+  (`triple_barrier.average_uniqueness`) but not wired (no sample_weight plumbing added to golden code).
+- E6 (RUNNING): dynamic causal books+ML blend weighting (rolling-Sharpe + regime-conditional) vs the
+  fixed 50/50 / inv-vol blend, with regime-shuffle + random-weight placebos.
 
 ## AFML / de Prado queue (user-requested; try with the best config; evaluate by BLEND; stay causal)
 
