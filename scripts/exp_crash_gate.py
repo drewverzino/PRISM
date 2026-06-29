@@ -63,28 +63,30 @@ def main() -> None:
         e.index = pd.to_datetime(e.index)
         return e[e.index >= pd.Timestamp(oos_start)]
 
-    # --- causal market-state risk-off composite (as-of-t, same timing as the model features) ---
-    def ser(s):
-        s = s.copy(); s.index = pd.to_datetime(s.index); return s.reindex(F.index)
+    # --- causal market-state risk-off composite, computed on FULL history (correct rolling/
+    # expanding normalization) with a normalized DatetimeIndex, then sliced. ---
+    def full(s):
+        s = s.copy(); s.index = pd.to_datetime(s.index).normalize(); return s
 
     def exp_z(s):
         mu = s.expanding(min_periods=60).mean()
         sd = s.expanding(min_periods=60).std().replace(0.0, np.nan)
         return ((s - mu) / sd)
 
-    btc_trend = ser(rp["BTC"]).rolling(50).sum()
-    realvol = ser(fs.realized_vol("BTC", 21))
-    dvol = ser(fs.dvol("BTC"))
-    breadth = ser(fs.breadth(50))
+    btc_trend = full(rp["BTC"]).rolling(50).sum()
+    realvol = full(fs.realized_vol("BTC", 21))
+    dvol = full(fs.dvol("BTC"))
+    breadth = full(fs.breadth(50))
     risk_off = pd.concat([-exp_z(btc_trend), exp_z(realvol), exp_z(dvol), -exp_z(breadth)],
                          axis=1).mean(axis=1)
+    Fn = pd.to_datetime(F.index).normalize()  # normalized keys to align signals onto F
 
-    # gates (calm multiplier in [0,1]); aligned to F's dates
-    g_trend = (btc_trend > 0).astype(float)                      # Daniel-Moskowitz bear dummy
-    g_soft = (0.5 - 0.5 * np.tanh(risk_off)).clip(0.0, 1.0)      # smooth composite calm
-    g_soft = g_soft.fillna(1.0)
+    # gates (calm multiplier in [0,1]) on F's dates (via normalized keys)
+    g_trend = pd.Series((btc_trend.reindex(Fn) > 0).astype(float).to_numpy(), index=F.index)
+    g_soft = (0.5 - 0.5 * np.tanh(risk_off.reindex(Fn))).clip(0.0, 1.0)
+    g_soft = pd.Series(g_soft.fillna(1.0).to_numpy(), index=F.index)
     rng = np.random.default_rng(0)
-    g_placebo = pd.Series(rng.permutation(g_soft.to_numpy()), index=g_soft.index)  # time-shuffled
+    g_placebo = pd.Series(rng.permutation(g_soft.to_numpy()), index=F.index)  # time-shuffled
 
     def gate_forecast(g):
         return F.mul(g.reindex(F.index), axis=0)
@@ -98,7 +100,7 @@ def main() -> None:
     }
     idx = streams["books"].index
     r_books = streams["books"].reindex(idx)
-    up = (btc_trend.reindex(idx) > 0)
+    up = pd.Series((btc_trend.reindex(pd.to_datetime(idx).normalize()) > 0).to_numpy(), index=idx)
     model_dates = sorted({d for d, _ in X.index})
     folds = purged_walk_forward_folds(model_dates, n_folds=5, embargo_days=2)
 
@@ -119,7 +121,7 @@ def main() -> None:
     for name, r in streams.items():
         r = r.reindex(idx)
         g = gates[name]
-        mg = float(g.reindex(idx).mean()) if g is not None else float("nan")
+        mg = float(g.mean()) if g is not None else float("nan")  # mean calm multiplier over OOS
         print(f"{name:<26}{sharpe(r):>8.3f}{sharpe(r[up]):>8.3f}{sharpe(r[~up]):>8.3f}"
               f"{fold_pos(r):>8d}{mg:>10.2f}")
 
