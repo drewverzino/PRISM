@@ -141,3 +141,17 @@ def test_book_pnl_cost_scale_matches_default_cost_bps():
         f"DEFAULT_COST_BPS BTC={btc_cost}, ETH={eth_cost}. "
         "Check that DEFAULT_COST_BPS (already decimal) is NOT divided by 1e4 again."
     )
+
+
+# ---------------------------------------------------------------------------
+# Task 13: end-to-end runner smoke test
+# ---------------------------------------------------------------------------
+
+def test_run_daily_harness_smoke():
+    from src.signals.ml.daily_harness.runner import run_daily_harness
+    from tests.test_signals.test_registry_daily import _fs_with_prices
+    fs = _fs_with_prices()
+    res = run_daily_harness(fs, model="linear", n_folds=3)
+    for k in ("ic_mean", "net_sharpe", "gross_sharpe", "mean_turnover", "n_obs", "n_features"):
+        assert k in res
+    assert res["n_features"] > 0 and res["n_obs"] > 0
