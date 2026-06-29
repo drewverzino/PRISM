@@ -2,12 +2,40 @@
 span is never tuned on the OOS path. Produces an unbiased OOS prediction panel."""
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from src.signals.ml.daily_harness.cv import purged_walk_forward_folds
 from src.signals.ml.daily_harness.evaluate import _fit_predict
 from src.signals.ml.daily_harness.metrics import book_pnl, long_short_weights, sharpe
 from src.signals.ml.daily_harness.pipeline_eval import _smooth_predictions
+
+
+def feature_icir(X_train: pd.DataFrame, y_train: pd.Series) -> pd.Series:
+    """Per-feature cross-sectional ICIR on the TRAIN block (causal feature ranking).
+
+    For each date, cross-sectionally rank each feature and the target across assets,
+    z-score the ranks within the date, and take the per-date IC as the mean product
+    (= Pearson corr of ranks = Spearman). ICIR = mean / std of the per-date IC across
+    train dates. Returns features sorted by descending ICIR. Constant/empty features → 0.
+    Used only to RANK features for the per-fold filter, so a monotone proxy of Spearman
+    suffices (the exact normalisation constant does not change the ordering).
+    """
+    y = y_train.reindex(X_train.index)
+
+    def _zrank(obj):
+        r = obj.groupby(level="date").rank()
+        mu = r.groupby(level="date").transform("mean")
+        sd = r.groupby(level="date").transform("std").replace(0.0, np.nan)
+        return (r - mu) / sd
+
+    xz = _zrank(X_train)
+    yz = _zrank(y)
+    ic_by_date = xz.mul(yz, axis=0).groupby(level="date").mean()   # (dates x features)
+    mu = ic_by_date.mean()
+    sd = ic_by_date.std(ddof=1).replace(0.0, np.nan)
+    icir = (mu / sd).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    return icir.sort_values(ascending=False)
 
 
 def _predict_panel(model, X, y, train_mask, test_mask) -> pd.DataFrame:
