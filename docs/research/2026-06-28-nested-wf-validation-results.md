@@ -95,12 +95,43 @@ empirical-cost validation harness — not alpha.
 **Holdout:** NOT touched (Rule 7). The gate did not pass (ML does not beat the books at either
 scale), so the holdout is not warranted.
 
-## Possible follow-up (optional, low priority)
+## Overlay / orthogonality test — RUN (the last lever)
 
-The regime ML's low correlation-implied profile (lower turnover, ~half the drawdown, positive but
-modest 0.26) raises the *overlay/diversifier* question — could it add value blended with the books
-rather than replacing them? Prior PRISM work found ML-as-overlay was a mirage (cvx-demeaning
-artifact), so expectations are low; an orthogonality/correlation check would settle it cheaply.
+Could the regime ML add value as a *diversifier* (blended with the books) even though it loses as a
+replacement? Tested at $25K with a noise-placebo control (`scripts/run_overlay_test.py`), OOS
+2021-08 → 2026-06 (1,764 days), total-economic returns:
+
+| | standalone Sharpe | corr to books | 50/50 blend w/ books | inv-vol blend w/ books |
+|---|--:|--:|--:|--:|
+| books | 0.742 | — | — | — |
+| **regime ML** | 0.264 | **+0.053** | **0.761** | 0.693 |
+| noise placebo | −0.880 | +0.038 | 0.303 | −0.096 |
+
+**Findings:**
+1. **The ML is genuinely orthogonal to the books (corr +0.05)** — *not* just a noisy re-derivation,
+   despite sharing feature families. The one real positive surprise.
+2. **The placebo control is clean:** the noise overlay drags the books down (0.74 → 0.30 at 50/50),
+   so the test is valid — no cvx-demeaning mirage this time.
+3. **But the diversification benefit is negligible and fragile.** The 50/50 blend nominally beats
+   the books by +0.02 (0.761 vs 0.742) — deep within noise on a single path (Sharpe CI ≈ ±0.9) — and
+   it *reverses to −0.05* under inverse-vol weighting (0.693 < 0.742), because risk-weighting toward
+   the low-Sharpe ML drags the blend down. The ML's standalone edge (0.264) is too weak for its
+   orthogonality to translate into a robust, weight-insensitive improvement.
+
+**Conclusion (final):** even as a diversifier, the regime ML does not meaningfully or robustly
+improve the books. The orthogonality is real and interesting, but the standalone edge is too weak.
+**Ship the books.** Net-of-cost NULL — as replacement *and* as overlay — confirmed under the most
+honest tests available (bias-removed nested WF, empirical cost, cvx, regime active, placebo-
+controlled overlay).
+
+## What would move the ceiling (not done — for the record)
+
+Already-exhausted levers (do NOT re-try — see memories): meta-labeling (AUC≈0.50, lost to books),
+label-overlap/uniqueness sampling (disjoint-subsample == overlapping fit; and a no-op for the h=1
+target since next-day labels don't overlap), turnover control, factor neutralization, vol/regime
+layer. The remaining ceiling-mover per prior PRISM work is **new orthogonal data** (options/IV
+surface — `options_chain` is currently empty), not another ML method on the existing ~12 data
+families.
 
 **Holdout:** NOT touched (Rule 7). The nested-WF gate did **not** produce a positive, fold-
 consistent result over the books, so the holdout is **not** warranted — touching it now would burn
