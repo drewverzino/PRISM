@@ -77,6 +77,12 @@ where a blend/selection is involved) → append result below → decide next.
   **E4b (sample uniqueness, Ch.4) SKIPPED per pre-stated gate** — uniqueness only helps a competitive
   target (TB lost) and is a no-op at the production h=1 (non-overlapping labels). Module built+tested
   (`triple_barrier.average_uniqueness`) but not wired (no sample_weight plumbing added to golden code).
+- E4a CLEAN RE-RUN (`bak99o20j`, after audit fix C-1 embargo=max_h + M-1 sqrt barrier scaling +
+  wider grid): NULL **confirmed and strengthened**. vol_scaled 0.654/0.960 still beats every TB —
+  TB(flat,pt1,h5) 0.252/0.752, TB(flat,pt2,h5) 0.242/0.757, TB(sqrt,pt1,h5) 0.242/0.757,
+  TB(sqrt,pt1.5,h10) 0.385/0.800 (best TB, but weaker AND less orthogonal: corr 0.086 vs 0.023).
+  Removing the leak made TB slightly worse (as predicted — the original NULL was conservative). Even
+  with fair multi-day barriers, triple-barrier loses. ✅ vol_scaled is the right target, audit-verified.
 - E6 (`b0nietxum`, DONE): dynamic causal books+ML blend weighting, full OOS (1764d). **Decisive NULL
   for DYNAMIC:** learned schemes underperform fixed AND lose to their own placebos — static inv-vol
   (fixed) 1.107, static 50/50 0.956, PLACEBO random-w 0.764, PLACEBO regime-shuf 0.679, roll-sharpe

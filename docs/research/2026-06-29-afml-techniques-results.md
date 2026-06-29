@@ -38,12 +38,15 @@ probability. Meta layer fit by purged WF over the primary's OOS panel (window sh
   2 worsen it (logit/dprado 1.01, hgb/prob 1.04). The standout is post-hoc selection from a
   config-sensitive grid with wide overlapping CIs → **not a robust win**. Did NOT claim the 1.34.
 
-### Triple-barrier target (Ch. 3) — E4a — NULL
+### Triple-barrier target (Ch. 3) — E4a — NULL (audit-verified)
 Path-aware first-touch (vol-scaled barriers, demeaned) replacing the fixed-horizon vol_scaled
-target; primary fixed. All barrier configs lose: TB(1,1,h5) 0.288/0.776, TB(1.5,1.5,h5)
-0.305/0.786, TB(1,1,h3) −0.021/0.631 vs vol_scaled 0.642/0.956. Triple-barrier suits single-asset
-trade-timing; collapsing each label to first-touch return discards info + adds barrier-choice
-noise for a continuously-rebalanced cross-sectional book.
+target; primary fixed. **Clean+fair re-run** (after audit fix C-1 embargo=max_h and M-1 √k barrier
+scaling + wider barriers so the multi-day path has room): vol_scaled 0.654/0.960 beats every TB —
+TB(flat,pt1,h5) 0.252/0.752, TB(flat,pt2,h5) 0.242/0.757, TB(sqrt,pt1,h5) 0.242/0.757,
+TB(sqrt,pt1.5,h10) 0.385/0.800 (best TB but weaker AND less orthogonal, corr 0.086). Removing the
+leak made TB slightly worse (the pre-fix NULL was conservative). Triple-barrier suits single-asset
+trade-timing; collapsing each label to first-touch return discards info + adds barrier-choice noise
+for a continuously-rebalanced cross-sectional book.
 
 ### Sample uniqueness / sequential bootstrap (Ch. 4) — E4b — SKIPPED (gated)
 Uniqueness weighting only matters for overlapping labels and only helps a *competitive* target.
