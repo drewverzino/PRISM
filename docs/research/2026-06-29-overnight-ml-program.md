@@ -54,8 +54,20 @@ where a blend/selection is involved) → append result below → decide next.
 - E1b (overlay on filtered ML): **books+ML blend 0.956 (50/50) / 0.969 (inv-vol) vs books 0.742**;
   corr 0.02; noise placebo 0.30/−0.10 (valid). ✅ DEPLOYABLE diversifying overlay (placebo-confirmed,
   not the prior mirage). Caveat: single path, wide CIs. → north star = max(ML standalone × orthogonality).
-- E2 (RUNNING `bpjwmhsp1`): model selection — {ridge, elastic-net (causal ElasticNetCV), gbt}
-  through IC-filtered nested-WF, reported by BLEND Sharpe + CI + placebo.
+- E2 (`bpjwmhsp1`, DONE): model selection by blend, full OOS (1764d from 2021-08). **ridge wins
+  every axis** — ML std 0.642 / blend 0.956/0.969 / blend CI [0.094,1.878] (only model whose blend
+  lower bound clears 0). gbt 0.407→0.848. elastic_net 0.296→0.795 (L1 over-pruned; IC-filter already
+  selects). corr≈0 robust to model. ✅ best config = regime + IC-filter + **ridge**.
+- E3 (`bc7qpe7rc`, DONE): meta-labeling (AFML Ch.3/10) on the best config. Window shifts later
+  (meta train burn-in → OOS from 2022-08; books 0.823, primary 0.896, primary blend 1.147/1.192 on
+  THIS window). **Weak, real, NOT robust:** AUC 0.540 logit / 0.549 hgb > placebo 0.516 (genuine
+  thin "is-primary-right" signal); placebo control works (placebo/dprado std 0.277, blend 0.839 <<
+  primary — random sizing destroys value). BUT only 2/4 active cells improve the blend (hgb/dprado
+  1.29→1.34 best, blend CI lower 0.250; logit/prob 1.18) while 2/4 worsen it (logit/dprado 1.01,
+  hgb/prob 1.04). Best cell is post-hoc selection from a config-sensitive grid with wide overlapping
+  CIs → ❌ not a robust win. Deployable claim stays the primary blend. (Honest per Rule 8 — did not
+  claim the 1.34.) Possible cheap follow-up if revisited: confirm hgb/dprado under seed/fold
+  perturbation before believing it.
 
 ## AFML / de Prado queue (user-requested; try with the best config; evaluate by BLEND; stay causal)
 
