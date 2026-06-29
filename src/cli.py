@@ -785,10 +785,14 @@ def _compute_backtest_metrics(weekly_rets: pd.Series) -> dict:
 
 
 def _handle_portfolio_backtest_v4(args: argparse.Namespace) -> int:
+    from src.portfolio.pipeline_v4 import run_v4_pipeline
+    from src.portfolio.idle_cash import total_economic_weekly_returns
+
     store, fs, symbols = _open_store_and_fs(args)
     try:
         log.info("Running v4 weekly backtest (IN-SAMPLE)")
-        weekly_rets, _, _ = _run_pipeline_v4(fs, symbols, **_cost_kwargs(args))
+        result = run_v4_pipeline(fs, symbols, **_cost_kwargs(args))
+        weekly_rets = result.weekly_returns
         m = _compute_backtest_metrics(weekly_rets)
         print(f"\n=== v4 Backtest Summary (IN-SAMPLE -- do not trust) ===")
         print(f"  Period: {weekly_rets.index[0]} -> {weekly_rets.index[-1]} ({m['n_weeks']} weeks)")
@@ -797,6 +801,26 @@ def _handle_portfolio_backtest_v4(args: argparse.Namespace) -> int:
         print(f"  Sharpe (ann.): {m['sharpe']:.2f}")
         print(f"  Max drawdown:  {m['max_dd']:.1%}")
         print(f"  Calmar:        {m['calmar']:.2f}")
+
+        # Idle-cash total-economic line (reporting overlay; idle collateral earns DFF-10bps).
+        # This is risk-free carry, NOT trading edge — shown as a second line, never folded
+        # into the headline Sharpe or any validation gate.
+        if result.daily_returns is not None and result.daily_weights is not None \
+                and not result.daily_weights.empty:
+            try:
+                rf = fs.risk_free_rate()
+            except Exception:
+                rf = None
+            total_wk = total_economic_weekly_returns(
+                result.daily_returns, result.daily_weights, rf)
+            if len(total_wk) >= 4:
+                mt = _compute_backtest_metrics(total_wk)
+                print(f"  + idle cash (total economic return):")
+                print(f"      CAGR:        {mt['cagr']:+.1%}   (strategy {m['cagr']:+.1%}; "
+                      f"+{(mt['cagr'] - m['cagr']) * 100:.1f}pp from idle collateral yield)")
+                print(f"      Sharpe:      {mt['sharpe']:.2f}   (incl. rf carry -- NOT edge; "
+                      f"strategy edge stays {m['sharpe']:.2f})")
+
         print(f"\n  Books: TF / CT / FC  |  Regime: scalar matrix M @ HMM posterior")
         print(f"  IC weights: uniform 1/3 each (monthly refit not yet wired)")
         print(f"  WARNING: IS backtest only. Run 'validate full' before conclusions.")

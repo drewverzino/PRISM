@@ -82,6 +82,11 @@ class WalkForwardFold:
     oos_max_dd_duration_wks: int = 0
     oos_avg_weekly_return: float = 0.0
     oos_downside_vol: float = 0.0
+    # Idle-cash total-economic overlay (reporting only — risk-free carry on idle
+    # collateral, NOT trading edge; the pass/fail gates stay on oos_sharpe/oos_cagr).
+    oos_total_cagr: float = 0.0
+    oos_total_sharpe: float = 0.0
+    oos_total_return_series: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     # Full strategy metrics dict (for JSON serialization)
     strategy_metrics: dict = field(default_factory=dict)
     # BTC benchmark
@@ -107,6 +112,9 @@ class WalkForwardResult:
     pct_folds_positive: float
     mean_fold_sharpe: float
     min_fold_sharpe: float
+    # Idle-cash total-economic overlay (reporting only; not a gate input)
+    aggregate_total_cagr: float = 0.0
+    aggregate_total_sharpe: float = 0.0
     # Aggregate active management stats
     aggregate_sortino: float = 0.0
     aggregate_calmar: float = 0.0
@@ -220,6 +228,7 @@ def _run_single_fold(
     Returns None if the fold produces no results.
     """
     from src.portfolio.pipeline_v4 import run_v4_pipeline
+    from src.portfolio.idle_cash import total_economic_weekly_returns
     from src.validation.benchmarks import (
         compute_strategy_metrics,
         compute_active_metrics,
@@ -237,6 +246,11 @@ def _run_single_fold(
             start=train_start, end=test_end,
         )
         result = run_v4_pipeline(fs, symbols, **base_kwargs)
+        # Real backfilled DFF for the idle-cash overlay; None -> documented fallback.
+        try:
+            rf_series = fs.risk_free_rate()
+        except Exception:  # pragma: no cover - defensive: missing rf table
+            rf_series = None
     finally:
         store.close()
 
@@ -272,6 +286,22 @@ def _run_single_fold(
     oos_hit = _hit_rate(oos_weekly)
 
     strategy_metrics = compute_strategy_metrics(oos_weekly_simple, rf_annual=0.05)
+
+    # Idle-cash total-economic overlay over the OOS window (reporting only; computed
+    # with the SAME rf=0 mean/std Sharpe + CAGR helpers as the strategy headline so the
+    # two lines are directly comparable). The Sharpe uplift is risk-free carry, NOT edge.
+    oos_total_weekly = pd.Series(dtype=float)
+    if result.daily_weights is not None and not result.daily_weights.empty:
+        oos_w = result.daily_weights.copy()
+        oos_w.index = pd.to_datetime(oos_w.index)
+        oos_w = oos_w[(oos_w.index >= test_start_ts) & (oos_w.index <= test_end_ts)]
+        oos_total_weekly = total_economic_weekly_returns(oos_daily, oos_w, rf_series)
+    if len(oos_total_weekly) >= 2:
+        oos_total_sharpe = _annualized_sharpe(oos_total_weekly)
+        oos_total_cagr = _annualized_cagr(oos_total_weekly)
+    else:
+        oos_total_weekly = oos_weekly
+        oos_total_sharpe, oos_total_cagr = oos_sharpe, oos_cagr
 
     # BTC benchmark — needs its own store connection
     store2 = DataStore(db_path)
@@ -328,6 +358,9 @@ def _run_single_fold(
         oos_max_dd_duration_wks=int(strategy_metrics.get("Max DD Duration (wks)", 0)),
         oos_avg_weekly_return=float(oos_weekly.mean()) if len(oos_weekly) > 0 else 0.0,
         oos_downside_vol=_downside_vol(oos_weekly),
+        oos_total_cagr=oos_total_cagr,
+        oos_total_sharpe=oos_total_sharpe,
+        oos_total_return_series=oos_total_weekly,
         strategy_metrics=strategy_metrics,
         btc_bh_sharpe=btc_bh_sharpe,
         btc_bh_cagr=btc_bh_cagr,
@@ -445,6 +478,16 @@ def run_walk_forward_cv(
     min_sharpe = float(np.min([f.oos_sharpe for f in fold_results]))
     pct_positive = float(np.mean([f.oos_sharpe > 0 for f in fold_results]))
 
+    # Idle-cash total-economic aggregate (reporting only; gates above stay on strategy).
+    _total_series = [f.oos_total_return_series for f in fold_results
+                     if f.oos_total_return_series is not None and len(f.oos_total_return_series)]
+    if _total_series:
+        all_oos_total = pd.concat(_total_series, axis=0).sort_index()
+        agg_total_sharpe = _annualized_sharpe(all_oos_total)
+        agg_total_cagr = _annualized_cagr(all_oos_total)
+    else:
+        agg_total_sharpe, agg_total_cagr = agg_sharpe, agg_cagr
+
     # Aggregate strategy metrics (oos_return_series is already simple weekly)
     all_oos_simple = all_oos_weekly
     agg_strategy_metrics = compute_strategy_metrics(all_oos_simple, rf_annual=0.05)
@@ -487,6 +530,8 @@ def run_walk_forward_cv(
         pct_folds_positive=pct_positive,
         mean_fold_sharpe=mean_sharpe,
         min_fold_sharpe=min_sharpe,
+        aggregate_total_cagr=agg_total_cagr,
+        aggregate_total_sharpe=agg_total_sharpe,
         aggregate_sortino=agg_sortino,
         aggregate_calmar=agg_calmar,
         aggregate_omega=agg_omega,
@@ -540,6 +585,8 @@ def format_wfcv_report(result: WalkForwardResult) -> str:
             f"  {'-'*24} {'-'*10} {'-'*10} {'-'*10}",
             f"  {'Sharpe Ratio':<24} {_fmt(f.oos_sharpe):>10} {_fmt(f.btc_bh_sharpe):>10} {_fmt(f.spy_bh_sharpe):>10}",
             f"  {'CAGR':<24} {_fmt(f.oos_cagr, True, 1):>10} {_fmt(f.btc_bh_cagr, True, 1):>10} {_fmt(f.spy_bh_cagr, True, 1):>10}",
+            f"  {'+ idle cash: Sharpe':<24} {_fmt(f.oos_total_sharpe):>10}   (incl. rf carry, not edge)",
+            f"  {'+ idle cash: CAGR':<24} {_fmt(f.oos_total_cagr, True, 1):>10}   (total economic return)",
             f"  {'Max Drawdown':<24} {_fmt(f.oos_max_dd, True, 1):>10} {_fmt(f.btc_bh_max_dd, True, 1):>10} {_fmt(f.spy_bh_max_dd, True, 1):>10}",
             f"  {'Ann Vol':<24} {_fmt(f.oos_realized_vol):>10}",
             f"  {'Sortino Ratio':<24} {_fmt(f.oos_sortino):>10}",
@@ -597,6 +644,8 @@ def format_wfcv_report(result: WalkForwardResult) -> str:
         f"  Aggregate Calmar:    {result.aggregate_calmar:+.4f}",
         f"  Aggregate CAGR:      {result.aggregate_cagr:+.4f}",
         f"  Aggregate Max DD:    {result.aggregate_max_dd:+.4f}",
+        f"  + idle cash CAGR:    {result.aggregate_total_cagr:+.4f}   (total economic; idle yield is rf carry)",
+        f"  + idle cash Sharpe:  {result.aggregate_total_sharpe:+.4f}   (incl. rf carry — NOT used by any gate)",
         f"  Aggregate Omega:     {result.aggregate_omega:+.4f}",
         f"  Mean Fold Sharpe:    {result.mean_fold_sharpe:+.4f}",
         f"  Min Fold Sharpe:     {result.min_fold_sharpe:+.4f}",
@@ -627,6 +676,8 @@ def format_wfcv_report(result: WalkForwardResult) -> str:
         f"({n_beat_spy}/3)",
         "",
         f"  OVERALL: {'PASS' if (all_positive and mean_above_050) else 'FAIL'}",
+        "  (gates assess the pure-alpha strategy line; idle-cash yield is reported but",
+        "   never enters a pass/fail decision — it is risk-free carry, not edge)",
         "=" * 90,
     ])
 
