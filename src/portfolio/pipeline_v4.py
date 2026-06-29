@@ -208,6 +208,10 @@ def run_v4_pipeline(
     authority_shrinkage: float = 0.5,       # shrink fitted authority toward the prior
     ic_routing: str = "ic",                 # WS-ICIR: "ic" (default, bit-exact) or "icir"
     #   — route the forecast by IC *quality* (mean/σ, Grinold-Kahn) not magnitude.
+    crash_exposure_override: Optional[pd.Series] = None,  # E10e: per-date crash exposure
+    #   multiplier in (0,1] applied to the regime exposure_scalar at each daily-mode
+    #   rebalance, so a crash/de-risk signal flows through the REAL cvx sizer + empirical
+    #   cost + event-driven rebalancing (cost-aware, no whipsaw). None = bit-exact (no-op).
 ) -> PipelineResult:
     """Run the v4 portfolio pipeline and return a PipelineResult.
 
@@ -312,6 +316,7 @@ def run_v4_pipeline(
             ic_weights_override=ic_weights_override,
             blended_posterior_override=blended_posterior_override,
             net_forecast_override=net_forecast_override,
+            crash_exposure_override=crash_exposure_override,
             cost_bps_overrides=cost_bps_overrides,
             cost_model=cost_model,
             cost_nav=cost_nav,
@@ -859,6 +864,7 @@ def _run_daily_mode(
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
     net_forecast_override: Optional[pd.DataFrame] = None,
+    crash_exposure_override: Optional[pd.Series] = None,
     cost_bps_overrides: Optional[dict[str, float]] = None,
     cost_model: str = "flat",
     cost_nav: Optional[float] = None,
@@ -1281,6 +1287,11 @@ def _run_daily_mode(
                 blended_posterior.loc[dt, "exposure_scalar"]
                 if dt in blended_posterior.index else 0.7
             )
+            # E10e: crash de-risk multiplier (cost-aware — applied to the target exposure so
+            # the cvx sizer + empirical cost + event-driven rebalance handle the trade). No-op
+            # (×1.0) when no override supplied, preserving bit-exactness.
+            if crash_exposure_override is not None:
+                exposure = float(exposure) * float(crash_exposure_override.get(dt, 1.0))
             avg_corr = float(
                 lw_corr_series.reindex([dt], method="ffill").iloc[0]
                 if dt in lw_corr_series.index else 0.50
