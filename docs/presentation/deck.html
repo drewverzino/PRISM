@@ -126,6 +126,11 @@
   .mb6 .katex { font-size: 0.93em; }
   .mb6 .mathnote { font-size: 8.7pt; margin-top: 0.045in; line-height: 1.32; }
   .mathnote { font-size: 9.5pt; color: var(--muted); margin-top: 0.07in; line-height: 1.4; }
+  .mlcell { padding: 0.11in 0.2in 0.12in; margin-bottom: 0; }
+  .mlcell .katex { font-size: 0.86em; }
+  .mlcell .subkick { margin-bottom: 0.05in; font-size: 8.4pt; letter-spacing: 0.07em; }
+  .mlcell .mathnote { font-size: 8.2pt; margin-top: 0.055in; line-height: 1.32; }
+  .mlstep { color: var(--accent-light); font-weight: 800; margin-right: 0.05in; }
 
   .accent-row { background: var(--panel); border: 1px solid var(--grid);
                 border-left: 3px solid var(--accent); border-radius: 10px;
@@ -735,42 +740,33 @@
     <h1 class="t">A learned layer: an orthogonal, regime-routed convexity arm</h1>
     <div class="context">Designed to do what the books can't — concentrate where ML has edge, defer to the all-weather books elsewhere</div>
   </div>
-  <div class="cols" style="margin-top: 0.86in; gap: 0.55in; align-items: center;">
-    <div class="col" style="flex: 1.0;">
-      <div class="subkick" style="margin-bottom:0.12in;">The design — a regime-routed convexity arm</div>
-      <div style="font-size:10.4pt; color:var(--body); line-height:1.55;">The books are <b style="color:var(--ink);">all-weather</b>. The learned sleeve is <b style="color:var(--ink);">fair-weather</b> — real edge in trends, little in stress — and <b style="color:var(--ink);">orthogonal</b> to the books by construction. So it is routed by the same HMM posterior: <b style="color:var(--ink);">concentrated where it has edge, deferred where it doesn't</b>.</div>
-      <div style="margin-top:0.26in;">
-        <div style="font-size:8.5pt; color:var(--muted); margin-bottom:0.18in; font-weight:700; letter-spacing:0.05em;">ML SLEEVE WEIGHT BY REGIME</div>
-        <div style="display:flex; gap:0.3in; align-items:flex-end; height:1.5in;">
-          <div style="text-align:center;">
-            <div style="font-family:var(--head); font-size:15pt; font-weight:600; color:var(--accent);">0.75</div>
-            <div style="width:0.88in; height:1.02in; background:var(--accent); border-radius:5px 5px 0 0; margin-top:0.06in;"></div>
-            <div style="font-size:9pt; color:var(--body); font-weight:600; margin-top:0.08in;">Trend</div>
-          </div>
-          <div style="text-align:center;">
-            <div style="font-family:var(--head); font-size:15pt; font-weight:600; color:var(--accent);">0.50</div>
-            <div style="width:0.88in; height:0.68in; background:#8FC2B2; border-radius:5px 5px 0 0; margin-top:0.06in;"></div>
-            <div style="font-size:9pt; color:var(--body); font-weight:600; margin-top:0.08in;">Chop</div>
-          </div>
-          <div style="text-align:center;">
-            <div style="font-family:var(--head); font-size:15pt; font-weight:600; color:var(--accent);">0.25</div>
-            <div style="width:0.88in; height:0.34in; background:#C3DCD3; border-radius:5px 5px 0 0; margin-top:0.06in;"></div>
-            <div style="font-size:9pt; color:var(--body); font-weight:600; margin-top:0.08in;">Stress</div>
-          </div>
-        </div>
-      </div>
-      <div style="margin-top:0.2in; font-size:10.2pt; color:var(--body); line-height:1.5;"><b style="color:var(--accent);">Convex by design:</b> the sleeve's upside when its regime hits, downweighted out of the way when it doesn't — a convexity arm bolted onto a robust core.</div>
+  <div class="subkick" style="margin-top:0.24in; margin-bottom:0.1in;">Why a learned layer — and why route it by regime</div>
+  <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.3in; font-size:9.6pt; color:var(--body); line-height:1.42;">
+    <div><b style="color:var(--ink);">Books are hand-specified, and few.</b> Three books, fixed signals, hand-set regime weights. A learned layer fits a <i>data-driven</i> combination across a 374-feature causal pool — structure the books never encode.</div>
+    <div><b style="color:var(--ink);">Built to diversify, not duplicate.</b> We model the market-neutral residual, so the sleeve earns <i>only</i> by being orthogonal — ρ ≈ 0.02 to the books, placebo-checked.</div>
+    <div><b style="color:var(--ink);">Earn only where it works.</b> ML edge is fair-weather — real in trend, thin in stress. Routing it by the regime posterior makes it <b style="color:var(--accent);">convex</b>: upside when it has edge, out of the way when it doesn't.</div>
+  </div>
+  <div class="subkick" style="margin-top:0.22in; margin-bottom:0.04in;">The setup, formally — four stages <span style="font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0;">· everything net of cost on a 5-fold nested, purged walk-forward</span></div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.13in 0.34in; margin-top:0.1in;">
+    <div class="mathblock mb6 mlcell">
+      <div class="subkick"><span class="mlstep">①</span>What we model — the target</div>
+      $$ y_{i,t} \;=\; \frac{r_{i,\,t\to t+1}}{\hat\sigma_{i,t}} \;-\; \frac{1}{N}\sum_{j}\frac{r_{j,\,t\to t+1}}{\hat\sigma_{j,t}} $$
+      <div class="mathnote">Vol-scaled next-day return, <b>cross-sectionally demeaned</b> — the idiosyncratic, market-neutral component. Horizon \(h=1\) day.</div>
     </div>
-    <div class="col" style="flex: 1.06;">
-      <div class="subkick" style="margin-bottom:0.04in;">The winning configuration <span style="font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0;">— regime-augmented, IC-filtered ridge</span></div>
-      <table style="width:100%; border-collapse:collapse; font-size:10pt;">
-        <tr><td style="padding:0.1in 0.12in 0.1in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; width:30%; border-bottom:1px solid var(--grid);">What we model</td><td style="padding:0.1in 0; color:var(--body); border-bottom:1px solid var(--grid);">Vol-scaled, cross-sectionally demeaned next-day returns</td></tr>
-        <tr><td style="padding:0.1in 0.12in 0.1in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">What we feed it</td><td style="padding:0.1in 0; color:var(--body); border-bottom:1px solid var(--grid);">374 causal features — price · funding · on-chain · 5-min microstructure, plus regime interactions</td></tr>
-        <tr><td style="padding:0.1in 0.12in 0.1in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Feature selection</td><td style="padding:0.1in 0; color:var(--body); border-bottom:1px solid var(--grid);">Causal per-fold ICIR filter keeps only the predictive few</td></tr>
-        <tr><td style="padding:0.1in 0.12in 0.1in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Model</td><td style="padding:0.1in 0; color:var(--body); border-bottom:1px solid var(--grid);">Ridge — L2-regularized linear, tuned per fold</td></tr>
-        <tr><td style="padding:0.1in 0.12in 0.1in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Signal → weight</td><td style="padding:0.1in 0; color:var(--body); border-bottom:1px solid var(--grid);">Per-asset forecast → cost-aware convex optimizer → position weights</td></tr>
-        <tr><td style="padding:0.1in 0.12in 0.1in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top;">Validation</td><td style="padding:0.1in 0; color:var(--body);">Net of cost · 5-fold nested, purged walk-forward</td></tr>
-      </table>
+    <div class="mathblock mb6 mlcell">
+      <div class="subkick"><span class="mlstep">②</span>The estimator — ridge</div>
+      $$ \hat\beta \;=\; \operatorname*{arg\,min}_{\beta}\;\lVert y - X\beta\rVert_2^2 \;+\; \alpha\,\lVert\beta\rVert_2^2 $$
+      <div class="mathnote">L2-regularized linear (\(\alpha=1\)); forecast \(\hat f_{i,t}=x_{i,t}^{\top}\hat\beta\). \(X\) = the \(K\) features a <b>causal per-fold ICIR filter</b> keeps from a 374-feature pool.</div>
+    </div>
+    <div class="mathblock mb6 mlcell">
+      <div class="subkick"><span class="mlstep">③</span>Forecast → weights — convex sizing</div>
+      $$ w^{\star}_t \;=\; \operatorname*{arg\,max}_{w}\;\hat f_t^{\top} w \;-\; \kappa\,c^{\top}\lvert w - w_{t-1}\rvert $$
+      <div class="mathnote">s.t. \(w^{\top}\Sigma w \le \sigma^{*2}\) (vol target) · \(\lVert w\rVert_1\!\le 2\) · \(\lvert w_i\rvert\!\le 0.30\) · net \(\in[-0.2,0.2]\). \(\Sigma\) Ledoit–Wolf; \(c\) empirical cost — <b>trade only when the forecast beats the cost</b>.</div>
+    </div>
+    <div class="mathblock mb6 mlcell">
+      <div class="subkick"><span class="mlstep">④</span>Into the book — regime-routed blend</div>
+      $$ \begin{aligned} r^{\mathrm{blend}}_t &= a_t\,r^{\mathrm{ML}}_t + (1-a_t)\,r^{\mathrm{books}}_t \\[1pt] a_t &= \pi_t^{\top}\,(0.75,\; 0.50,\; 0.25) \end{aligned} $$
+      <div class="mathnote">\(\pi_t\) = HMM posterior over (trend, chop, stress), lagged. Schedule <b>fixed, not optimised</b> — concentrate in trend, defer to the books in stress.</div>
     </div>
   </div>
   <div class="footer">PRISM · 12</div>
