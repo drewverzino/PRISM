@@ -200,6 +200,7 @@ def run_v4_pipeline(
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
+    net_forecast_override: Optional[pd.DataFrame] = None,
     log_prefix: str = "v4",
     enable_fitted_authority: bool = False,  # WS-B 2026-06: causal fitted regime
     #   authority (compute_rolling_regime_authority) replacing the heuristic
@@ -310,6 +311,7 @@ def run_v4_pipeline(
             regime_conditional_cusum=regime_conditional_cusum,
             ic_weights_override=ic_weights_override,
             blended_posterior_override=blended_posterior_override,
+            net_forecast_override=net_forecast_override,
             cost_bps_overrides=cost_bps_overrides,
             cost_model=cost_model,
             cost_nav=cost_nav,
@@ -856,6 +858,7 @@ def _run_daily_mode(
     regime_conditional_cusum: Optional[dict[str, float]] = None,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
+    net_forecast_override: Optional[pd.DataFrame] = None,
     cost_bps_overrides: Optional[dict[str, float]] = None,
     cost_model: str = "flat",
     cost_nav: Optional[float] = None,
@@ -1018,6 +1021,20 @@ def _run_daily_mode(
             ic_book_weights=routing_weights,
             authority_override=authority_override,
         )
+        if net_forecast_override is not None:
+            # The ML forecast IS the alpha: replace the book-combined forecast and
+            # bypass book-IC curation (eligibility = per-date forecast availability).
+            # Placed before compute_conviction so conviction uses the overridden forecast.
+            net_forecast = net_forecast_override.reindex(
+                index=net_forecast.index, columns=net_forecast.columns
+            )
+            eligible_panel = net_forecast.notna()
+            trading_symbols = list(symbols)
+            _time_varying_curation = True
+            log.info(
+                "v4 daily: net_forecast_override active — book-IC curation bypassed; "
+                "eligibility = per-date forecast availability"
+            )
         conviction = compute_conviction(net_forecast, blended_posterior, fs)
 
     with _timer.phase("data_panels"):
