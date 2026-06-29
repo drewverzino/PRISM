@@ -123,21 +123,29 @@ where a blend/selection is involved) → append result below → decide next.
   flips rarely so cost is likely small, unproven). (2) Gate designed AFTER seeing this OOS (E9/E10a);
   hard trend-gate is partly circular (gates on the same BTC-trend var used for the up/down split); soft
   composite less so and still wins. (3) edge-over-placebo (~0.1-0.2) sits inside wide CIs — direction
-  real + repeatable across 2 gate forms, magnitude not established. ⇒ QUALIFIED YES: first real support
-  that crash-managed ML overlay beats books (0.74→~1.24-1.33); NOT yet proven deployable.
+  real + repeatable across 2 gate forms, magnitude not established. ⇒ QUALIFIED YES (cost-free) — but
+  see E10d, which REFUTES it.
+- E10d (`e426ee4`): cost-realistic overlay gate (charge the flip cost). **Refutes E10c — cost mirage.**
+  SURPRISE: the gates whipsaw, NOT a handful of flips — trend-gate ~21.5 round-trips/yr, soft ~11.2/yr
+  (the 50d trend-sum oscillates around 0 near crossings). Charging that: trend-gate blend @10bps 1.161
+  (+0.05 vs ungated 1.107 = noise), @25bps 0.977 (WORSE); soft @10bps 1.148, @25bps 1.013 (WORSE). The
+  E10c +0.22 evaporates at realistic cost and goes negative at pessimistic. Down-market gain also
+  vanishes (whipsaw cost bites hardest in choppy/bear). ❌ Confirms the cost-modeled E10b null. The
+  crash CAN be predicted (E10a) but CANNOT be cheaply traded — standing the sleeve in/out ~20x/yr costs
+  more than it saves. NET: the ML cannot be made to beat/robustly-improve the books net-of-cost.
 
-## Terminal state (night complete) — UPDATED after E10
-AFML toolkit exhausted (E2-E6 null/weak, audit-clean). E8/E9 showed the ungated blend is fair-weather
-(books all-weather, ML sleeve fair-weather, momentum crash in bear). E10 then attacked that failure
-ground-up and got the night's first QUALIFIED-POSITIVE: a causal market-state crash gate, applied as a
-sleeve-exposure OVERLAY, lifts the blend 1.11→1.24-1.33, flips the bear drag positive, and BEATS the
-exposure-reduction placebo (timing skill, not just less exposure). NOT yet a win: (1) cost unmodeled
-(forecast-gate WITH cost = no gain, blocked by the no-trade band → deployable version must force
-rebalance on gate flips); (2) gate designed on this OOS (circularity / development-optimistic);
-(3) edge-over-placebo within wide CIs. **Disciplined next steps (NOT done tonight, some need user):**
-(a) cost-realistic gate (force rebalance on flip, measure net) — the decisive deployable test;
-(b) options/IV data to strengthen the gate signal; (c) only after (a) is fold-consistent + cost-net
-positive → the holdout (Rule 7, one touch). Holdout UNTOUCHED. Books-alone remains the robust fallback.
+## Terminal state (night complete) — FINAL after E10d
+Exhaustive, cost-honest sweep of every principled lever — data, features (MDA), selection (IC-filter),
+model (ridge), target (vol_scaled vs triple-barrier), sizing/blend (E6), AND the targeted momentum-crash
+fix (E10). Verdict: **the ML does NOT beat or robustly-improve the books net-of-cost.** The sleeve has
+real fair-weather alpha (BTC-up 1.46) but a momentum crash in bear (−0.62). The crash IS predictable
+(E10a) but CANNOT be cheaply traded — a crash gate whipsaws ~20x/yr and its transaction cost erases the
+benefit (E10d, confirming E10b). The ungated blend (~1.1 pooled) is fair-weather (E8/E9: 3/5 folds,
+books carry the bear). **The robust, deployable artifact is the BOOKS ALONE** (all-weather: BTC-up 0.85
+/ down 0.60, 4/5 folds). The ML overlay adds nothing that survives cost + fold + placebo + the bear.
+**Only remaining lever to raise a data-limited ceiling = NEW INFORMATION (options/IV), which needs the
+user.** Holdout UNTOUCHED (correctly — nothing cleared the gate to justify spending it). STOPPED here:
+further OOS iteration would be overfitting (Rule 7/9), not progress.
 - E6 (`b0nietxum`, DONE): dynamic causal books+ML blend weighting, full OOS (1764d). **Decisive NULL
   for DYNAMIC:** learned schemes underperform fixed AND lose to their own placebos — static inv-vol
   (fixed) 1.107, static 50/50 0.956, PLACEBO random-w 0.764, PLACEBO regime-shuf 0.679, roll-sharpe

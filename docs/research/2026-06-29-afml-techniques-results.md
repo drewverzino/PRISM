@@ -117,13 +117,16 @@ ground-up attack on *that specific failure*:
   market-state.
 - **E10b (forecast-level gate, cost-modeled):** NO improvement — the v5 no-trade band swallows a zeroed
   forecast, so the book never flattens.
-- **E10c (overlay-level gate, cost NOT modeled):** the blend rises 1.11 → 1.33 (trend-gate) / 1.24
-  (soft-composite, 4/5 folds), the bear drag flips positive (−0.11 → +0.34), and it BEATS the
-  random-exposure-cut placebo (1.124) — so it's timing skill, not just less exposure. **Qualified yes.**
+- **E10c (overlay-level gate, cost NOT modeled):** blend rose 1.11 → 1.33 / 1.24, bear drag flipped
+  positive, beat the placebo — looked like a qualified yes. **But E10d refuted it.**
+- **E10d (cost-realistic):** the gates WHIPSAW (~21/yr trend, ~11/yr soft — the 50d trend-sum oscillates
+  around 0). Charging that flip cost: trend-gate blend @10bps 1.161 (+0.05 = noise), @25bps 0.977 (worse
+  than ungated); soft @10bps 1.148, @25bps 1.013. **The E10c gain is a cost mirage** — it evaporates at
+  realistic cost and goes negative at pessimistic, confirming the cost-modeled E10b null. The crash is
+  predictable but not cheaply tradable.
 
-Caveats that keep it from "proven": cost unmodeled (the cost-modeled E10b showed no gain), the gate was
-designed on this OOS (partly circular, development-optimistic), and the edge-over-placebo sits inside
-the wide CIs. Direction is real and repeatable across two gate forms; magnitude is not established.
+Net of E10: **the ML overlay does not beat or robustly-improve the books net-of-cost.** The robust,
+deployable artifact is the books alone (all-weather). This is the honest, final endpoint.
 
 ## Decision for the user
 1. **Pursue options/IV data** to attack the sleeve's down-market fragility (evidence-justified by E9), or
@@ -133,12 +136,13 @@ the wide CIs. Direction is real and repeatable across two gate forms; magnitude 
 
 Recommendation: (1) or (2). Do NOT touch the holdout until a config is fold-consistent (it is not yet).
 
-**UPDATED after E10:** there is now a third, evidence-backed path — **(4) build the cost-realistic
-crash-gated overlay** (force a rebalance when the gate flips so it actually acts, measure net-of-cost),
-since E10c showed a placebo-beating improvement when the gate can flatten the sleeve. This is the
-decisive deployable test and the natural next experiment; if it stays positive and fold-consistent
-net-of-cost, *then* the holdout is warranted. The hard trend-gate flips rarely (slow 50d trend) so its
-cost is likely small but unproven.
+**UPDATED after E10d (the cost-realistic gate was run and FAILED):** the crash-gated overlay was the
+decisive test and it did not survive cost — the gate whipsaws ~20×/yr and the flip cost erases the
+gain (cost mirage). So path (4) is closed. The choice remains **(1) options/IV data** or **(2) ship the
+books alone**. Recommendation now leans **(2)**: the books are the robust, all-weather, deployable
+artifact, and every cost-honest attempt to make the ML beat them has failed. Pursue (1) only if you
+want to keep investing in the ML thesis with genuinely new (downside-regime) information. Holdout
+remains untouched — correctly, since nothing cleared the gate to justify spending it.
 
 The MDA diagnostic is the most useful by-product: the edge is diffuse and carried by intraday
 microstructure + funding under regime conditioning. The only lever likely to raise a data-limited
