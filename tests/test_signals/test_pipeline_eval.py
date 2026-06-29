@@ -75,3 +75,15 @@ def test_format_matrix_table():
     ]
     md = format_matrix_table(rows)
     assert "books" in md and "net Sharpe" in md and "-1.2" in md
+
+
+def test_format_frontier_table():
+    from scripts.run_turnover_frontier import format_frontier_table
+    rows = [
+        {"label": "books (baseline)", "net_sharpe": 0.54, "net_ci": (-0.3, 1.4),
+         "mean_turnover": 0.55, "zero_cost_sharpe": 1.06, "cagr": 0.10, "max_dd": -0.26},
+        {"label": "combined h1 (first fix)", "net_sharpe": -0.40, "net_ci": (-1.3, 0.5),
+         "mean_turnover": 1.10, "zero_cost_sharpe": 0.78, "cagr": -0.12, "max_dd": -0.5},
+    ]
+    md = format_frontier_table(rows)
+    assert "books (baseline)" in md and "net Sharpe" in md and "zero-cost" in md and "-0.40" in md
