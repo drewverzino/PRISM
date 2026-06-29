@@ -565,20 +565,52 @@
     <h1 class="t">A calibrated, size-aware cost model</h1>
     <div class="context">Fee + ½ spread + square-root impact · calibrated on a real Binance book walk</div>
   </div>
-  <div class="cols" style="gap: 0.5in; height: 4.9in; align-items: stretch;">
-    <div class="col" style="flex: 1.02; display: flex; flex-direction: column;">
+  <div class="cols" style="gap: 0.5in; margin-top: 0.67in;">
+    <div class="col" style="flex: 1.04;">
       <div class="subkick">The model</div>
       <div class="mathblock">
         $$ c^{\mathrm{1way}}_{i,t} \;=\; \underbrace{\phi_v}_{\text{fee}} \;+\; \underbrace{\tfrac12\, s_{i,t}}_{\text{½-spread}} \;+\; \underbrace{\eta\,\sigma_{i,t}\sqrt{Q_{i,t}/\mathrm{ADV}_{i,t}}}_{\text{square-root impact}} $$
-        <div class="mathnote" style="margin-top:0.12in;"><b>η = 0.543</b>, back-solved on real Binance depth. Funding carry on perp shorts (3–8 bps/wk) accrues separately.</div>
+        <div class="mathnote" style="margin-top:0.1in;"><b>η = 0.543</b>, back-solved on real Binance depth. Funding carry on perp shorts (3–8 bps/wk) accrues separately.</div>
       </div>
-      <div class="accent-row" style="flex: 1; margin-bottom: 0; margin-top: 0.16in;"><b>Impact is size-convex</b><br><span>Effective η: ≈0.18 @ $100K → 0.57 @ $1M → 2.3 @ $10M. Below ~$100K, fee-plus-spread only.</span></div>
+      <div class="subkick" style="margin-top:0.28in;">Impact is size-convex — net Sharpe by deployable capital</div>
+      <div style="display:flex; align-items:stretch; gap:0.09in; margin-top:0.14in;">
+        <div style="flex:1; border:1px solid var(--grid); border-radius:10px; padding:0.14in 0.05in; text-align:center;">
+          <div style="font-size:8.5pt; font-weight:700; color:var(--muted);">$100K</div>
+          <div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--accent); line-height:1.05; margin:0.05in 0;">0.89</div>
+          <div style="font-size:7.6pt; color:var(--muted); line-height:1.28;">net Sharpe<br>η ≈ 0.18</div>
+        </div>
+        <div style="display:flex; align-items:center; color:var(--muted); font-size:15pt; font-weight:300;">›</div>
+        <div style="flex:1; border:1.5px solid var(--accent); background:#E7F0EC; border-radius:10px; padding:0.14in 0.05in; text-align:center;">
+          <div style="font-size:8.5pt; font-weight:700; color:var(--accent);">$1MM · headline</div>
+          <div style="font-family:var(--head); font-size:22pt; font-weight:700; color:var(--accent); line-height:1.05; margin:0.05in 0;">0.80</div>
+          <div style="font-size:7.6pt; color:var(--muted); line-height:1.28;">net Sharpe<br>η ≈ 0.57</div>
+        </div>
+        <div style="display:flex; align-items:center; color:var(--muted); font-size:15pt; font-weight:300;">›</div>
+        <div style="flex:1; border:1px solid var(--grid); border-radius:10px; padding:0.14in 0.05in; text-align:center;">
+          <div style="font-size:8.5pt; font-weight:700; color:var(--muted);">$10MM</div>
+          <div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--neg); line-height:1.05; margin:0.05in 0;">0.59</div>
+          <div style="font-size:7.6pt; color:var(--muted); line-height:1.28;">net Sharpe<br>η ≈ 2.3</div>
+        </div>
+      </div>
+      <div style="margin-top:0.14in; font-size:9pt; color:var(--muted); line-height:1.45;">Gross (frictionless) <b style="color:var(--body);">1.03</b> · impact ∝ √(order/ADV), so effective η climbs with size. Below ~$100K, fee + ½-spread only.</div>
     </div>
-    <div class="col" style="flex: 1.08; display: flex; flex-direction: column;">
-      <div class="subkick">Net of cost</div>
-      <div class="accent-row"><b>At the $1MM headline basis</b><br><span>Majors ~12 bps one-way; net Sharpe 0.80 versus gross 1.03. Every headline number in this deck is already net of this model.</span></div>
-      <div class="accent-row" style="margin-top:0.18in;"><b>At the live retail account (≤ $25K)</b><br><span>Market impact is sub-basis-point; cost reduces to fee + ½-spread only.</span></div>
-      <div class="rulebar" style="margin-top:0.2in; font-size:10.5pt;"><b>Given this cost curve, the lever is how little to trade →</b> the optimization layer, next.</div>
+    <div class="col" style="flex: 1.08; display: flex; flex-direction: column; justify-content: center;">
+      <div class="subkick">Where the cost comes from — only impact scales</div>
+      <div style="display:flex; gap:0.18in; font-size:8.2pt; color:var(--muted); margin:0.05in 0 0.16in;">
+        <span><span style="display:inline-block; width:0.1in; height:0.1in; background:var(--muted); border-radius:2px; vertical-align:-1px;"></span> fee</span>
+        <span><span style="display:inline-block; width:0.1in; height:0.1in; background:#BDB7AB; border-radius:2px; vertical-align:-1px;"></span> ½-spread</span>
+        <span><span style="display:inline-block; width:0.1in; height:0.1in; background:var(--accent); border-radius:2px; vertical-align:-1px;"></span> market impact <span style="color:var(--accent);">(size-dependent)</span></span>
+      </div>
+      <div style="font-size:9.5pt; color:var(--ink); font-weight:600; margin-bottom:0.05in;">Retail ≤ $25K &nbsp;<span style="color:var(--muted); font-weight:400;">— near-frictionless</span></div>
+      <div style="display:flex; height:0.26in; border-radius:6px; overflow:hidden; width:36%;">
+        <div style="background:var(--muted); flex:3;"></div><div style="background:#BDB7AB; flex:2;"></div>
+      </div>
+      <div style="font-size:9.5pt; color:var(--ink); font-weight:600; margin:0.18in 0 0.05in;">$1MM headline &nbsp;<span style="color:var(--muted); font-weight:400;">— ~12 bps one-way</span></div>
+      <div style="display:flex; height:0.26in; border-radius:6px; overflow:hidden; width:100%;">
+        <div style="background:var(--muted); flex:3;"></div><div style="background:#BDB7AB; flex:2;"></div><div style="background:var(--accent); flex:7;"></div>
+      </div>
+      <div style="margin-top:0.18in; font-size:9.3pt; color:var(--muted); line-height:1.46;">Fee and ½-spread are fixed; only the √-impact term grows with size. At the $10–25K account this runs on it's sub-basis-point, so net keeps most of the gross 1.03 — the $1MM headline is the <b style="color:var(--body);">conservative</b> basis.</div>
+      <div class="rulebar" style="margin-top:0.16in; font-size:10.3pt;"><b>So the only lever on cost is turnover →</b> the optimization layer, next.</div>
     </div>
   </div>
   <div class="footer">PRISM · 7</div>
