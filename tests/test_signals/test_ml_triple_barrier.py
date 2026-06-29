@@ -51,6 +51,29 @@ def test_triple_barrier_bad_horizon():
         triple_barrier_target(rets, vol, max_h=0)
 
 
+def test_triple_barrier_bad_scale():
+    d = _dates(3)
+    rets = pd.DataFrame({"A": [0.0, 0.0, 0.0]}, index=d)
+    vol = pd.DataFrame({"A": [0.02, 0.02, 0.02]}, index=d)
+    with pytest.raises(ValueError):
+        triple_barrier_target(rets, vol, max_h=2, barrier_scale="nope")
+
+
+def test_triple_barrier_sqrt_widens_barriers_delays_touch():
+    # cumulative path rises slowly: cum1=0.015, cum2=0.025, cum3=0.025; sigma=0.02.
+    # flat up-barrier = 0.02 -> cum2 (0.025) >= 0.02 touches at k=2.
+    # sqrt up-barrier at k=2 = 0.02*sqrt2 = 0.0283 -> cum2 (0.025) < 0.0283, k=3 barrier
+    # 0.02*sqrt3 = 0.0346 -> cum3 (0.025) < 0.0346 -> no touch -> time barrier h=3.
+    d = _dates(6)
+    rets = pd.DataFrame({"A": [0.0, 0.015, 0.010, 0.0, 0.0, 0.0],
+                         "B": [0.0, 0.015, 0.010, 0.0, 0.0, 0.0]}, index=d)
+    vol = pd.DataFrame(0.02, index=d, columns=["A", "B"])
+    _, hflat = triple_barrier_target(rets, vol, pt=1.0, sl=1.0, max_h=3, demean=False, barrier_scale="flat")
+    _, hsqrt = triple_barrier_target(rets, vol, pt=1.0, sl=1.0, max_h=3, demean=False, barrier_scale="sqrt")
+    assert hflat.loc[d[0], "A"] == 2.0   # flat touches earlier
+    assert hsqrt.loc[d[0], "A"] == 3.0   # sqrt gives the path room -> time barrier
+
+
 def test_average_uniqueness_isolated_vs_overlapping():
     d = _dates(5)
     # Single asset. t0 spans [0,3) overlapping t1 [1,2) and t2 [2,3); t3 [3,4) is isolated.

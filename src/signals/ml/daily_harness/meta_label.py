@@ -157,6 +157,7 @@ def meta_oos(
     model: str = "logit",
     n_folds: int = 4,
     embargo_days: int = 2,
+    h: int = 1,
     shuffle: bool = False,
     seed: int = 0,
 ) -> tuple[pd.Series, list[float]]:
@@ -166,9 +167,19 @@ def meta_oos(
     the test rows. ``shuffle=True`` permutes the TRAIN labels (placebo — destroys any
     real meta signal while preserving class balance, so a placebo that still "helps"
     flags an artifact). Returns (probability Series over OOS rows, per-fold test AUC list).
+
+    ``embargo_days`` MUST be >= the label horizon ``h`` used in ``make_meta_labels``: the
+    label at a train date reads returns out to t+h, so the purge must drop at least h days
+    before the test boundary or the meta model would train on labels that peek into the
+    test fold (the C-1 leak class). Asserted below.
     """
     from sklearn.metrics import roc_auc_score
 
+    if embargo_days < h:
+        raise ValueError(
+            f"embargo_days ({embargo_days}) must be >= label horizon h ({h}) to avoid "
+            "meta-label leakage across the fold boundary"
+        )
     X = meta_X.reindex(meta_y.index)
     dates = sorted({d for d, _ in X.index})
     folds = purged_walk_forward_folds(dates, n_folds=n_folds, embargo_days=embargo_days)

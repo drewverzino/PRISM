@@ -28,15 +28,23 @@ def triple_barrier_target(
     sl: float = 1.0,
     max_h: int = 5,
     demean: bool = True,
+    barrier_scale: str = "flat",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """First-touch realized return (vol-scaled, optionally demeaned) + touch horizon.
 
     For each (date, asset): walk the cumulative forward log return over k = 1..max_h days
     and record the realized return at the FIRST k where the cumulative return crosses the
-    up barrier (+pt·σ_t) or down barrier (−sl·σ_t); if neither is crossed by max_h, use the
-    time-barrier return (cumulative over max_h). The realized return is divided by σ_t
-    (risk-normalisation, matching the vol-scaled target convention) and, if ``demean``,
-    cross-sectionally demeaned per date.
+    up/down barrier; if neither is crossed by max_h, use the time-barrier return (cumulative
+    over max_h). The realized return is divided by σ_t (risk-normalisation, matching the
+    vol-scaled target convention) and, if ``demean``, cross-sectionally demeaned per date.
+
+    ``barrier_scale`` controls the barrier level vs. the k-day horizon:
+    - ``"flat"`` (default): constant ±pt·σ_t / ±sl·σ_t over the whole window — de Prado's
+      canonical ``applyPtSlOnT1`` (horizontal price barriers). NOTE: with pt≈sl≈1 a typical
+      1-day move is ~1σ, so most labels touch at k=1 and the target ≈ a noisy 1-day signal;
+      use wider barriers to let the multi-day path matter.
+    - ``"sqrt"``: ±pt·σ_t·√k / ±sl·σ_t·√k — barriers grow with the random-walk std of a
+      k-day cumulative return, giving the path room so longer horizons are not pre-empted.
 
     Returns ``(target_panel, horizon_panel)`` where ``horizon_panel`` is the integer days
     to first touch (used by ``average_uniqueness``). Tail rows (no full max_h lookahead)
@@ -44,9 +52,9 @@ def triple_barrier_target(
     """
     if max_h < 1:
         raise ValueError("max_h must be >= 1")
+    if barrier_scale not in ("flat", "sqrt"):
+        raise ValueError(f"barrier_scale must be 'flat' or 'sqrt', got {barrier_scale!r}")
     cum = {k: forward_returns(returns_panel, k) for k in range(1, max_h + 1)}
-    up = pt * vol_panel
-    dn = -sl * vol_panel
 
     # default = time barrier (k = max_h); then let smaller-k touches overwrite (process
     # k from max_h down to 1 so the EARLIEST touch wins).
@@ -55,7 +63,10 @@ def triple_barrier_target(
     horizon = horizon.where(cum[max_h].notna())  # NaN where no lookahead
     for k in range(max_h, 0, -1):
         ck = cum[k]
-        hit = (ck >= up) | (ck <= dn)
+        scale = float(np.sqrt(k)) if barrier_scale == "sqrt" else 1.0
+        up_k = pt * vol_panel * scale
+        dn_k = -sl * vol_panel * scale
+        hit = (ck >= up_k) | (ck <= dn_k)
         realized = realized.where(~hit, ck)
         horizon = horizon.where(~hit, float(k))
 

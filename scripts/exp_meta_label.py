@@ -71,9 +71,9 @@ def main() -> None:
     meta_X = build_meta_features(F, post, vp).reindex(meta_y.index)
 
     runs = {
-        "logit": meta_oos(meta_X, meta_y, model="logit", n_folds=4),
-        "hgb": meta_oos(meta_X, meta_y, model="hgb", n_folds=4),
-        "placebo(logit,shuf)": meta_oos(meta_X, meta_y, model="logit", n_folds=4, shuffle=True),
+        "logit": meta_oos(meta_X, meta_y, model="logit", n_folds=4, h=1),
+        "hgb": meta_oos(meta_X, meta_y, model="hgb", n_folds=4, h=1),
+        "placebo(logit,shuf)": meta_oos(meta_X, meta_y, model="logit", n_folds=4, h=1, shuffle=True),
     }
     # common meta-OOS window = first date any meta model produced a prob
     meta_start = min(p.index.get_level_values("date").min() for p, _ in runs.values() if not p.empty)

@@ -38,8 +38,16 @@ from src.signals.ml.feature_pool.library import build_combined_feature_library  
 EVAL_KW = dict(sizer="cvx", cost_model="empirical", cost_nav=25_000, participation_cap=0.10)
 SPANS = [1, 5, 10, 21, 42]
 K_GRID = (50, 150, None)
-# pre-specified barrier grid (pt, sl, max_h)
-TB_GRID = [(1.0, 1.0, 5), (1.5, 1.5, 5), (1.0, 1.0, 3)]
+# pre-specified barrier grid (pt, sl, max_h, barrier_scale). Wider barriers + sqrt scaling
+# give the multi-day PATH room to matter (with flat pt=sl=1 a ~1σ daily move touches at k=1,
+# collapsing TB to a noisy 1-day signal). embargo is set to max_h per config (C-1 fix: the
+# label reads out to t+max_h, so the purge must cover it or train labels peek into the test).
+TB_GRID = [
+    (1.0, 1.0, 5, "flat"),
+    (2.0, 2.0, 5, "flat"),
+    (1.0, 1.0, 5, "sqrt"),
+    (1.5, 1.5, 10, "sqrt"),
+]
 
 
 def main() -> None:
@@ -51,10 +59,10 @@ def main() -> None:
     lib = augment_with_regime(base, post, DEFAULT_SYMBOLS, interactions=True)
     X, y_vs = build_pooled_dataset(lib, rp, h=1, target="vol_scaled", vol_panel=vp)
 
-    def forecast_for(y: pd.Series) -> pd.DataFrame:
+    def forecast_for(y: pd.Series, embargo: int = 1) -> pd.DataFrame:
         m = y.notna()
         oos, _ = nested_wf_oos(X[m.to_numpy()], y[m], rp, model="linear",
-                               spans=SPANS, n_outer=5, k_grid=K_GRID)
+                               spans=SPANS, n_outer=5, k_grid=K_GRID, embargo_days=embargo)
         return predictions_to_forecast(oos)
 
     def econ(ov, oos_start):
@@ -63,11 +71,11 @@ def main() -> None:
         e.index = pd.to_datetime(e.index)
         return e[e.index >= pd.Timestamp(oos_start)]
 
-    # build all forecasts
-    fcs: dict[str, pd.DataFrame] = {"vol_scaled": forecast_for(y_vs)}
-    for pt, sl, mh in TB_GRID:
-        tb, _ = triple_barrier_target(rp, vp, pt=pt, sl=sl, max_h=mh, demean=True)
-        fcs[f"TB(pt{pt},sl{sl},h{mh})"] = forecast_for(tb.stack().reindex(X.index))
+    # build all forecasts. vol_scaled is h=1 (embargo 1 ok); each TB uses embargo=max_h (C-1 fix).
+    fcs: dict[str, pd.DataFrame] = {"vol_scaled": forecast_for(y_vs, embargo=1)}
+    for pt, sl, mh, scale in TB_GRID:
+        tb, _ = triple_barrier_target(rp, vp, pt=pt, sl=sl, max_h=mh, demean=True, barrier_scale=scale)
+        fcs[f"TB({scale},pt{pt},h{mh})"] = forecast_for(tb.stack().reindex(X.index), embargo=mh)
 
     common_start = max(f.index.min() for f in fcs.values())
     r_books = econ(None, common_start)

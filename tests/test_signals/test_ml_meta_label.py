@@ -127,3 +127,12 @@ def test_meta_oos_runs_and_bounds():
     # placebo runs without error and returns bounded probs
     pp, _ = meta_oos(X, ys, model="logit", n_folds=3, embargo_days=2, shuffle=True)
     assert pp.between(0.0, 1.0).all()
+
+
+def test_meta_oos_embargo_must_cover_horizon():
+    # embargo < h would let train labels peek into the test fold (C-1 leak class)
+    mi = pd.MultiIndex.from_tuples([(pd.Timestamp("2022-01-01"), "A")], names=["date", "asset"])
+    X = pd.DataFrame({"conf": [0.1]}, index=mi)
+    y = pd.Series([1], index=mi)
+    with pytest.raises(ValueError):
+        meta_oos(X, y, model="logit", n_folds=3, embargo_days=2, h=5)
