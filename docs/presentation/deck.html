@@ -259,6 +259,8 @@
   /* slide 22 predictive-stats table: 8 rows beside a fixed figure — compact rows
      so the last row clears the bottom padding. */
   .statstbl td, .statstbl th { padding-top: 0.066in; padding-bottom: 0.066in; }
+  /* slide 10 WFCV fold table: enlarged + roomy rows to fill the column beside the figure */
+  .wfcvtbl td, .wfcvtbl th { padding: 0.175in 0.1in; font-size: 10pt; }
 
   /* A9 per-cell regime-authority table: compact so 9 rows + two cards fit one page */
   .a9tbl td { padding: 0.06in 0.11in; font-size: 10pt; }
@@ -641,17 +643,34 @@
     <h1 class="t">Headline results: a beta-neutral diversifier</h1>
     <div class="context">18 assets · 2020–2026 · 332 weekly obs · net of $1MM cost · daily NAV vs BTC &amp; S&amp;P buy-and-hold</div>
   </div>
-  <div class="cols" style="align-items: center; margin-top: 0.18in;">
-    <div class="col" style="flex: 1; display: flex; flex-direction: column; gap: 0.34in;">
-      <div class="hero" style="margin-bottom:0;"><div class="v blue" style="font-size:38pt; min-width:1.95in; white-space:nowrap;">≈ 0</div><div class="d" style="font-size:10.4pt;"><b>Beta to bitcoin &amp; equities</b> · |β| &lt; 0.1 across folds — return is diversification, not market exposure.</div></div>
-      <div class="hero" style="margin-bottom:0;"><div class="v blue" style="font-size:38pt; min-width:1.95in; white-space:nowrap;">−25%</div><div class="d" style="font-size:10.4pt;"><b>Maximum drawdown</b> · a third of BTC's, realized <i>through</i> the −77% bear.</div></div>
-      <div class="hero" style="margin-bottom:0;"><div class="v blue" style="font-size:38pt; min-width:1.95in; white-space:nowrap;">0.80 <span style="font-size:0.58em; color:var(--muted); font-weight:600;">/ 0.88</span></div><div class="d" style="font-size:10.4pt;"><b>Sharpe — strategy / total-economic</b> · ties BTC 0.82, S&amp;P 500 0.85 — the value is the character, not the ratio.</div></div>
+  <div class="cols" style="align-items: center; margin-top: 0.95in; gap: 0.45in;">
+    <div class="col" style="flex: 1.0; display: flex; flex-direction: column; justify-content: center; gap: 0.6in;">
+      <div style="display:flex; align-items:center; gap:0.2in;">
+        <div style="font-family:var(--head); font-size:44pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.95in; flex-shrink:0; white-space:nowrap;">≈ 0</div>
+        <div>
+          <div style="font-size:13pt; font-weight:700; color:var(--ink); line-height:1.2;">Beta to bitcoin &amp; equities</div>
+          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">|β| &lt; 0.1 across folds — diversification, not market exposure.</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:0.2in;">
+        <div style="font-family:var(--head); font-size:44pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.95in; flex-shrink:0; white-space:nowrap;">−25%</div>
+        <div>
+          <div style="font-size:13pt; font-weight:700; color:var(--ink); line-height:1.2;">Maximum drawdown</div>
+          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">A third of bitcoin's, realized <i>through</i> the −77% bear.</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:0.2in;">
+        <div style="font-family:var(--head); font-size:44pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.95in; flex-shrink:0; white-space:nowrap;">0.80<span style="font-size:0.56em; color:var(--muted); font-weight:600;"> / 0.88</span></div>
+        <div>
+          <div style="font-size:13pt; font-weight:700; color:var(--ink); line-height:1.2;">Sharpe — strategy / total-economic</div>
+          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">Ties BTC 0.82 and S&amp;P 500 0.85 — the value is the character, not the ratio.</div>
+        </div>
+      </div>
     </div>
-    <div class="col" style="flex: 1.5;">
-      <div class="fig" style="height: 3.3in;"><img src="figures/f01_equity_curve.png"></div>
+    <div class="col" style="flex: 1.62; display:flex; align-items:center;">
+      <div class="fig" style="width:100%;"><img src="figures/f01_equity_curve.png" style="width:100%; height:auto;"></div>
     </div>
   </div>
-  <div class="rulebar" style="margin-top: 0.22in;"><b>A beta-neutral sleeve.</b> Benchmark-comparable return at near-zero beta and a third of bitcoin's drawdown — genuine diversification, earned <i>through</i> the 2022 bear, from selection rather than market direction.</div>
   <div class="footer">PRISM · 9</div>
 </section>
 
@@ -663,12 +682,12 @@
     <h1 class="t">Out-of-sample walk-forward: four of five annual folds positive</h1>
     <div class="context">Train on the past, trade next year blind · 18 assets · net of $1MM cost · 4 of 5 OOS folds positive (mean 0.66)</div>
   </div>
-  <div class="cols">
-    <div class="col" style="flex: 1.2;">
-      <div class="fig" style="height: 4.5in;"><img src="figures/f05_wfcv_folds.png"></div>
+  <div class="cols" style="align-items: center; margin-top: 0.32in; gap: 0.45in;">
+    <div class="col" style="flex: 1.18; display:flex; align-items:center;">
+      <div class="fig" style="width:100%;"><img src="figures/f05_wfcv_folds.png" style="width:100%; height:auto;"></div>
     </div>
-    <div class="col" style="flex: 1.15;">
-      <table class="roomy" style="font-size: 8.4pt;">
+    <div class="col" style="flex: 1.3;">
+      <table class="wfcvtbl">
         <tr><th style="width: 20%;"></th><th class="num">2022</th><th class="num">2023</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026 H1*</th></tr>
         <tr><td><b>OOS Sharpe</b></td><td class="num"><b>+0.92</b></td><td class="num"><b>+0.78</b></td><td class="num"><b>+0.85</b></td><td class="num"><b>+0.80</b></td><td class="num"><b>−0.05</b></td></tr>
         <tr><td>BTC B&amp;H Sharpe</td><td class="num">−1.51</td><td class="num">+1.85</td><td class="num">+1.83</td><td class="num">−0.03</td><td class="num">−1.50</td></tr>
@@ -677,10 +696,6 @@
         <tr><td>Jensen α (BTC / SPY)</td><td class="num">+20 / +14</td><td class="num">+7 / +8</td><td class="num">+7 / +13</td><td class="num">+7 / +7</td><td class="num">−11 / −7</td></tr>
         <tr><td>Beta (BTC / SPY)</td><td class="num">+.08/+.10</td><td class="num">+.04/+.17</td><td class="num">+.06/−.07</td><td class="num">−.05/+.05</td><td class="num">−.08/+.11</td></tr>
       </table>
-      <div class="card pos" style="margin-top: 0.12in; padding: 0.12in 0.2in;">
-        <b>The same path as a distribution:</b>
-        <div class="body" style="font-size: 10pt; line-height: 1.4; margin-top: 0.04in;">10,000 block-bootstrap resamples put the full-sample 95% Sharpe interval <b>above zero</b> — the edge survives resampling.</div>
-      </div>
     </div></div>
   <div class="footer">PRISM · 10</div>
 </section>
