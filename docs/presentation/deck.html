@@ -728,14 +728,14 @@
 <!-- ================================================ 18 · PM ALLOCATION -->
 
 <!-- ================================================= 19b · THE BUILD -->
-<!-- =============================================== WHAT'S NEXT · RESEARCH ROADMAP -->
-<section class="slide roomy-rows">
+<!-- =============================================== 12 · ML LAYER · DESIGN -->
+<section class="slide">
   <div class="hdr">
     <div class="kicker">03 · CLOSE · THE LEARNED LAYER</div>
     <h1 class="t">A learned layer: an orthogonal, regime-routed convexity arm</h1>
     <div class="context">Designed to do what the books can't — concentrate where ML has edge, defer to the all-weather books elsewhere</div>
   </div>
-  <div class="cols" style="margin-top: 0.85in; gap: 0.55in; align-items: center;">
+  <div class="cols" style="margin-top: 0.5in; gap: 0.55in; align-items: center;">
     <div class="col" style="flex: 1.0;">
       <div class="subkick" style="margin-bottom:0.12in;">The design — a regime-routed convexity arm</div>
       <div style="font-size:10.4pt; color:var(--body); line-height:1.55;">The books are <b style="color:var(--ink);">all-weather</b>. The learned sleeve is <b style="color:var(--ink);">fair-weather</b> — real edge in trends, little in stress — and <b style="color:var(--ink);">orthogonal</b> to the books by construction. So it is routed by the same HMM posterior: <b style="color:var(--ink);">concentrated where it has edge, deferred where it doesn't</b>.</div>
@@ -762,14 +762,11 @@
       <div style="margin-top:0.2in; font-size:10.2pt; color:var(--body); line-height:1.5;"><b style="color:var(--accent);">Convex by design:</b> the sleeve's upside when its regime hits, downweighted out of the way when it doesn't — a convexity arm bolted onto a robust core.</div>
     </div>
     <div class="col" style="flex: 1.04;">
-      <div class="subkick" style="margin-bottom:0.12in;">The build — systematic, end-to-end, net of cost</div>
-      <ul class="blist" style="font-size:10.2pt; line-height:1.5; color:var(--body);">
-        <li><b style="color:var(--ink);">374-feature daily pool</b> — price · funding · on-chain · 5-minute microstructure, narrowed by a causal per-fold ICIR filter</li>
-        <li><b style="color:var(--ink);">Model bake-off</b> — ridge / gradient-boosting / elastic-net × vol-scaled vs triple-barrier targets</li>
-        <li><b style="color:var(--ink);">Cost-aware convex sizing</b> + regime-conditioned exposure, run through the production size-aware cost model</li>
-        <li><b style="color:var(--ink);">AFML methods</b> — meta-labeling + triple-barrier labeling, each gated against a placebo</li>
-        <li><b style="color:var(--ink);">Nested walk-forward</b> — every result net of the $1MM cost model, apples-to-apples with the books</li>
-      </ul>
+      <div class="subkick" style="margin-bottom:0.12in;">Where the work stands — and what we've found</div>
+      <div style="font-size:9.8pt; color:var(--muted); line-height:1.5;">A complete systematic build — 374-feature engineering, a ridge / GBT / elastic-net bake-off, cost-aware sizing and AFML methods, all evaluated net-of-cost on a nested walk-forward.</div>
+      <div class="accent-row" style="margin-top:0.18in;"><b>Orthogonal — and real.</b><br><span>Uncorrelated to the books, and it survives both a noise-overlay and a regime-shuffle placebo: the diversification is signal, not a sizing artefact.</span></div>
+      <div class="accent-row" style="margin-top:0.14in;"><b>Fair-weather, by nature.</b><br><span>Its edge concentrates in trending regimes — exactly where the routing leans in.</span></div>
+      <div class="accent-row" style="margin-top:0.14in; border-left-color: var(--amber);"><b>Promising, but preliminary.</b><br><span>A single out-of-sample path; the live forward test — not this backtest — is the gate.</span></div>
     </div>
   </div>
   <div class="footer">PRISM · 12</div>
