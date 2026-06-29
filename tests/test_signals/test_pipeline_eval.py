@@ -99,3 +99,15 @@ def test_format_validation_table():
     ]
     md = format_validation_table(rows)
     assert "books" in md and "net Sharpe" in md and "spans" in md and "0.12" in md
+
+
+def test_format_filter_table():
+    from scripts.run_icir_filter_validation import format_filter_table
+    rows = [
+        {"label": "books", "net_sharpe": 0.74, "net_ci": (-0.1, 1.6), "mean_turnover": 0.99,
+         "cagr": 0.21, "max_dd": -0.47, "choices": "—"},
+        {"label": "linear (regime, IC-filtered)", "net_sharpe": 0.31, "net_ci": (-0.6, 1.2),
+         "mean_turnover": 0.55, "cagr": 0.04, "max_dd": -0.27, "choices": "[(50,42),(150,42)]"},
+    ]
+    md = format_filter_table(rows)
+    assert "books" in md and "net Sharpe" in md and "(K,span)" in md and "0.31" in md
