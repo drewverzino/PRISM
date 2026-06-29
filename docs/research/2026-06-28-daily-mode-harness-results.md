@@ -27,13 +27,16 @@ works and returns a clean, trustworthy answer.
 - **Net-of-cost basis:** PRISM canonical `DEFAULT_COST_BPS` (round-trip bps applied to
   one-way turnover `Σ|Δw|`), identical to `compute_tiered_cost` — so these numbers are
   comparable to the pipeline's net-of-cost results.
+- **PnL aggregation:** simple-return basis `Σ wᵢ·(exp(ℓᵢ)−1)` per the project returns
+  convention (the per-asset panel is log; PnL is aggregated on the simple basis). Rank-IC
+  and the prediction target stay on log returns (rank-IC is monotone-invariant).
 
 ## Results
 
 | Model | gross rank-IC | IC IR (daily) | gross Sharpe | **net Sharpe** | net 95% CI | mean daily turnover |
 |-------|--------------:|--------------:|-------------:|---------------:|-----------:|--------------------:|
-| Linear (Ridge) | 0.0171 | 0.063 | 0.648 | **−7.22** | [−8.25, −6.25] | 1.27 |
-| GBT (HistGB)   | 0.0099 | 0.036 | −0.706 | **−6.64** | [−7.71, −5.65] | 1.49 |
+| Linear (Ridge) | 0.0172 | 0.064 | 0.418 | **−7.08** | [−8.15, −6.12] | 1.27 |
+| GBT (HistGB)   | 0.0090 | 0.033 | −0.832 | **−6.66** | [−6.74, −4.40] | 1.41 |
 
 (All annualized on the 365-day crypto clock.)
 
@@ -63,10 +66,10 @@ works and returns a clean, trustworthy answer.
 ## Conclusion
 
 **The daily pooled model has no net-of-cost edge.** Net Sharpe ≈ **−7**, driven by
-**~130–150%/day turnover** against a weak gross signal (rank-IC ~0.01–0.017). A daily-
+**~125–140%/day turnover** against a weak gross signal (rank-IC ~0.01–0.017). A daily-
 rebalanced cross-sectional book churns its entire gross exposure roughly every day; even
-the modest positive gross Sharpe of the linear model (0.65) is annihilated by cost. GBT
-adds nothing (worse gross), arguing the ceiling is **signal/data, not model capacity**.
+the modest positive gross Sharpe of the linear model (0.42) is annihilated by cost. GBT
+adds nothing (negative gross), arguing the ceiling is **signal/data, not model capacity**.
 
 This is consistent with — and, because the daily horizon amplifies turnover, stronger
 than — every prior PRISM ML result (net-of-cost NULL). The new intraday features did not
@@ -85,9 +88,11 @@ change that verdict at the portfolio level.
 
 ## Known issues / follow-ups (from this run)
 
-- **Data hygiene:** 21 zero-OI cells produce `log(0)` in the `oi_chg_*d` recipes (→ −inf,
-  absorbed to NaN by `ts_standardize`, but emits a RuntimeWarning). Guard non-positive OI
-  before the log. Does not affect the conclusion.
-- Causal unit-gate vacuity for intraday recipes (see check 1).
+- **Data hygiene (FIXED):** 21 zero-OI cells produced `log(0)` in the `oi_chg_*d` recipes
+  (→ −inf, absorbed to NaN, but a RuntimeWarning). Now guarded (`oi.where(oi > 0)`);
+  harness output is pristine. Did not affect the conclusion.
+- Causal unit-gate vacuity for intraday recipes (see check 1) — **top follow-up:** seed a
+  synthetic intraday lake in the test fixture so the causal gate bites on the 64 intraday
+  recipes.
 - `perp_basis`-derived inputs end 2026-05-31 (not in this feature set; noted for any
   future basis recipe).
