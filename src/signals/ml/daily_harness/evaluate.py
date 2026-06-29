@@ -40,7 +40,15 @@ def _fit_predict(model: str, Xtr: pd.DataFrame, ytr: pd.Series, Xte: pd.DataFram
         )
         est.fit(Xtr.to_numpy(), ytr.to_numpy())  # NaN handled natively
         return est.predict(Xte.to_numpy())
-    raise ValueError(f"unknown model {model!r}; expected 'linear' or 'gbt'")
+    if model == "elastic_net":
+        # Sparse linear with causal per-fit alpha selection (ElasticNetCV does an internal
+        # CV on the TRAIN rows only — no test leakage). L1 gives built-in feature selection,
+        # complementary to the per-fold ICIR filter. NaN filled to 0 (z-scored features → neutral).
+        from sklearn.linear_model import ElasticNetCV
+        est = ElasticNetCV(l1_ratio=0.5, n_alphas=10, cv=3, max_iter=3000, n_jobs=-1)
+        est.fit(Xtr.fillna(0.0).to_numpy(), ytr.to_numpy())
+        return est.predict(Xte.fillna(0.0).to_numpy())
+    raise ValueError(f"unknown model {model!r}; expected 'linear', 'gbt', or 'elastic_net'")
 
 
 def oos_predictions(

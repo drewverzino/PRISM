@@ -22,6 +22,25 @@ def demeaned_forward_return(returns_panel: pd.DataFrame, h: int) -> pd.DataFrame
     return fwd.sub(fwd.mean(axis=1), axis=0)
 
 
+def vol_scaled_demeaned_forward_return(
+    returns_panel: pd.DataFrame, vol_panel: pd.DataFrame, h: int = 1
+) -> pd.DataFrame:
+    """Risk-adjusted, cross-sectionally demeaned forward h-day return.
+
+    ``forward_returns(returns_panel, h) / vol_panel`` (vol as-of-t, causal), then
+    subtract the per-date cross-sectional mean so rows sum to ~0. Normalizing by
+    volatility aligns the training objective with a risk-weighted book (mitigates the
+    rank-IC≠PnL low-vol tilt documented in the PRISM meta-labeling NULL findings).
+    ``vol_panel`` must be aligned to ``returns_panel`` (same dates × assets);
+    non-positive / NaN vols propagate as NaN (no fill).
+    """
+    fwd = forward_returns(returns_panel, h)
+    vol = vol_panel.reindex(index=fwd.index, columns=fwd.columns)
+    vol = vol.where(vol > 0)
+    risk_adj = fwd / vol
+    return risk_adj.sub(risk_adj.mean(axis=1), axis=0)
+
+
 def winsorize_causal(
     s: pd.Series, train_mask: pd.Series, q: float = 0.05
 ) -> tuple[pd.Series, float, float]:
