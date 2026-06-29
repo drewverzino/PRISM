@@ -127,7 +127,7 @@
   .mb6 .mathnote { font-size: 8.7pt; margin-top: 0.045in; line-height: 1.32; }
   .mathnote { font-size: 9.5pt; color: var(--muted); margin-top: 0.07in; line-height: 1.4; }
   .mlcell { padding: 0.11in 0.2in 0.12in; margin-bottom: 0; }
-  .mlcell .katex { font-size: 0.86em; }
+  .mlcell .katex { font-size: 0.95em; }
   .mlcell .subkick { margin-bottom: 0.05in; font-size: 8.4pt; letter-spacing: 0.07em; }
   .mlcell .mathnote { font-size: 8.2pt; margin-top: 0.055in; line-height: 1.32; }
   .mlstep { color: var(--accent-light); font-weight: 800; margin-right: 0.05in; }
@@ -746,7 +746,7 @@
     <div><b style="color:var(--ink);">Built to diversify, not duplicate.</b> We model the market-neutral residual, so the sleeve earns <i>only</i> by being orthogonal — ρ ≈ 0.02 to the books, placebo-checked.</div>
     <div><b style="color:var(--ink);">Earn only where it works.</b> ML edge is fair-weather — real in trend, thin in stress. Routing it by the regime posterior makes it <b style="color:var(--accent);">convex</b>: upside when it has edge, out of the way when it doesn't.</div>
   </div>
-  <div class="subkick" style="margin-top:0.22in; margin-bottom:0.04in;">The setup, formally — four stages <span style="font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0;">· everything net of cost on a 5-fold nested, purged walk-forward</span></div>
+  <div class="subkick" style="margin-top:0.14in; margin-bottom:0.04in;">The setup, formally — four stages <span style="font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0;">· everything net of cost on a 5-fold nested, purged walk-forward</span></div>
   <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.13in 0.34in; margin-top:0.1in;">
     <div class="mathblock mb6 mlcell">
       <div class="subkick"><span class="mlstep">①</span>What we model — the target</div>
@@ -760,8 +760,8 @@
     </div>
     <div class="mathblock mb6 mlcell">
       <div class="subkick"><span class="mlstep">③</span>Forecast → weights — convex sizing</div>
-      $$ w^{\star}_t \;=\; \operatorname*{arg\,max}_{w}\;\hat f_t^{\top} w \;-\; \kappa\,c^{\top}\lvert w - w_{t-1}\rvert $$
-      <div class="mathnote">s.t. \(w^{\top}\Sigma w \le \sigma^{*2}\) (vol target) · \(\lVert w\rVert_1\!\le 2\) · \(\lvert w_i\rvert\!\le 0.30\) · net \(\in[-0.2,0.2]\). \(\Sigma\) Ledoit–Wolf; \(c\) empirical cost — <b>trade only when the forecast beats the cost</b>.</div>
+      $$ \begin{aligned} w^{\star}_t &= \operatorname*{arg\,max}_{w}\;\hat f_t^{\top} w \;-\; \kappa\,c^{\top}\big\lvert w - w^{\mathrm{drift}}_{t-1}\big\rvert \\[2pt] w^{\mathrm{drift}}_{t-1,i} &= \frac{w_{t-1,i}\,(1+r_i)}{1+\sum_j w_{t-1,j}\,r_j} \end{aligned} $$
+      <div class="mathnote">Cost is charged against the <b>drifted</b> held book, not the stale snapshot — turnover only on what the market didn't move for free. s.t. \(w^{\top}\Sigma w \le \sigma^{*2}\) · \(\lVert w\rVert_1\!\le 2\) · \(\lvert w_i\rvert\!\le 0.30\) · net \(\in[-0.2,0.2]\); \(\Sigma\) Ledoit–Wolf, \(c\) empirical cost.</div>
     </div>
     <div class="mathblock mb6 mlcell">
       <div class="subkick"><span class="mlstep">④</span>Into the book — regime-routed blend</div>
