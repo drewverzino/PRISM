@@ -105,13 +105,39 @@ where a blend/selection is involved) → append result below → decide next.
   options/IV (skew/term-structure/put-call = downside-regime signals) are the principled candidate to
   fix the sleeve's specific down-market failure → justifies the new-data ask.
 
-## Terminal state (night complete)
-AFML toolkit exhausted on the best config — all levers null/weak (E2-E6), audit-clean (C-1/H-1 fixed).
-Honest endpoint: the ML overlay is fair-weather and does NOT robustly improve the all-weather books;
-it is NOT holdout-ready. Further autonomous iteration to make the folds look consistent would be
-overfitting (Rule 7/9) — STOPPED here. Next move requires the user: (a) pursue options/IV data to
-target the sleeve's down-market failure, or (b) ship the books alone (the robust artifact) and shelve
-the ML overlay. Holdout UNTOUCHED.
+## E10 — crash-gating the momentum sleeve (ground-up attack on the E9 down-market failure)
+- E10a (`bn3c9mlkv`): crash diagnostic. A causal stress signal DOES separate the sleeve's win/lose
+  days — sleeve Sharpe by tercile: BTC-trend low −1.19/mid 1.63/high 1.43; breadth low −1.28; BTC
+  realvol high −0.34; DVOL high −0.82. Losses concentrate in bear/high-vol states ⇒ a fix is possible.
+  SURPRISE: sleeve does BEST when its OWN vol is high (high tercile 1.36) → textbook Barroso-Santa-Clara
+  own-vol scaling would BACKFIRE; the viable gate is MARKET-STATE, not own-vol.
+- E10b (`d0e3305`): forecast-level gate — NO blend improvement (1.107→1.04-1.10) and down-market still
+  negative DESPITE gate off ~47% of days. Root cause: the v5 no-trade band (CUSUM/≤14d rebalance)
+  swallows a zeroed forecast — the book doesn't flatten. (This run DOES model gate cost.)
+- E10c (`cce9aec`): overlay-level gate (gate actually flattens the sleeve). **Best result of the night,
+  qualified.** Blend: ungated 1.107 (down −0.11) → trend-gate 1.331 (down +0.337, CI lower 0.42) →
+  soft-composite 1.238 (down +0.05, 4/5 folds). Placebo (random exposure cut) only 1.124 → the gate's
+  TIMING beats mere exposure-reduction (real signal). Books all-weather (up 0.85/down 0.60).
+  **Caveats (decisive):** (1) cost NOT modeled here — E10b (cost-modeled) showed no gain because the
+  no-trade band blocks the gate; the deployable version must FORCE rebalance on gate flips (trend-gate
+  flips rarely so cost is likely small, unproven). (2) Gate designed AFTER seeing this OOS (E9/E10a);
+  hard trend-gate is partly circular (gates on the same BTC-trend var used for the up/down split); soft
+  composite less so and still wins. (3) edge-over-placebo (~0.1-0.2) sits inside wide CIs — direction
+  real + repeatable across 2 gate forms, magnitude not established. ⇒ QUALIFIED YES: first real support
+  that crash-managed ML overlay beats books (0.74→~1.24-1.33); NOT yet proven deployable.
+
+## Terminal state (night complete) — UPDATED after E10
+AFML toolkit exhausted (E2-E6 null/weak, audit-clean). E8/E9 showed the ungated blend is fair-weather
+(books all-weather, ML sleeve fair-weather, momentum crash in bear). E10 then attacked that failure
+ground-up and got the night's first QUALIFIED-POSITIVE: a causal market-state crash gate, applied as a
+sleeve-exposure OVERLAY, lifts the blend 1.11→1.24-1.33, flips the bear drag positive, and BEATS the
+exposure-reduction placebo (timing skill, not just less exposure). NOT yet a win: (1) cost unmodeled
+(forecast-gate WITH cost = no gain, blocked by the no-trade band → deployable version must force
+rebalance on gate flips); (2) gate designed on this OOS (circularity / development-optimistic);
+(3) edge-over-placebo within wide CIs. **Disciplined next steps (NOT done tonight, some need user):**
+(a) cost-realistic gate (force rebalance on flip, measure net) — the decisive deployable test;
+(b) options/IV data to strengthen the gate signal; (c) only after (a) is fold-consistent + cost-net
+positive → the holdout (Rule 7, one touch). Holdout UNTOUCHED. Books-alone remains the robust fallback.
 - E6 (`b0nietxum`, DONE): dynamic causal books+ML blend weighting, full OOS (1764d). **Decisive NULL
   for DYNAMIC:** learned schemes underperform fixed AND lose to their own placebos — static inv-vol
   (fixed) 1.107, static 50/50 0.956, PLACEBO random-w 0.764, PLACEBO regime-shuf 0.679, roll-sharpe

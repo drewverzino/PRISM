@@ -107,6 +107,24 @@ more robust artifact.** This gives an evidence-based case for the one untried le
 (skew, term structure, put/call) are downside-regime signals that directly target the sleeve's
 down-market failure mode — the principled next step, requiring the user's go-ahead on API keys.
 
+## E10 — crash-gating the sleeve (ground-up follow-up, the night's qualified-positive)
+
+After E9 isolated the failure (the sleeve is fair-weather: a momentum crash in BTC downtrends), a
+ground-up attack on *that specific failure*:
+- **E10a (diagnostic):** a causal stress signal cleanly separates the sleeve's win/lose days (loses in
+  negative-trend / low-breadth / high realized & implied vol). Surprise: the sleeve does *best* when its
+  OWN vol is high → textbook own-vol scaling (Barroso-Santa-Clara) would backfire; the viable gate is
+  market-state.
+- **E10b (forecast-level gate, cost-modeled):** NO improvement — the v5 no-trade band swallows a zeroed
+  forecast, so the book never flattens.
+- **E10c (overlay-level gate, cost NOT modeled):** the blend rises 1.11 → 1.33 (trend-gate) / 1.24
+  (soft-composite, 4/5 folds), the bear drag flips positive (−0.11 → +0.34), and it BEATS the
+  random-exposure-cut placebo (1.124) — so it's timing skill, not just less exposure. **Qualified yes.**
+
+Caveats that keep it from "proven": cost unmodeled (the cost-modeled E10b showed no gain), the gate was
+designed on this OOS (partly circular, development-optimistic), and the edge-over-placebo sits inside
+the wide CIs. Direction is real and repeatable across two gate forms; magnitude is not established.
+
 ## Decision for the user
 1. **Pursue options/IV data** to attack the sleeve's down-market fragility (evidence-justified by E9), or
 2. **Ship the books alone** (the all-weather, robust artifact) and shelve the ML overlay, or
@@ -114,6 +132,13 @@ down-market failure mode — the principled next step, requiring the user's go-a
    another experiment, and a risk of overfitting the gate to the observed bear period).
 
 Recommendation: (1) or (2). Do NOT touch the holdout until a config is fold-consistent (it is not yet).
+
+**UPDATED after E10:** there is now a third, evidence-backed path — **(4) build the cost-realistic
+crash-gated overlay** (force a rebalance when the gate flips so it actually acts, measure net-of-cost),
+since E10c showed a placebo-beating improvement when the gate can flatten the sleeve. This is the
+decisive deployable test and the natural next experiment; if it stays positive and fold-consistent
+net-of-cost, *then* the holdout is warranted. The hard trend-gate flips rarely (slow 50d trend) so its
+cost is likely small but unproven.
 
 The MDA diagnostic is the most useful by-product: the edge is diffuse and carried by intraday
 microstructure + funding under regime conditioning. The only lever likely to raise a data-limited
