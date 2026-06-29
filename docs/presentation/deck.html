@@ -8,7 +8,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
   mermaid.initialize({
@@ -33,23 +33,25 @@
 </script>
 <style>
   :root {
-    /* Graphite — neutral dark theme, blue as ACCENT only (rework v3) */
-    --paper: #121519;          /* neutral charcoal page background */
-    --ink: #EAEEF4;            /* light text */
-    --accent: #5B9DF0;         /* clean blue — ACCENT only */
-    --accent-light: #9BC2F7;
-    --muted: #8B94A2;          /* neutral slate */
-    --panel: #1B1F26;          /* neutral elevated panel */
-    --panel2: #232A33;         /* second-level panel / table header */
-    --grid: #2E343E;           /* neutral border */
-    --pos: #46B98A; --neg: #E0705A;
-    --btc: #E0A84A;            /* amber for the BTC series */
-    --dark: #0C0E12; --dark2: #181C22; --dark-edge: #2E343E;
-    --ice: #C6CEDA; --ice2: #8B94A2; --mint: #5B9DF0; --amber: #E0A84A;
-    --stress: #E0705A;
-    --tf: #5B9DF0; --ct: #E0A84A; --fc: #C98FE0;   /* book triad: blue / amber / violet */
-    --serif: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    /* Research Note — warm-cream light theme, deep-teal ACCENT, serif display */
+    --paper: #F6F4EE;          /* warm cream page background */
+    --ink: #1B1D1F;            /* near-black primary text / headers */
+    --body: #34312B;           /* softened dark for long body text on white panels */
+    --accent: #0E6E56;         /* deep teal — ACCENT */
+    --accent-light: #5FB8A0;   /* light teal — for use ON the dark cover slides only */
+    --muted: #6A645A;          /* warm gray secondary text */
+    --panel: #FFFFFF;          /* white card / panel */
+    --panel2: #ECE7DB;         /* light tan — table header */
+    --grid: #E2DCD0;           /* light warm border / gridline */
+    --pos: #1D7A4C; --neg: #C0492F;
+    --btc: #BE7A1E;            /* ochre for the BTC series */
+    --dark: #16221E; --dark2: #1E2C27; --dark-edge: #33453E;  /* deep teal-ink cover slides */
+    --ice: #E8EFEA; --ice2: #A7B8AE; --mint: #0E6E56; --amber: #BE7A1E;  /* ice/ice2 = light text on the cover */
+    --stress: #C0492F;
+    --tf: #0E6E56; --ct: #BE7A1E; --fc: #8A4FB0;   /* book triad: teal / ochre / plum */
+    --serif: 'Source Serif 4', Georgia, serif;
     --sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    --head: 'Newsreader', Georgia, serif;          /* serif display for headers + hero numbers */
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   @page { size: 13.333in 7.5in; margin: 0; }
@@ -67,7 +69,7 @@
             color: var(--accent); margin-bottom: 0.07in; }
   .dark .kicker { color: var(--accent-light); }
   .dark .step b { color: var(--accent-light); }
-  h1.t { font-family: var(--sans); font-size: 26pt; font-weight: 800; line-height: 1.1; letter-spacing: -0.022em; color: var(--ink); }
+  h1.t { font-family: var(--head); font-size: 27pt; font-weight: 600; line-height: 1.13; letter-spacing: -0.004em; color: var(--ink); }
   .context { font-size: 10.5pt; color: var(--muted); margin-top: 0.09in; line-height: 1.42; }
   .slide:not(.dark) .hdr { border-bottom: 1px solid var(--grid); padding-bottom: 0.14in; margin-bottom: 0.22in; }
   .dark .context { color: var(--ice2); }
@@ -95,7 +97,7 @@
   .card.pos { border-left-color: var(--pos); }
   .card.fc { border-left-color: var(--fc); }
   .card b { font-size: 11.5pt; color: var(--ink); }
-  .card .body { font-size: 10.8pt; line-height: 1.5; margin-top: 0.06in; color: var(--ice); }
+  .card .body { font-size: 10.8pt; line-height: 1.5; margin-top: 0.06in; color: var(--body); }
   /* proper bulleted list: hanging indent so wrapped lines align under the text */
   ul.blist { list-style: none; margin: 0.12in 0 0; padding: 0; }
   ul.blist li { position: relative; padding-left: 0.95em; margin-bottom: 0.06in;
@@ -127,7 +129,7 @@
                 padding: 0.15in 0.22in; margin-bottom: 0.15in;
                 display: flex; flex-direction: column; justify-content: center; }
   .accent-row b { font-size: 11pt; color: var(--ink); }
-  .accent-row span { font-size: 10.4pt; color: var(--ice); line-height: 1.45; }
+  .accent-row span { font-size: 10.4pt; color: var(--body); line-height: 1.45; }
 
   /* feature tables on book slides */
   .feat td:nth-child(1) { font-weight: 700; width: 21%; }
@@ -137,7 +139,7 @@
 
   /* hero numbers (results) */
   .hero { display: flex; align-items: baseline; gap: 0.2in; margin-bottom: 0.24in; }
-  .hero .v { font-family: var(--sans); font-size: 50pt; font-weight: 800; letter-spacing: -0.025em; min-width: 2.7in; }
+  .hero .v { font-family: var(--head); font-size: 50pt; font-weight: 600; letter-spacing: -0.015em; min-width: 2.7in; }
   .hero .d { font-size: 12.5pt; color: var(--muted); line-height: 1.45; }
   .hero .v.blue { color: var(--accent); } .hero .v.green { color: var(--pos); }
 
@@ -183,7 +185,7 @@
   .spbook { padding: 0.13in 0.1in; text-align: center; font-size: 11pt; font-weight: 800; color: #fff; border-radius: 8px; }
   .spbook.tf { background: var(--tf); } .spbook.ct { background: var(--ct); }
   .spbook.fc { background: var(--fc); }
-  .sparrow { font-size: 26pt; color: var(--accent-light); font-weight: 300; flex: 0 0 auto; padding: 0 0.02in; }
+  .sparrow { font-size: 26pt; color: var(--muted); font-weight: 300; flex: 0 0 auto; padding: 0 0.02in; }
   .roomy-rows.construction .accent-row b { font-size: 12pt; }
   .roomy-rows.construction .accent-row span { font-size: 11.2pt; line-height: 1.5; }
   .roomy-rows.construction .mathblock { margin-bottom: 0.34in; padding: 0.22in 0.28in; }
@@ -214,7 +216,7 @@
   .mermaid-wrap { display: flex; justify-content: center; align-items: center; height: 5.45in; }
   .mermaid-wrap svg { max-width: none !important; width: 12.13in; height: auto; max-height: 5.45in; }
 
-  .title-name { font-family: var(--sans); font-size: 60pt; font-weight: 800; letter-spacing: -0.015em; }
+  .title-name { font-family: var(--head); font-size: 64pt; font-weight: 600; letter-spacing: -0.01em; }
 
   /* roomy variants: fill vertical space on text-heavy slides */
   .roomy td { padding: 0.115in 0.13in; font-size: 11pt; }
@@ -281,7 +283,7 @@
   <div style="margin-top: 1.75in;">
     <div style="font-size: 8.5pt; font-weight: 700; letter-spacing: 0.18em; color: var(--ice2); text-transform: uppercase; margin-bottom: 0.28in;">Quantitative Research · 2026</div>
     <div class="title-name">PRISM</div>
-    <div style="width: 0.52in; height: 3px; background: var(--mint); margin-top: 0.26in; margin-bottom: 0.26in;"></div>
+    <div style="width: 0.52in; height: 3px; background: var(--accent-light); margin-top: 0.26in; margin-bottom: 0.26in;"></div>
     <div style="font-size: 19pt; color: var(--ice); font-weight: 300; letter-spacing: -0.01em;">
       A regime-conditional, three-book crypto long-short strategy</div>
     <div style="font-size: 12.5pt; color: var(--ice2); margin-top: 0.14in; font-style: italic; font-weight: 300;">
@@ -433,8 +435,8 @@
       <div class="subkick" style="margin:0.18in 0 0.08in;">Authority &nbsp;φ = M·π &nbsp;<span style="font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0;">— M locked, first-principles</span></div>
       <table class="roomy">
         <tr><th>M</th><th class="num">Trend</th><th class="num">Chop</th><th class="num">Stress</th></tr>
-        <tr><td><b>TF</b></td><td class="num" style="background:#1E3A5C;font-weight:700;">1.20</td><td class="num">0.50</td><td class="num">0.30</td></tr>
-        <tr><td><b>CT</b></td><td class="num">0.60</td><td class="num" style="background:#3A3320;font-weight:700;">1.10</td><td class="num" style="background:#3A2420;font-weight:700;">1.20</td></tr>
+        <tr><td><b>TF</b></td><td class="num" style="background:#D6E6DD;font-weight:700;">1.20</td><td class="num">0.50</td><td class="num">0.30</td></tr>
+        <tr><td><b>CT</b></td><td class="num">0.60</td><td class="num" style="background:#F2E6CC;font-weight:700;">1.10</td><td class="num" style="background:#F4DDD3;font-weight:700;">1.20</td></tr>
         <tr><td><b>FC</b></td><td class="num">0.90</td><td class="num">1.00</td><td class="num">0.80</td></tr>
       </table>
       <div class="card pos" style="margin-top:0.16in; padding:0.14in 0.2in;">

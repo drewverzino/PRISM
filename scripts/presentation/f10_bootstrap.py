@@ -48,7 +48,7 @@ def main() -> None:
           f"[{ref['ci_lower']:.3f}, {ref['ci_upper']:.3f}] (stationary bootstrap)")
 
     fig, ax = plt.subplots(figsize=style.FIGSIZE_WIDE)
-    ax.hist(sharpes, bins=80, color=style.ACCENT_LIGHT, edgecolor="white", lw=0.3)
+    ax.hist(sharpes, bins=80, color=style.ACCENT_LIGHT, edgecolor=style.PAPER, lw=0.3)
     ax.axvspan(lo, hi, color=style.ACCENT, alpha=0.10)
     ax.axvline(lo, color=style.ACCENT, lw=1.6, ls="--")
     ax.axvline(hi, color=style.ACCENT, lw=1.6, ls="--")
