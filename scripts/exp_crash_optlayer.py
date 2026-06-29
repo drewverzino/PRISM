@@ -79,15 +79,18 @@ def main() -> None:
     calm = (0.5 - 0.5 * np.tanh(risk_off)).clip(0.0, 1.0)
     g_crash = (FLOOR + (1 - FLOOR) * calm).fillna(1.0)            # in [FLOOR, 1], 1=calm
     rng = np.random.default_rng(0)
-    g_placebo = pd.Series(rng.permutation(g_crash.to_numpy()), index=g_crash.index)
+    N_PLACEBO = 4
+    g_placebos = [pd.Series(rng.permutation(g_crash.to_numpy()), index=g_crash.index)
+                  for _ in range(N_PLACEBO)]
 
     r_books, t_books = econ(None)
     r_ung, t_ung = econ(F)
     r_crash, t_crash = econ(F, g_crash)
-    r_plac, t_plac = econ(F, g_placebo)
+    placebo_runs = [econ(F, gp) for gp in g_placebos]  # robust: distribution, not one shuffle
 
     idx = r_ung.index.intersection(r_books.index)
-    up = pd.Series((btc_trend.reindex(pd.to_datetime(idx)) > 0).to_numpy(), index=idx)
+    _bt = btc_trend.copy(); _bt.index = pd.to_datetime(_bt.index).normalize()
+    up = pd.Series((_bt.reindex(pd.to_datetime(idx).normalize()) > 0).to_numpy(), index=idx)
     folds = purged_walk_forward_folds(sorted({d for d, _ in X.index}), n_folds=5, embargo_days=2)
 
     def fpos(r):
@@ -95,22 +98,36 @@ def main() -> None:
                    if (len(s := r.reindex(idx[(idx >= pd.Timestamp(min(t))) & (idx <= pd.Timestamp(max(t)))]).dropna())
                        and sharpe(s) > 0))
 
-    rows = {"books": (r_books, t_books), "sleeve ungated": (r_ung, t_ung),
-            "sleeve crash-exposure": (r_crash, t_crash), "sleeve PLACEBO": (r_plac, t_plac)}
+    rb = r_books.reindex(idx)
+
+    def blend(rm):
+        rm = rm.reindex(idx)
+        return apply_blend(rm, rb, inv_vol_weight(rm, rb, 63)).reindex(idx)
+
     print(f"\n## E10e crash signal in the cost-aware optimization layer @ $25K "
           f"({len(idx)} OOS days from {pd.Timestamp(oos_start).date()}, empirical cost, cvx)\n")
     print(f"{'stream':<24}{'Sharpe':>8}{'up':>8}{'down':>8}{'folds+':>8}{'turnover':>10}")
-    for n, (r, t) in rows.items():
+    for n, (r, t) in {"books": (r_books, t_books), "sleeve ungated": (r_ung, t_ung),
+                      "sleeve crash-exposure": (r_crash, t_crash)}.items():
         r = r.reindex(idx)
         print(f"{n:<24}{sharpe(r):>8.3f}{sharpe(r[up]):>8.3f}{sharpe(r[~up]):>8.3f}{fpos(r):>8d}{t:>10.3f}")
+    plac_std = [sharpe(rp_.reindex(idx)) for rp_, _ in placebo_runs]
+    print(f"{'sleeve PLACEBO x'+str(N_PLACEBO):<24}{np.mean(plac_std):>8.3f}{'':>8}{'':>8}{'':>8}"
+          f"   [{min(plac_std):.3f}, {max(plac_std):.3f}] mean±range")
+
     print("\nBOOKS+SLEEVE blend (fixed causal inv-vol):")
     print(f"{'blend with…':<24}{'Sharpe':>8}{'up':>8}{'down':>8}{'folds+':>8}   95% CI")
-    rb = r_books.reindex(idx)
-    for n in ["sleeve ungated", "sleeve crash-exposure", "sleeve PLACEBO"]:
-        rm = rows[n][0].reindex(idx)
-        bl = apply_blend(rm, rb, inv_vol_weight(rm, rb, 63)).reindex(idx)
+    for n, rm in [("sleeve ungated", r_ung), ("sleeve crash-exposure", r_crash)]:
+        bl = blend(rm)
         print(f"{n:<24}{sharpe(bl):>8.3f}{sharpe(bl[up]):>8.3f}{sharpe(bl[~up]):>8.3f}{fpos(bl):>8d}"
               f"   {bootstrap_sharpe_ci(bl)}")
+    plac_bl = [sharpe(blend(rp_)) for rp_, _ in placebo_runs]
+    plac_dn = [sharpe(blend(rp_)[~up]) for rp_, _ in placebo_runs]
+    print(f"{'PLACEBO blend x'+str(N_PLACEBO):<24}{np.mean(plac_bl):>8.3f}{'':>8}{np.mean(plac_dn):>8.3f}"
+          f"   mean; range [{min(plac_bl):.3f}, {max(plac_bl):.3f}]")
+    print(f"\nVERDICT: crash-exposure blend {sharpe(blend(r_crash)):.3f} vs placebo mean "
+          f"{np.mean(plac_bl):.3f} (range [{min(plac_bl):.3f},{max(plac_bl):.3f}]) — "
+          f"timing skill only if crash >> placebo distribution.")
 
 
 if __name__ == "__main__":
