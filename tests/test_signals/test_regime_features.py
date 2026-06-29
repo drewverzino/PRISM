@@ -41,6 +41,7 @@ def test_augment_with_regime_interactions():
     assert "f1_x_p_trending" in out
     assert out["f1_x_p_trending"].loc["2022-01-01", "BTC"] == pytest.approx(2.0 * 0.5)
     assert len(out) == 1 + 3 + 3
+    assert out["f1_x_p_trending"].shape == (2, 2)
 
 
 @pytest.mark.skipif(not os.path.exists(__import__("src.config", fromlist=["DB_PATH"]).DB_PATH),

@@ -36,6 +36,8 @@ def augment_with_regime(
     True (linear arm), also add ``{feature}_x_{regime}`` panels (base × broadcast posterior).
     GBT arm passes ``interactions=False`` (it learns interactions from the posteriors).
     """
+    posterior = posterior.copy()
+    posterior.index = [str(d) for d in posterior.index]
     out = dict(library)
     bcast: dict[str, pd.DataFrame] = {}
     for r in _REGIMES:
