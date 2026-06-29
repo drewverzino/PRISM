@@ -3,7 +3,17 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.portfolio.costs import DEFAULT_COST_BPS
+from src.signals.ml.daily_harness.cv import purged_walk_forward_folds
 from src.signals.ml.daily_harness.dataset import build_pooled_dataset
+from src.signals.ml.daily_harness.evaluate import oos_predictions, rank_ic
+from src.signals.ml.daily_harness.metrics import (
+    book_pnl,
+    bootstrap_sharpe_ci,
+    long_short_weights,
+    sharpe,
+)
+from src.signals.ml.target import demeaned_forward_return
 
 
 def _panel(vals, dates, assets):
@@ -27,9 +37,6 @@ def test_build_pooled_dataset_aligns_and_demeans():
     assert np.allclose(per_date.to_numpy(), 0.0, atol=1e-9)
 
 
-from src.signals.ml.daily_harness.cv import purged_walk_forward_folds
-
-
 def test_purged_walk_forward_folds_no_overlap_and_embargo():
     dates = pd.date_range("2022-01-01", periods=100, freq="D").strftime("%Y-%m-%d").tolist()
     folds = purged_walk_forward_folds(dates, n_folds=4, embargo_days=2)
@@ -43,9 +50,6 @@ def test_purged_walk_forward_folds_no_overlap_and_embargo():
     assert len(folds[-1][0]) >= len(folds[0][0])
 
 
-from src.signals.ml.daily_harness.evaluate import oos_predictions, rank_ic
-
-
 def test_oos_predictions_recover_planted_signal():
     dates = pd.date_range("2022-01-01", periods=200, freq="D").strftime("%Y-%m-%d").tolist()
     assets = ["BTC", "ETH", "SOL", "AVAX", "LINK", "XRP"]
@@ -55,18 +59,12 @@ def test_oos_predictions_recover_planted_signal():
     ret = 0.01 * feat.shift(1).fillna(0.0) + pd.DataFrame(rng.normal(0, 0.005, (200, 6)), index=dates, columns=assets)
     X = pd.DataFrame({"f": feat.stack()})
     X.index = X.index.set_names(["date", "asset"])
-    from src.signals.ml.target import demeaned_forward_return
     y = demeaned_forward_return(ret, 1).stack().rename("y")
     y.index = y.index.set_names(["date", "asset"])
     j = X.join(y, how="inner"); j = j[j["y"].notna()]
     pred = oos_predictions(j.drop(columns=["y"]), j["y"], model="linear", n_folds=4)
     ic = rank_ic(pred, ret, h=1)
     assert ic.mean() > 0.05   # planted signal recovered out-of-sample
-
-
-from src.signals.ml.daily_harness.metrics import (
-    book_pnl, bootstrap_sharpe_ci, long_short_weights, sharpe,
-)
 
 
 def test_long_short_weights_dollar_neutral():
@@ -91,3 +89,55 @@ def test_book_pnl_net_below_gross_with_turnover():
     assert np.isfinite(sharpe(net))
     lo, hi = bootstrap_sharpe_ci(net, n=200)
     assert lo <= hi
+
+
+def test_book_pnl_cost_scale_matches_default_cost_bps():
+    """Pin the cost basis to PRISM's canonical DEFAULT_COST_BPS single source of truth.
+
+    Builds a deterministic 2-date BTC+ETH case with known weight changes and
+    asserts gross.sum() - net.sum() equals Σ_date Σ_asset |Δw| × DEFAULT_COST_BPS[asset]
+    within floating-point tolerance. Catches any future scale drift (e.g. accidental
+    division by 1e4 on an already-decimal value, or reversion to the old COST_BPS path).
+
+    Implementation note: pandas (weights * fwd).sum(axis=1) uses skipna=True by
+    default, so a zero-return row is NOT dropped by gross.dropna(). Both dates are
+    therefore "valid" and we sum cost across BOTH rows.
+
+    Date 0 (entry from cash):  |0.6|×BTC_cost + |0.6|×ETH_cost
+    Date 1 (flip):              |1.0|×BTC_cost + |1.0|×ETH_cost
+    Total = (0.6 + 1.0) × (BTC_cost + ETH_cost)
+    """
+    dates = ["2022-01-01", "2022-01-02"]
+    assets = ["BTC", "ETH"]
+
+    # Date 0 (entry): BTC=+0.6, ETH=-0.6 → dw = |w| (entry from cash zeros)
+    # Date 1 (flip):  BTC=-0.4, ETH=+0.4 → |ΔwBTC|=1.0, |ΔwETH|=1.0
+    weights = pd.DataFrame(
+        [[0.6, -0.6], [-0.4, 0.4]],
+        index=dates,
+        columns=assets,
+    )
+    # Zero returns: gross = 0.0 on both dates (skipna=True → no NaN in gross),
+    # so both dates are in 'valid'. Cost is the only source of gross - net.
+    ret = pd.DataFrame(
+        [[0.0, 0.0], [0.0, 0.0]],
+        index=dates,
+        columns=assets,
+    )
+
+    gross, _turn, net = book_pnl(weights, ret)
+
+    btc_cost = DEFAULT_COST_BPS["BTC"]
+    eth_cost = DEFAULT_COST_BPS["ETH"]
+
+    # Sum across both retained dates:
+    # Date 0: 0.6×btc + 0.6×eth
+    # Date 1: 1.0×btc + 1.0×eth
+    expected_cost = (0.6 * btc_cost + 0.6 * eth_cost) + (1.0 * btc_cost + 1.0 * eth_cost)
+
+    actual_cost = float(gross.sum() - net.sum())
+    assert abs(actual_cost - expected_cost) < 1e-12, (
+        f"Cost scale mismatch: got {actual_cost:.8f}, expected {expected_cost:.8f}. "
+        f"DEFAULT_COST_BPS BTC={btc_cost}, ETH={eth_cost}. "
+        "Check that DEFAULT_COST_BPS (already decimal) is NOT divided by 1e4 again."
+    )

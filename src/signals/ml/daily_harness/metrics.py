@@ -5,8 +5,10 @@ Design notes
 * ``long_short_weights`` demeanes raw predictions cross-sectionally and scales so
   gross exposure = 1 (∑|w|=1, ∑w=0 by construction).
 * ``book_pnl`` uses *next-day* returns (`.shift(-1)`) so weights at close_t earn the
-  return from close_t to close_{t+1}. Cost is one-way bps from ``config.COST_BPS``
-  applied to each position change (|Δw|); unknown assets default to 50 bps.
+  return from close_t to close_{t+1}. Cost basis is PRISM's canonical
+  ``compute_tiered_cost`` convention — per-asset ``DEFAULT_COST_BPS`` (round-trip bps
+  as decimal) applied to one-way turnover ``|Δw|`` — so the harness net Sharpe is
+  directly comparable to the pipeline's net-of-cost results.
 * Crypto annualisation uses 365 calendar days throughout.
 * Bootstrap CI uses a fixed ``np.random.default_rng(seed)`` for reproducibility.
 """
@@ -15,9 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.config import COST_BPS
-
-_DEFAULT_COST_BPS: int = 50  # fallback for assets not in COST_BPS
+from src.portfolio.costs import DEFAULT_COST_BPS, _FALLBACK_COST
 
 
 def long_short_weights(pred_panel: pd.DataFrame) -> pd.DataFrame:
@@ -47,8 +47,12 @@ def book_pnl(
     """Compute daily gross return, turnover, and net return for a LS book.
 
     Weights set at ``close_t`` earn ``returns_panel`` at ``t+1``.
-    Transaction cost = one-way cost (bps) × |Δweight| per asset per day,
-    where per-asset bps come from ``config.COST_BPS`` (default 50 for unknowns).
+    Cost basis is PRISM's canonical ``compute_tiered_cost`` convention:
+    per-asset ``DEFAULT_COST_BPS`` (round-trip bps as decimal, already in decimal
+    form — NOT divided by 1e4 again) applied to one-way turnover ``|Δw|`` per asset
+    per day. Unknown assets fall back to ``_FALLBACK_COST`` (same as costs.py).
+    This makes the harness net Sharpe directly comparable to the pipeline's
+    net-of-cost results.
 
     Parameters
     ----------
@@ -78,11 +82,12 @@ def book_pnl(
     dw = weights.diff().abs()
     dw.iloc[0] = weights.abs().iloc[0]
 
-    # Per-asset one-way cost in decimal form
+    # Per-asset round-trip cost sourced from PRISM's single source of truth.
+    # DEFAULT_COST_BPS is ALREADY in decimal — do NOT divide by 1e4.
     cost_bps = pd.Series(
-        {c: COST_BPS.get(c, _DEFAULT_COST_BPS) for c in cols},
+        {c: DEFAULT_COST_BPS.get(c, _FALLBACK_COST) for c in cols},
         dtype=float,
-    ) / 1e4
+    )
 
     cost = dw.mul(cost_bps, axis=1).sum(axis=1)
     turnover = dw.sum(axis=1)
