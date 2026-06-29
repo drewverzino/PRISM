@@ -1,15 +1,13 @@
-"""ML coda figure (2-panel) — risk-matched blend wealth curve + net OOS Sharpe by regime.
+"""ML coda figure (2-panel) — blend wealth curve (vs BTC, SPY) + net OOS Sharpe by regime.
 
-LEFT: growth of $1 (log) for the regime-routed blend vs the books-only strategy, with
-both return streams scaled to a common 15% annualized volatility (the strategy's vol
-target). This is the honest equal-risk comparison: the blend's edge is LOWER volatility
-(diversification, rho=0.02), so on raw NAV it ends slightly below the books; at matched
-risk its higher Sharpe compounds ahead. Single OOS path.
-RIGHT: the by-regime Sharpe bars (books all-weather, sleeve fair-weather, blend fixes
-the bear drag).
+LEFT: growth of $1 (log) for the regime-routed PRISM blend (net of cost, idle-cash yield
+included) vs BTC and SPY buy-and-hold, all normalized at the OOS start — the slide-9
+equity-curve style. Single OOS path.
+RIGHT: the by-regime Sharpe bars (books all-weather, sleeve fair-weather, blend fixes the
+bear drag) — where the ML lifts the books' risk-adjusted return.
 
-Source of truth = ml_blend_wealth.json (raw daily NAV, reproduces E11). The risk-matching
-transform is applied here and documented; bars read ml_regime_blend.json.
+Sources: ml_blend_wealth.json (blend NAV w/ idle cash, reproduces E11; BTC aligned to the
+same dates) + benchmarks.json (spy_nav) + ml_regime_blend.json (bars).
 """
 from __future__ import annotations
 
@@ -20,53 +18,39 @@ import matplotlib.pyplot as plt
 import dataload
 import style
 
-ANN = np.sqrt(252)      # annualization for realized daily vol
-TARGET_VOL = 0.15       # strategy vol target
-
-
-def risk_matched(nav_list: list[float]) -> tuple[np.ndarray, float, float]:
-    """Scale a NAV's daily net returns to TARGET_VOL annualized, recompound.
-
-    Returns (risk-matched NAV aligned to the original length, scale factor, realized
-    annualized vol of the raw series). Illustrative: net returns are leverage-scaled by
-    a constant; cost is not re-accounted at the new leverage.
-    """
-    nav = np.asarray(nav_list, dtype=float)
-    r = nav[1:] / nav[:-1] - 1.0
-    real_vol = r.std() * ANN
-    scale = TARGET_VOL / real_vol
-    rm = np.concatenate([[1.0], np.cumprod(1.0 + r * scale)])
-    return rm, scale, real_vol
-
 
 def main() -> None:
     style.apply_style()
     w = dataload.load("ml_blend_wealth")
+    bench = dataload.load("benchmarks")
     d = dataload.load("ml_regime_blend")
     s = d["series"]
 
     dates = pd.to_datetime(w["dates"])
-    blend_rm, sb, vb = risk_matched(w["nav"]["blend"])
-    books_rm, sk, vk = risk_matched(w["nav"]["books"])
+    blend = np.asarray(w["nav"]["blend"], dtype=float)   # net of cost + idle cash; starts at 1.0
+    btc = np.asarray(w["nav"]["btc"], dtype=float)        # BTC buy & hold; starts at 1.0
+    # SPY: business-day series -> reindex to the blend's daily grid, ffill, renormalize to 1.0
+    spy = dataload.to_series(bench["spy_nav"]); spy.index = pd.to_datetime(spy.index)
+    spy = spy.reindex(dates, method="ffill")
+    spy = (spy / spy.dropna().iloc[0]).to_numpy()
 
     fig = plt.figure(figsize=(14.0, 3.75))
     gs = fig.add_gridspec(1, 2, width_ratios=[1.35, 1.0], wspace=0.2,
                           left=0.06, right=0.985, top=0.9, bottom=0.13)
 
-    # --- LEFT: risk-matched wealth curve -----------------------------------
+    # --- LEFT: wealth curve (PRISM blend vs BTC vs SPY) --------------------
     axw = fig.add_subplot(gs[0])
-    axw.plot(dates, books_rm, color=style.MUTED, lw=1.8, label="Books only", zorder=3)
-    axw.plot(dates, blend_rm, color=style.ACCENT, lw=2.4, label="Regime-routed blend", zorder=4)
+    axw.plot(dates, btc, color=style.BTC, lw=1.4, alpha=0.85, label="BTC buy & hold", zorder=2)
+    axw.plot(dates, spy, color=style.SPY, lw=1.4, alpha=0.9, label="SPY buy & hold", zorder=3)
+    axw.plot(dates, blend, color=style.ACCENT, lw=2.4, label="PRISM blend (net + idle cash)", zorder=4)
     axw.set_yscale("log")
     axw.set_ylabel("Growth of $1 (log)")
-    axw.set_title("Both scaled to 15% annualized volatility (equal risk)",
-                  fontsize=10, color=style.MUTED, loc="left", pad=6)
-    axw.legend(loc="upper left", frameon=False, fontsize=10)
+    axw.legend(loc="upper left", frameon=False, fontsize=9.5)
     axw.grid(True, which="major", color=style.GRID, lw=0.6, zorder=0)
     for sp in ("top", "right"):
         axw.spines[sp].set_visible(False)
-    for nav, col in ((blend_rm, style.ACCENT), (books_rm, style.MUTED)):
-        axw.annotate(f"{nav[-1]:.2f}×", (dates[-1], nav[-1]), color=col, fontsize=10,
+    for nav, col in ((blend, style.ACCENT), (btc, style.BTC), (spy, style.SPY)):
+        axw.annotate(f"{nav[-1]:.2f}×", (dates[-1], nav[-1]), color=col, fontsize=9.5,
                      fontweight="bold", ha="left", va="center", xytext=(4, 0),
                      textcoords="offset points", annotation_clip=False)
 
@@ -96,8 +80,7 @@ def main() -> None:
                          color=style.INK, xytext=(0, 2 if v >= 0 else -2), textcoords="offset points")
 
     style.save(fig, "f_ml_blend_wealth")
-    print(f"books realvol {vk*100:.1f}% (scale {sk:.2f}x) -> {books_rm[-1]:.2f}x; "
-          f"blend realvol {vb*100:.1f}% (scale {sb:.2f}x) -> {blend_rm[-1]:.2f}x")
+    print(f"final growth of $1: blend {blend[-1]:.2f}x, BTC {btc[-1]:.2f}x, SPY {spy[-1]:.2f}x")
 
 
 if __name__ == "__main__":
