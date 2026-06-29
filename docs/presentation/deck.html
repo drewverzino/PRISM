@@ -735,7 +735,7 @@
     <h1 class="t">A learned layer: an orthogonal, regime-routed convexity arm</h1>
     <div class="context">Designed to do what the books can't — concentrate where ML has edge, defer to the all-weather books elsewhere</div>
   </div>
-  <div class="cols" style="margin-top: 0.5in; gap: 0.55in; align-items: center;">
+  <div class="cols" style="margin-top: 0.86in; gap: 0.55in; align-items: center;">
     <div class="col" style="flex: 1.0;">
       <div class="subkick" style="margin-bottom:0.12in;">The design — a regime-routed convexity arm</div>
       <div style="font-size:10.4pt; color:var(--body); line-height:1.55;">The books are <b style="color:var(--ink);">all-weather</b>. The learned sleeve is <b style="color:var(--ink);">fair-weather</b> — real edge in trends, little in stress — and <b style="color:var(--ink);">orthogonal</b> to the books by construction. So it is routed by the same HMM posterior: <b style="color:var(--ink);">concentrated where it has edge, deferred where it doesn't</b>.</div>
@@ -761,12 +761,18 @@
       </div>
       <div style="margin-top:0.2in; font-size:10.2pt; color:var(--body); line-height:1.5;"><b style="color:var(--accent);">Convex by design:</b> the sleeve's upside when its regime hits, downweighted out of the way when it doesn't — a convexity arm bolted onto a robust core.</div>
     </div>
-    <div class="col" style="flex: 1.04;">
-      <div class="subkick" style="margin-bottom:0.12in;">Where the work stands — and what we've found</div>
-      <div style="font-size:9.8pt; color:var(--muted); line-height:1.5;">A complete systematic build — 374-feature engineering, a ridge / GBT / elastic-net bake-off, cost-aware sizing and AFML methods, all evaluated net-of-cost on a nested walk-forward.</div>
-      <div class="accent-row" style="margin-top:0.18in;"><b>Orthogonal — and real.</b><br><span>Uncorrelated to the books, and it survives both a noise-overlay and a regime-shuffle placebo: the diversification is signal, not a sizing artefact.</span></div>
-      <div class="accent-row" style="margin-top:0.14in;"><b>Fair-weather, by nature.</b><br><span>Its edge concentrates in trending regimes — exactly where the routing leans in.</span></div>
-      <div class="accent-row" style="margin-top:0.14in; border-left-color: var(--amber);"><b>Promising, but preliminary.</b><br><span>A single out-of-sample path; the live forward test — not this backtest — is the gate.</span></div>
+    <div class="col" style="flex: 1.06;">
+      <div class="subkick" style="margin-bottom:0.04in;">The winning configuration <span style="font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0;">— regime-augmented, IC-filtered ridge</span></div>
+      <table style="width:100%; border-collapse:collapse; font-size:9.5pt;">
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; width:27%; border-bottom:1px solid var(--grid);">Model</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">Ridge — L2-regularized linear (α = 1.0)</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Target</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">Vol-scaled, cross-sectionally demeaned forward return</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Horizon</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">1 trading day</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Feature pool</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">374 causal features (292 daily + 82 intraday microstructure) + regime interactions</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Selection</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">Causal per-fold ICIR filter → top-K (50 / 150 / all)</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Lookback spans</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">1 / 5 / 10 / 21 / 42 days</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top; border-bottom:1px solid var(--grid);">Validation</td><td style="padding:0.082in 0; color:var(--body); border-bottom:1px solid var(--grid);">5-fold nested purged walk-forward · 2-day embargo</td></tr>
+        <tr><td style="padding:0.082in 0.12in 0.082in 0; color:var(--muted); font-weight:700; white-space:nowrap; vertical-align:top;">Sizing</td><td style="padding:0.082in 0; color:var(--body);">Cost-aware convex · empirical cost @ $25K · 10% ADV cap</td></tr>
+      </table>
     </div>
   </div>
   <div class="footer">PRISM · 12</div>
