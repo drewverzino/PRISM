@@ -83,8 +83,17 @@ where a blend/selection is involved) → append result below → decide next.
   0.456–0.591, regime-cond 0.490. Timing the books-vs-ML allocation chases noise (de Prado's two-stream
   overfit warning, confirmed). ✅ Deployable blend = the FIXED inverse-vol rule (~1.1; causal rolling-63d
   inv-vol 1.107 > static 50/50 0.956). Dynamic/regime weighting adds nothing.
-- E5 (RUNNING): MDA permutation importance (AFML Ch.8) — signal-carrier diagnostic on the best config
-  (what features/families drive the sleeve's OOS rank-IC). Diagnostic only (ICIR already selects).
+- E5 (`bhbqd2zkp`, DONE): MDA permutation importance (AFML Ch.8), signal-carrier diagnostic (top-50
+  ICIR/fold, 5 folds, 1499 features). **Signal is DIFFUSE** — regime_interaction family dominates by
+  sum (0.062 / 120 feats) but tiny per-feature mean (0.0005); mechanistically explains why elastic-net
+  L1 HURT (E2) — no small set carries it, which is what the per-fold IC-filter (not sparsity) is for.
+  **Credible fold-consistent carriers (selected in all 5 folds) = intraday microstructure + funding:**
+  id_intraday_drawdown_xs (0.0125), id_intraday_drawdown_xs_x_p_trending (0.0066),
+  id_avg_trade_size_xs_x_p_trending (0.0043); families `id` (mean 0.0021) and `funding` (mean 0.0020)
+  are the two highest — validates the 5m-lake investment + regime augmentation. Caveat: most top-LINE
+  feats have n_folds=1 (noisy/unstable — don't over-read). `liq_*`/`rev_*` families have NEGATIVE
+  aggregate importance (shuffling helps) → hypothesis for a future targeted prune, NOT acted on
+  (dropping families chosen by this same diagnostic = the selection bias Rule 9 warns against).
 
 ## AFML / de Prado queue (user-requested; try with the best config; evaluate by BLEND; stay causal)
 
