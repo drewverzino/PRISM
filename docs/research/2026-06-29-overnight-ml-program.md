@@ -54,5 +54,26 @@ where a blend/selection is involved) → append result below → decide next.
 - E1b (overlay on filtered ML): **books+ML blend 0.956 (50/50) / 0.969 (inv-vol) vs books 0.742**;
   corr 0.02; noise placebo 0.30/−0.10 (valid). ✅ DEPLOYABLE diversifying overlay (placebo-confirmed,
   not the prior mirage). Caveat: single path, wide CIs. → north star = max(ML standalone × orthogonality).
-- E2 (next): model selection — elastic-net (sparse, complements IC-filter) + per-fold alpha tuning;
-  evaluate by BLEND Sharpe, not just ML standalone.
+- E2 (RUNNING `bpjwmhsp1`): model selection — {ridge, elastic-net (causal ElasticNetCV), gbt}
+  through IC-filtered nested-WF, reported by BLEND Sharpe + CI + placebo.
+
+## AFML / de Prado queue (user-requested; try with the best config; evaluate by BLEND; stay causal)
+
+Honesty notes baked in so these are AFML-correct, not cargo-cult:
+- **E3 — Meta-labeling (Ch. 3):** primary = IC-filtered regime forecast (sets per-asset side);
+  secondary BINARY model predicts P(side correct) from confidence/regime/vol/dispersion; **bet-size
+  by P(correct)** → down-weight low-confidence bets → lift sleeve risk-adjusted return → lift blend.
+  Nested-WF causal (primary on train → meta on train's primary preds → apply to test). Report sleeve
+  + blend + placebo. (Prior AUC≈0.50 was an OLD config; retry on this one per the user.)
+- **E4 — Triple-barrier target (Ch. 3) + sample uniqueness (Ch. 4):** vol-scaled PT/SL/time barriers
+  → overlapping variable-horizon labels → uniqueness/sequential-bootstrap weighting becomes
+  non-trivial (it's a no-op at h=1). The AFML-coherent target+sampling combo. Embargo ≥ max barrier.
+- **E5 — MDA feature importance (Ch. 8):** purged permutation importance as a causal selector vs the
+  ICIR filter; per-fold. Compare blend.
+- **E6 — Bet sizing (Ch. 10) + dynamic regime-conditional blend weight (outside-the-box, on-target):**
+  size by signal-strength CDF; learn (causally) WHEN to lean the ML sleeve vs the books → directly
+  optimize the deployable blend. Placebo: random blend-weight schedule.
+- **E7 — Bagging/ensemble with sequential bootstrap (Ch. 6) + stacking** books⊕ML via a causal combiner.
+- Already covered: purged WF + embargo (Ch. 7) ✓; frac-diff on MVRV/NUPL (Ch. 5) ✓; microstructure
+  features (Ch. 19) ✓ in pool; CUSUM events (Ch. 17) ✓ gating. DSR/PBO (Ch. 11-15) retired per policy.
+- NO new external data overnight (options/IV needs keys — flag for user).
