@@ -449,33 +449,72 @@
   <div class="crumb"><span>DATA</span><span>BOOKS</span><span class="on">REGIME</span><span>COMBINE</span><span>SIZE</span><span>COSTS</span></div>
   <div class="hdr">
     <div class="kicker">01 · STRATEGY · REGIME CLASSIFICATION</div>
-    <h1 class="t">Regime classification: a causal Gaussian HMM</h1>
-    <div class="context">A 3-state diagonal Gaussian HMM on five cross-sectional emissions · causal, monthly refit · soft posterior π routes book authority</div>
+    <h1 class="t">A causal HMM reads the state; the state routes authority</h1>
+    <div class="context">Five features → three market states each day → a soft posterior π that weights how much authority each book gets</div>
   </div>
-  <div class="cols">
-    <div class="col" style="flex: 1.3;">
-      <div class="accent-row"><b>3-state diagonal Gaussian HMM — the engine</b><br><span>Five emissions → z-score → diagonal Gaussian HMM with a MAP covariance prior and sticky self-transitions. Rolling 504-day window, refit every 21 days, warm-started; hierarchical relabeling locks state identity; perturbation-audited for leakage.</span></div>
-      <div class="accent-row"><b>States identified by variance, not by hand</b><br><span>After each refit, states are ordered by emission variance — lowest → Trending, highest → Stress — then hierarchically relabeled, so state identity is deterministic across refits with no label-switching.</span></div>
-      <div class="accent-row"><b>A soft posterior, not a hard switch</b><br><span>The HMM emits π = P(Trending, Choppy, Stress) each day. Authority φ = M · π is a probability-weighted blend of the locked regime matrix, so regimes transition smoothly rather than flipping.</span></div>
-    </div>
-    <div class="col">
-      <div class="subkick" style="margin-bottom:0.08in;">Emissions (cross-sectional)</div>
-      <div class="glossary" style="font-size:9.4pt; line-height:1.5; margin-top:0;">
-        <b>vol-innovation</b> · <b>lag-5 autocorr</b> · <b>return dispersion</b> · <b>funding level</b> · <b>signed breadth</b>
+  <div class="cols" style="margin-top: 0.24in; align-items: center;">
+    <div class="col" style="flex: 0.95;">
+      <div class="subkick" style="margin-bottom:0.1in;">The classifier — a causal Gaussian HMM</div>
+      <div style="font-size:9.2pt; color:var(--muted); margin-bottom:0.1in;">Five cross-sectional features, z-scored daily:</div>
+      <div style="font-size:9.4pt; line-height:1.62; color:var(--muted);">
+        <div><b style="color:var(--ink);">Volatility innovation</b> — is realized vol above or below its norm?</div>
+        <div><b style="color:var(--ink);">Lag-5 autocorrelation</b> — are returns trending or mean-reverting?</div>
+        <div><b style="color:var(--ink);">Return dispersion</b> — how much do assets disagree?</div>
+        <div><b style="color:var(--ink);">Funding level</b> — how much leverage is built up?</div>
+        <div><b style="color:var(--ink);">Signed breadth</b> — how many assets move, and which way?</div>
       </div>
-      <div class="subkick" style="margin:0.18in 0 0.08in;">Authority &nbsp;φ = M·π &nbsp;<span style="font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0;">— M locked, first-principles</span></div>
-      <table class="roomy">
-        <tr><th>M</th><th class="num">Trend</th><th class="num">Chop</th><th class="num">Stress</th></tr>
-        <tr><td><b>TF</b></td><td class="num" style="background:#D6E6DD;font-weight:700;">1.20</td><td class="num">0.50</td><td class="num">0.30</td></tr>
-        <tr><td><b>CT</b></td><td class="num">0.60</td><td class="num" style="background:#F2E6CC;font-weight:700;">1.10</td><td class="num" style="background:#F4DDD3;font-weight:700;">1.20</td></tr>
-        <tr><td><b>FC</b></td><td class="num">0.90</td><td class="num">1.00</td><td class="num">0.80</td></tr>
+      <div style="font-size:9.2pt; color:var(--muted); margin:0.16in 0 0.1in;">resolve into three market states</div>
+      <div style="border:1px solid var(--grid); border-radius:10px; overflow:hidden;">
+        <div style="display:flex; align-items:baseline; gap:0.14in; padding:0.12in 0.18in; border-bottom:1px solid var(--grid);">
+          <span style="font-size:9.5pt; font-weight:700; letter-spacing:0.05em; color:var(--accent); min-width:0.88in;">TRENDING</span>
+          <span style="font-size:9.2pt; color:var(--body);">low vol · moves persist</span>
+        </div>
+        <div style="display:flex; align-items:baseline; gap:0.14in; padding:0.12in 0.18in; border-bottom:1px solid var(--grid);">
+          <span style="font-size:9.5pt; font-weight:700; letter-spacing:0.05em; color:var(--amber); min-width:0.88in;">CHOP</span>
+          <span style="font-size:9.2pt; color:var(--body);">range-bound · mean-reverting</span>
+        </div>
+        <div style="display:flex; align-items:baseline; gap:0.14in; padding:0.12in 0.18in;">
+          <span style="font-size:9.5pt; font-weight:700; letter-spacing:0.05em; color:var(--stress); min-width:0.88in;">STRESS</span>
+          <span style="font-size:9.2pt; color:var(--body);">high vol · forced deleveraging</span>
+        </div>
+      </div>
+      <div style="margin-top:0.15in; font-size:8.8pt; color:var(--muted); line-height:1.45;">States ordered by variance — <b style="color:var(--body);">self-labeling, not hand-set</b> · rolling 504-day refit · posterior uses only past data.</div>
+    </div>
+    <div class="col" style="flex: 1.05;">
+      <div class="subkick" style="margin-bottom:0.14in;">Authority by state &nbsp; φ = M · π</div>
+      <table style="width:100%; border-collapse: separate; border-spacing: 0.05in;">
+        <tr>
+          <td style="width:18%;"></td>
+          <td style="text-align:center; font-size:9pt; font-weight:700; color:var(--muted); letter-spacing:0.06em; text-transform:uppercase; padding-bottom:0.02in;">Trend</td>
+          <td style="text-align:center; font-size:9pt; font-weight:700; color:var(--muted); letter-spacing:0.06em; text-transform:uppercase; padding-bottom:0.02in;">Chop</td>
+          <td style="text-align:center; font-size:9pt; font-weight:700; color:var(--muted); letter-spacing:0.06em; text-transform:uppercase; padding-bottom:0.02in;">Stress</td>
+          <td style="width:40%; padding-left:0.14in;"></td>
+        </tr>
+        <tr>
+          <td style="font-weight:700; color:var(--accent); font-size:10.5pt;">TF</td>
+          <td style="background:#A6D5C4; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">1.20</td>
+          <td style="background:#E0EFE9; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">0.50</td>
+          <td style="background:#F0F6F3; text-align:center; font-size:15pt; font-weight:700; color:var(--muted); padding:0.15in; border-radius:8px;">0.30</td>
+          <td style="font-size:8.4pt; color:var(--muted); line-height:1.3; padding-left:0.14in;">trends persist; whipsaw in chop, risky in stress</td>
+        </tr>
+        <tr>
+          <td style="font-weight:700; color:var(--amber); font-size:10.5pt;">CT</td>
+          <td style="background:#F6EFDE; text-align:center; font-size:15pt; font-weight:700; color:var(--muted); padding:0.15in; border-radius:8px;">0.60</td>
+          <td style="background:#ECCF98; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">1.10</td>
+          <td style="background:#E6C288; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">1.20</td>
+          <td style="font-size:8.4pt; color:var(--muted); line-height:1.3; padding-left:0.14in;">fade overshoot at dislocations; never fight a healthy trend</td>
+        </tr>
+        <tr>
+          <td style="font-weight:700; color:var(--fc); font-size:10.5pt;">FC</td>
+          <td style="background:#E3D2EC; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">0.90</td>
+          <td style="background:#DCC8E8; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">1.00</td>
+          <td style="background:#EEE4F4; text-align:center; font-size:15pt; font-weight:700; color:var(--ink); padding:0.15in; border-radius:8px;">0.80</td>
+          <td style="font-size:8.4pt; color:var(--muted); line-height:1.3; padding-left:0.14in;">funding is paid in every state</td>
+        </tr>
       </table>
-      <div class="card pos" style="margin-top:0.16in; padding:0.14in 0.2in;">
-        <div class="body" style="font-size:10pt; line-height:1.42;"><b>M fixed from first principles — out of the trial count.</b> Each cell × causal per-asset IC (floored at zero) — a wrong prior self-corrects.</div>
-      </div>
     </div>
   </div>
-  <div class="rulebar" style="margin-top: 0.12in; font-size:10pt;"><b>Extensions tested and gated:</b> microstructure (+0.023 WFCV), realized-vol, cross-asset-correlation, VIX-stress, PCA and HAR-RV/GARCH emissions — all null or inside the noise band. The alpha is not in the vol/regime layer.</div>
+  <div class="rulebar" style="margin-top: 0.34in;"><b>M is specified, not fitted.</b> The ordering is each book's documented edge by state; the magnitudes are coarse and were never tuned to the backtest — and every cell is gated by the book's <b>causal per-asset IC</b>, so the data overrides the prior.</div>
   <div class="footer">PRISM · 5</div>
 </section>
 <!-- ======================================================= 8 · HMM STATES -->
