@@ -43,7 +43,7 @@ expectations are tempered; better monetization may not overcome a near-noise gro
 
 ### 3.1 `net_forecast_override` (modify `src/portfolio/pipeline_v4.py`)
 - New param `net_forecast_override: Optional[pd.DataFrame] = None` on `run_v4_pipeline`, threaded to `_run_daily_mode`.
-- After `net_forecast = compute_net_forecast_v4(...)` (~line 1015): if provided, `net_forecast = net_forecast_override.reindex(index=dates, columns=symbols)` with NaN→0.0 (neutral).
+- After `net_forecast = compute_net_forecast_v4(...)` (~line 1015): if provided, `net_forecast = net_forecast_override.reindex(index=dates, columns=symbols)`. **NaN handling (as implemented):** NaN forecasts are NOT filled — they flow through `eligible_panel = net_forecast.notna()` so per-date `eligible_t` drops NaN names and `forecasts_t` never carries NaN into the constructor (cleaner than a 0.0 fill; pre-OOS all-NaN rows ⇒ empty book = cash).
 - **Eligibility:** when the override is set, **bypass book-IC curation** — eligibility = data-availability (sizing vol present) ∧ non-NaN forecast, gated by `min_active_assets`. Book-IC curation (`ic_curation_threshold`) is a book mechanism and must not gate the ML alpha.
 - **Bit-exactness:** `net_forecast_override=None` leaves all paths unchanged. A golden regression test (weekly + daily) asserts identical NAV to pre-change.
 - Conviction, vol-targeting, correlation, caps, CUSUM/no-trade-band gating, and costs are untouched — they run as in production.
