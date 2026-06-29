@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import os
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.signals.ml.daily_harness.pipeline_eval import (
+    evaluate_books_baseline,
+    evaluate_via_pipeline,
+    predictions_to_forecast,
+)
+
+
+def test_predictions_to_forecast_bounds_and_sign():
+    dates = ["2022-01-01", "2022-01-02"]
+    assets = ["A", "B", "C", "D"]
+    pred = pd.DataFrame([[3.0, 1.0, -1.0, -3.0], [0.0, 0.0, 0.0, 0.0]], index=dates, columns=assets)
+    f = predictions_to_forecast(pred)
+    arr = f.to_numpy()
+    assert np.nanmax(arr) <= 1.0 + 1e-9 and np.nanmin(arr) >= -1.0 - 1e-9
+    # row 0: highest pred -> most positive forecast; lowest -> most negative
+    assert f.loc["2022-01-01", "A"] > f.loc["2022-01-01", "D"]
+    # row 1: all equal -> z-score 0 -> tanh 0
+    assert np.allclose(f.loc["2022-01-02"].to_numpy(), 0.0, atol=1e-9)
+
+
+@pytest.mark.skipif(
+    not os.path.exists(__import__("src.config", fromlist=["DB_PATH"]).DB_PATH),
+    reason="needs real prism.db for the daily pipeline",
+)
+def test_evaluate_via_pipeline_and_books_smoke():
+    from src.config import DB_PATH, DEFAULT_SYMBOLS
+    from src.data.features import FeatureStore
+    from src.data.store import DataStore
+
+    fs = FeatureStore(DataStore(str(DB_PATH)), DEFAULT_SYMBOLS, "2022-01-01", "2023-06-01")
+    # synthetic OOS predictions on the back half of the window
+    rp = fs.log_returns_panel(1)
+    oos_dates = rp.index[len(rp) // 2:]
+    rng = np.random.default_rng(0)
+    pred = pd.DataFrame(rng.normal(0, 1, (len(oos_dates), len(DEFAULT_SYMBOLS))),
+                        index=oos_dates, columns=DEFAULT_SYMBOLS)
+    res = evaluate_via_pipeline(fs, DEFAULT_SYMBOLS, pred)
+    for k in ("net_sharpe", "net_ci", "mean_turnover", "cagr", "max_dd", "n_days", "oos_start"):
+        assert k in res
+    assert res["n_days"] > 0
+    books = evaluate_books_baseline(fs, DEFAULT_SYMBOLS, res["oos_start"])
+    assert "net_sharpe" in books and books["n_days"] > 0
