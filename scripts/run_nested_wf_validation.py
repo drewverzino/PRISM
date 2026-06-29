@@ -64,7 +64,7 @@ def run_validation(fs, symbols, models=("linear", "gbt"), n_outer: int = 5) -> l
         first_oos = oos.index.min() if first_oos is None else min(first_oos, oos.index.min())
         m = evaluate_via_pipeline(fs, symbols, oos, **EVAL_KW)  # smoothing already applied per fold
         m["label"] = f"{model} (regime, nested-WF)"
-        m["spans"] = str(spans)
+        m["spans"] = str([s for (_k, s) in spans])
         rows.append(m)
 
     if first_oos is not None:
