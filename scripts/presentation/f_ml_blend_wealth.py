@@ -23,34 +23,42 @@ def main() -> None:
     style.apply_style()
     w = dataload.load("ml_blend_wealth")
     bench = dataload.load("benchmarks")
+    isb = dataload.load("is_backtest")
     d = dataload.load("ml_regime_blend")
     s = d["series"]
 
     dates = pd.to_datetime(w["dates"])
     blend = np.asarray(w["nav"]["blend"], dtype=float)   # net of cost + idle cash; starts at 1.0
+    books = np.asarray(w["nav"]["books"], dtype=float)    # books only, net + idle cash; starts at 1.0
     btc = np.asarray(w["nav"]["btc"], dtype=float)        # BTC buy & hold; starts at 1.0
     # SPY: business-day series -> reindex to the blend's daily grid, ffill, renormalize to 1.0
     spy = dataload.to_series(bench["spy_nav"]); spy.index = pd.to_datetime(spy.index)
     spy = spy.reindex(dates, method="ffill")
     spy = (spy / spy.dropna().iloc[0]).to_numpy()
+    # dominant-regime ribbon (same source as slide 9) sliced to the blend window
+    regime = dataload.to_series(isb["dominant_regime"]); regime.index = pd.to_datetime(regime.index)
+    regime = regime.reindex(dates).ffill()
 
     fig = plt.figure(figsize=(14.0, 3.75))
     gs = fig.add_gridspec(1, 2, width_ratios=[1.35, 1.0], wspace=0.2,
                           left=0.06, right=0.985, top=0.9, bottom=0.13)
 
-    # --- LEFT: wealth curve (PRISM blend vs BTC vs SPY) --------------------
+    # --- LEFT: wealth curve (PRISM blend & books vs BTC vs SPY) -----------
     axw = fig.add_subplot(gs[0])
-    axw.plot(dates, btc, color=style.BTC, lw=1.4, alpha=0.85, label="BTC buy & hold", zorder=2)
-    axw.plot(dates, spy, color=style.SPY, lw=1.4, alpha=0.9, label="SPY buy & hold", zorder=3)
-    axw.plot(dates, blend, color=style.ACCENT, lw=2.4, label="PRISM blend (net + idle cash)", zorder=4)
+    for start, end, name in dataload.regime_spans(regime):
+        axw.axvspan(start, end, color=style.REGIME_COLORS[name], alpha=0.55, lw=0, zorder=0)
+    axw.plot(dates, btc, color=style.BTC, lw=1.3, alpha=0.85, label="BTC buy & hold", zorder=2)
+    axw.plot(dates, spy, color=style.SPY, lw=1.3, alpha=0.9, label="SPY buy & hold", zorder=3)
+    axw.plot(dates, books, color=style.ACCENT_LIGHT, lw=1.8, label="PRISM books", zorder=4)
+    axw.plot(dates, blend, color=style.ACCENT, lw=2.4, label="PRISM blend (net + idle cash)", zorder=5)
     axw.set_yscale("log")
     axw.set_ylabel("Growth of $1 (log)")
-    axw.legend(loc="upper left", frameon=False, fontsize=9.5)
-    axw.grid(True, which="major", color=style.GRID, lw=0.6, zorder=0)
+    axw.legend(loc="upper left", frameon=False, fontsize=8.8)
+    axw.grid(True, which="major", color=style.GRID, lw=0.6, zorder=1)
     for sp in ("top", "right"):
         axw.spines[sp].set_visible(False)
-    for nav, col in ((blend, style.ACCENT), (btc, style.BTC), (spy, style.SPY)):
-        axw.annotate(f"{nav[-1]:.2f}×", (dates[-1], nav[-1]), color=col, fontsize=9.5,
+    for nav, col in ((blend, style.ACCENT), (books, style.ACCENT_LIGHT), (spy, style.SPY), (btc, style.BTC)):
+        axw.annotate(f"{nav[-1]:.2f}×", (dates[-1], nav[-1]), color=col, fontsize=9,
                      fontweight="bold", ha="left", va="center", xytext=(4, 0),
                      textcoords="offset points", annotation_clip=False)
 
@@ -80,7 +88,8 @@ def main() -> None:
                          color=style.INK, xytext=(0, 2 if v >= 0 else -2), textcoords="offset points")
 
     style.save(fig, "f_ml_blend_wealth")
-    print(f"final growth of $1: blend {blend[-1]:.2f}x, BTC {btc[-1]:.2f}x, SPY {spy[-1]:.2f}x")
+    print(f"final growth of $1: blend {blend[-1]:.2f}x, books {books[-1]:.2f}x, "
+          f"BTC {btc[-1]:.2f}x, SPY {spy[-1]:.2f}x")
 
 
 if __name__ == "__main__":
