@@ -708,28 +708,25 @@
   <div class="footer">PRISM · 10</div>
 </section>
 
-<!-- ============================== 11 · STATISTICAL EVIDENCE (predictive stats + bootstrap) -->
+<!-- ============================== 11 · PREDICTIVE STATISTICS -->
 <section class="slide">
   <div class="hdr">
-    <div class="kicker">02 · RESULTS · STATISTICAL EVIDENCE</div>
-    <h1 class="t">Predictive statistics and the bootstrap distribution</h1>
+    <div class="kicker">02 · RESULTS · PREDICTIVE STATISTICS</div>
+    <h1 class="t">Predictive statistics</h1>
     <div class="context">2020 → Jun 2026 · 332 weekly obs · net of $1MM cost · excess of rf · Newey–West t-stats</div>
   </div>
-  <div class="cols" style="align-items:center; gap:0.42in; margin-top:0.16in;">
-    <div class="col" style="flex: 1.3;">
-      <div class="fig" style="height: 3.15in;"><img src="figures/f10_bootstrap.png"></div>
-      <div class="glossary" style="margin-top:0.16in; font-size:9.5pt;"><b>The edge as a distribution:</b> the 95% excess-Sharpe interval's lower bound sits right at zero (P(Sharpe ≤ 0) ≈ 5%); CPCV finds 13 of 15 purged sub-paths profitable — marginal but real, not one path.</div>
+  <div class="cols" style="align-items:center; gap:0.42in; margin-top:0.34in;">
+    <div class="col" style="flex: 1.0;">
+      <div class="fig" style="height: 4.7in;"><img src="figures/f14_quintiles.png"></div>
     </div>
-    <div class="col" style="flex: 1.18;">
-      <table class="statstbl dense">
+    <div class="col" style="flex: 1.22;">
+      <table class="statstbl">
         <tr><th style="width: 34%;">Statistic</th><th style="width: 22%;">Value</th><th>Detail</th></tr>
         <tr><td>Sharpe (ann., weekly, excess of rf)</td><td class="num"><b>0.71</b></td><td>\( t_{NW} \approx +1.8 \) on the mean — marginal, reported as such</td></tr>
-        <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.3%</b></td><td>P(true Sharpe &gt; 1.0) = 16% · adjusts for skew, fat tails, sample length</td></tr>
         <tr><td>Jensen \( \alpha \) vs BTC</td><td class="num"><b>+17.4%/yr</b></td><td>\( t_{NW} = +1.58 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.08 \) · \( R^2 = 0.02 \)</td></tr>
         <tr><td>Jensen \( \alpha \) vs SPY</td><td class="num"><b>+20.1%/yr</b></td><td>\( t_{NW} = +1.60 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.06 \) · \( R^2 = 0.001 \)</td></tr>
-        <tr><td>Q5−Q1 forecast spread</td><td class="num"><b>+1.18%/7d</b></td><td>\( t_{NW} = +2.85 \) (sig., cross-asset) · medians rise monotonically across quintiles</td></tr>
+        <tr><td>Q5−Q1 forecast spread</td><td class="num"><b>+1.18%/7d</b></td><td>\( t_{NW} = +2.85 \) (sig., cross-asset) · medians rise monotonically across quintiles — see chart</td></tr>
         <tr><td>Skew / excess kurtosis</td><td class="num"><b>+6.4 / +70</b></td><td>Strong positive skew, fat-tailed — a few large + weeks dominate; not Gaussian</td></tr>
-        <tr><td>Hit rate (weekly)</td><td class="num"><b>50.0%</b></td><td>Coin-flip on direction — the edge is in magnitude/skew, not frequency</td></tr>
         <tr><td>VaR / CVaR (95%, weekly)</td><td class="num"><b>−4.1% / −5.3%</b></td><td>One week in twenty loses more than 4.1%; those weeks average −5.3%</td></tr>
       </table>
     </div>
@@ -742,12 +739,20 @@
   <div class="hdr">
     <div class="kicker">02 · RESULTS · DIVERSIFICATION</div>
     <h1 class="t">A diversifier: robust across macro regimes</h1>
-    <div class="context">Weekly excess Sharpe by macro regime · ≈ 99.8% idiosyncratic to crypto and equity risk factors</div>
+    <div class="context">Weekly excess Sharpe by macro regime · and the block-bootstrap Sharpe distribution (10,000 resamples) · ≈ 99.8% idiosyncratic</div>
   </div>
-  <div class="fig" style="height: 4.4in;"><img src="figures/f21_conditional_performance.png"></div>
-  <div class="cols" style="margin-top: 0.1in;">
-    <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly excess Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket turns slightly negative (−0.1).</div></div>
-    <div class="col"><div class="glossary" style="display:flex; align-items:center; gap:0.18in;"><div style="font-family:var(--head); font-size:25pt; font-weight:600; color:var(--accent); line-height:1; flex-shrink:0;">99.8%</div><div><b style="color:var(--body);">idiosyncratic.</b> FF5 + momentum betas all insignificant (R² &lt; 1%); the top crypto PCA factor explains just 0.2% of PRISM's return.</div></div></div>
+  <div class="cols" style="align-items:center; gap:0.34in; margin-top:0.14in;">
+    <div class="col" style="flex: 1.35;">
+      <div class="fig" style="height: 3.85in;"><img src="figures/f21_conditional_performance.png"></div>
+    </div>
+    <div class="col" style="flex: 1;">
+      <div class="fig" style="height: 3.85in;"><img src="figures/f10_bootstrap.png"></div>
+    </div>
+  </div>
+  <div class="cols" style="margin-top: 0.14in;">
+    <div class="col"><div class="glossary" style="font-size:9.4pt;"><b>Macro-robust:</b> positive across the equity-volatility, dollar and recession regimes; only the rising-real-yield bucket turns slightly negative (−0.1).</div></div>
+    <div class="col"><div class="glossary" style="font-size:9.4pt;"><b>Real, as a distribution:</b> the 95% excess-Sharpe interval's lower bound sits at zero (P(Sharpe ≤ 0) ≈ 5%); CPCV finds 13 of 15 sub-paths profitable.</div></div>
+    <div class="col"><div class="glossary" style="display:flex; align-items:center; gap:0.14in; font-size:9.4pt;"><div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--accent); line-height:1; flex-shrink:0;">99.8%</div><div><b style="color:var(--body);">idiosyncratic.</b> FF5 + momentum betas insignificant (R² &lt; 1%); top crypto PCA factor explains 0.2%.</div></div></div>
   </div>
   <div class="footer">PRISM · 12</div>
 </section>

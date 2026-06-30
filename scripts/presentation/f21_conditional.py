@@ -87,7 +87,7 @@ def main() -> None:
         group_spans.append((gstart - 0.5, x - 0.5, gi))
 
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=style.FIGSIZE_FULL)
+    fig, ax = plt.subplots(figsize=(10.5, 5.8))   # taller aspect for the slide-12 half-column
     xs = np.arange(len(vals))
     # alternating background bands visually segment the macro-factor groups
     for gx0, gx1, gi in group_spans:
