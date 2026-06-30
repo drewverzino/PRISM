@@ -122,20 +122,29 @@ def main() -> None:
                 "btc_up": round(exsh(r[up]), 3),
                 "btc_down": round(exsh(r[~up]), 3)}
 
-    # regime-shuffle placebo (excess), identical construction to E11
+    # regime-shuffle placebo (excess): shuffle the posterior rows in time, re-route
     rng = np.random.default_rng(0)
     Pp = P.to_numpy().copy(); rng.shuffle(Pp)
     w_plac = pd.Series((Pp * sched).sum(axis=1), index=idx).shift(1).fillna(0.5).clip(0, 1)
     blend_plac = apply_blend(r_ml, r_books, w_plac).reindex(idx)
-    delta = exsh(blend) - float(sharpe(blend))   # excess - rf0 shift for the blend
-    NOISE_RF0 = 0.30                              # E2 noise-overlay (rf=0); shift to excess
+
+    # noise overlay (excess): replace the ML sleeve with ZERO-MEAN noise of matched vol
+    # (demean to strip the edge, then time-shuffle to destroy timing), routed by the same
+    # schedule. Tests the sizing-artefact hypothesis: does ANY uncorrelated low-vol stream
+    # lift the blend, or specifically the sleeve's signal?
+    rng_n = np.random.default_rng(7)
+    r_ml_dm = r_ml.fillna(0.0) - r_ml.mean()
+    r_noise = pd.Series(rng_n.permutation(r_ml_dm.to_numpy()), index=idx)
+    blend_noise = apply_blend(r_noise, r_books, w_regime).reindex(idx)
+    print(f"controls (excess): shuffle {exsh(blend_plac):.3f}, noise {exsh(blend_noise):.3f} "
+          f"(rf=0 ref: shuffle {sharpe(blend_plac):.3f}, noise {sharpe(blend_noise):.3f})")
 
     bars = {
         "basis": (f"OOS {len(idx)} trading days ({idx.min().date()} to {idx.max().date()}), net of empirical "
                   "size-aware cost @ $25k, nested walk-forward; EXCESS of 3M risk-free rate. Reproduces E11."),
         "series": {"books": by_regime(r_books), "ml_sleeve": by_regime(r_ml), "regime_blend": by_regime(blend)},
         "controls": {"ml_books_corr": 0.02,
-                     "noise_overlay_blend_sharpe": round(NOISE_RF0 + delta, 3),
+                     "noise_overlay_blend_sharpe": round(exsh(blend_noise), 3),
                      "regime_shuffle_placebo_blend_sharpe": round(exsh(blend_plac), 3)},
         "regime_schedule": {"trending": W_TREND, "choppy": W_CHOP, "stress": W_STRESS},
         "provenance": "scripts/presentation/gen_ml_blend_wealth.py (E11; EXCESS-of-rf Sharpe)",

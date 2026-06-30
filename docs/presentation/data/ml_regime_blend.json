@@ -19,7 +19,7 @@
   },
   "controls": {
     "ml_books_corr": 0.02,
-    "noise_overlay_blend_sharpe": 0.103,
+    "noise_overlay_blend_sharpe": 0.336,
     "regime_shuffle_placebo_blend_sharpe": 0.675
   },
   "regime_schedule": {
