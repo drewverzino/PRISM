@@ -266,6 +266,7 @@
   /* slide 22 predictive-stats table: 8 rows beside a fixed figure — compact rows
      so the last row clears the bottom padding. */
   .statstbl td, .statstbl th { padding-top: 0.066in; padding-bottom: 0.066in; }
+  .statstbl.dense td, .statstbl.dense th { padding-top: 0.058in; padding-bottom: 0.058in; font-size: 9.6pt; }
   /* slide 10 WFCV fold table: enlarged + roomy rows to fill the column beside the figure */
   .wfcvtbl td, .wfcvtbl th { padding: 0.175in 0.1in; font-size: 10pt; }
 
@@ -707,11 +708,36 @@
   <div class="footer">PRISM · 10</div>
 </section>
 
-<!-- ===================================================== 15 · ALPHA STATS -->
+<!-- ============================== 11 · STATISTICAL EVIDENCE (predictive stats + bootstrap) -->
+<section class="slide">
+  <div class="hdr">
+    <div class="kicker">02 · RESULTS · STATISTICAL EVIDENCE</div>
+    <h1 class="t">Predictive statistics and the bootstrap distribution</h1>
+    <div class="context">2020 → Jun 2026 · 332 weekly obs · net of $1MM cost · excess of rf · Newey–West t-stats</div>
+  </div>
+  <div class="cols" style="align-items:center; gap:0.42in; margin-top:0.16in;">
+    <div class="col" style="flex: 1.3;">
+      <div class="fig" style="height: 3.15in;"><img src="figures/f10_bootstrap.png"></div>
+      <div class="glossary" style="margin-top:0.16in; font-size:9.5pt;"><b>The edge as a distribution:</b> the 95% excess-Sharpe interval's lower bound sits right at zero (P(Sharpe ≤ 0) ≈ 5%); CPCV finds 13 of 15 purged sub-paths profitable — marginal but real, not one path.</div>
+    </div>
+    <div class="col" style="flex: 1.18;">
+      <table class="statstbl dense">
+        <tr><th style="width: 34%;">Statistic</th><th style="width: 22%;">Value</th><th>Detail</th></tr>
+        <tr><td>Sharpe (ann., weekly, excess of rf)</td><td class="num"><b>0.71</b></td><td>\( t_{NW} \approx +1.8 \) on the mean — marginal, reported as such</td></tr>
+        <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.3%</b></td><td>P(true Sharpe &gt; 1.0) = 16% · adjusts for skew, fat tails, sample length</td></tr>
+        <tr><td>Jensen \( \alpha \) vs BTC</td><td class="num"><b>+17.4%/yr</b></td><td>\( t_{NW} = +1.58 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.08 \) · \( R^2 = 0.02 \)</td></tr>
+        <tr><td>Jensen \( \alpha \) vs SPY</td><td class="num"><b>+20.1%/yr</b></td><td>\( t_{NW} = +1.60 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.06 \) · \( R^2 = 0.001 \)</td></tr>
+        <tr><td>Q5−Q1 forecast spread</td><td class="num"><b>+1.18%/7d</b></td><td>\( t_{NW} = +2.85 \) (sig., cross-asset) · medians rise monotonically across quintiles</td></tr>
+        <tr><td>Skew / excess kurtosis</td><td class="num"><b>+6.4 / +70</b></td><td>Strong positive skew, fat-tailed — a few large + weeks dominate; not Gaussian</td></tr>
+        <tr><td>Hit rate (weekly)</td><td class="num"><b>50.0%</b></td><td>Coin-flip on direction — the edge is in magnitude/skew, not frequency</td></tr>
+        <tr><td>VaR / CVaR (95%, weekly)</td><td class="num"><b>−4.1% / −5.3%</b></td><td>One week in twenty loses more than 4.1%; those weeks average −5.3%</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="footer">PRISM · 11</div>
+</section>
 
-<!-- ===================================================== 16 · SIGNAL STATS -->
-<!-- ================================================= TURNOVER & COST -->
-
+<!-- ============================== 12 · DIVERSIFICATION (macro-conditional) -->
 <section class="slide">
   <div class="hdr">
     <div class="kicker">02 · RESULTS · DIVERSIFICATION</div>
@@ -723,7 +749,7 @@
     <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly excess Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket turns slightly negative (−0.1).</div></div>
     <div class="col"><div class="glossary" style="display:flex; align-items:center; gap:0.18in;"><div style="font-family:var(--head); font-size:25pt; font-weight:600; color:var(--accent); line-height:1; flex-shrink:0;">99.8%</div><div><b style="color:var(--body);">idiosyncratic.</b> FF5 + momentum betas all insignificant (R² &lt; 1%); the top crypto PCA factor explains just 0.2% of PRISM's return.</div></div></div>
   </div>
-  <div class="footer">PRISM · 11</div>
+  <div class="footer">PRISM · 12</div>
 </section>
 <!-- ================================================= 17b · STABILITY -->
 
@@ -771,7 +797,7 @@
       <div class="mathnote">\(\pi_t\) = HMM posterior over (trend, chop, stress), lagged. Schedule <b>fixed, not optimised</b> — concentrate in trend, defer to the books in stress.</div>
     </div>
   </div>
-  <div class="footer">PRISM · 12</div>
+  <div class="footer">PRISM · 13</div>
 </section>
 <section class="slide">
   <div class="hdr">
@@ -797,7 +823,7 @@
       <div class="body" style="font-size:8.8pt; line-height:1.34; margin-top:0.03in;">One OOS path; doesn't beat a naive fixed blend on Sharpe. Not fold-consistent, not holdout-ready — the forward test settles it.</div>
     </div></div>
   </div>
-  <div class="footer">PRISM · 13</div>
+  <div class="footer">PRISM · 14</div>
 </section>
 <section class="slide roomy-rows">
   <div class="hdr">
@@ -824,7 +850,7 @@
     </div>
   </div>
   <div style="margin-top: 0.5in; text-align: center; font-size: 12pt; color: var(--muted);"><b>Drew Verzino · drew.verzino@gmail.com</b></div>
-  <div class="footer">PRISM · 14</div>
+  <div class="footer">PRISM · 15</div>
 </section>
 <!-- =============================================== 19 · PLATFORM + CLOSE -->
 <!-- ========================================================== 20 · APPENDIX -->
@@ -835,7 +861,7 @@
     <div style="font-size: 14pt; color: var(--ice); margin-top: 0.3in;">
       The documented research record<br>The three books in full · predictive statistics<br>Bootstrap distribution · references</div>
   </div>
-  <div class="footer">PRISM · 15</div>
+  <div class="footer">PRISM · 16</div>
 </section>
 <!-- ================================================ 12 · RESEARCH PROCESS -->
 
@@ -869,7 +895,7 @@
     <tr><td>Credit spread</td><td>HY OAS composite, inverted — 0.05 tilt</td><td>Tightening credit = risk-on tailwind (S32 macro tilt)</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> TSMOM-slow 63d (overlaps cycle), XSMOM 21d (correlation, no IC).</div>
-  <div class="footer">PRISM · 16</div>
+  <div class="footer">PRISM · 17</div>
 </section>
 <!-- ============================================== 26 · A6 CONTRARIAN BOOK -->
 <section class="slide">
@@ -890,7 +916,7 @@
     <tr><td>Put/call OI</td><td>\( z(\text{put OI} / \text{call OI}) \) — BTC/ETH</td><td>Put-heavy open interest = hedged panic · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> Fear &amp; Greed (IC −0.11), OI percentile (anti-predictive in bulls), variance ratio (suspicious-IC).</div>
-  <div class="footer">PRISM · 17</div>
+  <div class="footer">PRISM · 18</div>
 </section>
 <!-- =================================================== 27 · A7 CARRY BOOK -->
 <section class="slide">
@@ -909,45 +935,11 @@
     <tr><td>IV term structure</td><td>\( -z(\text{near IV} - \text{far IV}) \) — BTC/ETH</td><td>Inverted vol curves mark stress · wired, awaiting options-chain history</td></tr>
   </table>
   <div class="glossary"><b>Killed by the gates:</b> absolute funding carry (IC −0.04, redundant), OI-carry (anti-predictive), CME basis (negative IC).</div>
-  <div class="footer">PRISM · 18</div>
-</section>
-<!-- ===================================== APPENDIX (moved: move-18-statistics) -->
-<section class="slide">
-  <div class="hdr">
-    <div class="kicker">APPENDIX · PREDICTIVE STATISTICS</div>
-    <h1 class="t">Predictive statistics</h1>
-    <div class="context">2020 → Jun 2026 · 332 weekly obs · net of $1MM cost · Newey–West t-stats</div>
-  </div>
-  <div class="cols">
-    <div class="col" style="flex: 0.85;">
-      <div class="fig" style="height: 4.5in;"><img src="figures/f14_quintiles.png"></div>
-    </div>
-    <div class="col" style="flex: 1.3;">
-      <table class="statstbl">
-        <tr><th style="width: 34%;">Statistic</th><th style="width: 22%;">Value</th><th>Detail</th></tr>
-        <tr><td>Sharpe (ann., weekly, excess of rf)</td><td class="num"><b>0.71</b></td><td>\( t_{NW} \approx +1.8 \) on the mean — marginal, reported as such</td></tr>
-        <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.3%</b></td><td>P(true Sharpe &gt; 1.0) = 16% · adjusts for skew, fat tails, sample length</td></tr>
-        <tr><td>Jensen \( \alpha \) vs BTC</td><td class="num"><b>+17.4%/yr</b></td><td>\( t_{NW} = +1.58 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.08 \) · \( R^2 = 0.02 \)</td></tr>
-        <tr><td>Jensen \( \alpha \) vs SPY</td><td class="num"><b>+20.1%/yr</b></td><td>\( t_{NW} = +1.60 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.06 \) · \( R^2 = 0.001 \)</td></tr>
-        <tr><td>Q5−Q1 forecast spread</td><td class="num"><b>+1.18%/7d</b></td><td>\( t_{NW} = +2.85 \) (sig., cross-asset) · medians rise monotonically across quintiles — see chart</td></tr>
-        <tr><td>Skew / excess kurtosis</td><td class="num"><b>+6.4 / +70</b></td><td>Strong positive skew, fat-tailed — a few large + weeks dominate; not Gaussian</td></tr>
-        <tr><td>Hit rate (weekly)</td><td class="num"><b>50.0%</b></td><td>Coin-flip on direction — the edge is in magnitude/skew, not frequency; nowhere near the overfit zone</td></tr>
-        <tr><td>VaR / CVaR (95%, weekly)</td><td class="num"><b>−4.1% / −5.3%</b></td><td>One week in twenty loses more than 4.1%; those weeks average −5.3%</td></tr>
-      </table>
-    </div>
-  </div>
   <div class="footer">PRISM · 19</div>
 </section>
-<section class="slide">
-  <div class="hdr">
-    <div class="kicker">APPENDIX · BOOTSTRAP</div>
-    <h1 class="t">Block-bootstrap Sharpe distribution</h1>
-    <div class="context">10,000 block-bootstrap resamples · excess of rf · the 95% interval's lower bound sits at the zero line</div>
-  </div>
-  <div class="fig" style="height: 4.5in;"><img src="figures/f10_bootstrap.png"></div>
-  <div class="glossary"><b>The edge as a distribution:</b> on an excess-of-rf basis the 95% Sharpe interval's lower bound sits right at zero (P(Sharpe ≤ 0) ≈ 5%), and CPCV finds 13 of 15 purged sub-paths profitable — a marginal but real distribution, not one path.</div>
-  <div class="footer">PRISM · 20</div>
-</section>
+<!-- ===================================== APPENDIX (moved: move-18-statistics) -->
+<!-- (predictive statistics moved to slide 11 · statistical evidence) -->
+<!-- (bootstrap distribution merged into slide 11 · statistical evidence) -->
 <!-- ===================================== APPENDIX (moved: move-24-factor) -->
 <!-- ============================== APPENDIX · FACTOR DECOMPOSITION (moved) -->
 
@@ -1006,7 +998,7 @@
     <div class="ref">Newey, W. K., &amp; West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. <i>Econometrica, 55</i>(3), 703–708. https://doi.org/10.2307/1913610</div>
     <div class="ref">Politis, D. N., &amp; Romano, J. P. (1994). The stationary bootstrap. <i>Journal of the American Statistical Association, 89</i>(428), 1303–1313. https://doi.org/10.1080/01621459.1994.10476870</div>
   </div>
-  <div class="footer">PRISM · 21</div>
+  <div class="footer">PRISM · 20</div>
 </section>
 <!-- =============================================== APPENDIX A9 · RESEARCH PROGRAM -->
 
