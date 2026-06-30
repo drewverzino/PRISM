@@ -49,7 +49,7 @@ def main() -> None:
         axw.axvspan(start, end, color=style.REGIME_COLORS[name], alpha=0.55, lw=0, zorder=0)
     axw.plot(dates, btc, color=style.BTC, lw=1.3, alpha=0.85, label="BTC buy & hold", zorder=2)
     axw.plot(dates, spy, color=style.SPY, lw=1.3, alpha=0.9, label="SPY buy & hold", zorder=3)
-    axw.plot(dates, books, color=style.ACCENT_LIGHT, lw=1.8, label="PRISM books", zorder=4)
+    axw.plot(dates, books, color=style.ACCENT_LIGHT, lw=1.8, label="PRISM books (net + idle cash)", zorder=4)
     axw.plot(dates, blend, color=style.ACCENT, lw=2.4, label="PRISM blend (net + idle cash)", zorder=5)
     axw.set_yscale("log")
     axw.set_ylabel("Growth of $1 (log)")
