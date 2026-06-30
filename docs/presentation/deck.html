@@ -631,14 +631,14 @@
     <h1 class="t">The optimization layer: trade only when it pays</h1>
     <div class="context">Event-driven rebalancing holds turnover — and therefore cost — down · net of $1MM cost</div>
   </div>
-  <div class="cols">
-    <div class="col" style="flex: 1.7;">
-      <div class="fig" style="height: 4.7in;"><img src="figures/f25_turnover.png"></div>
+  <div class="cols" style="gap: 0.3in;">
+    <div class="col" style="flex: 2.7;">
+      <div class="fig" style="height: 5.15in;"><img src="figures/f25_turnover.png"></div>
     </div>
-    <div class="col" style="display: flex; flex-direction: column; justify-content: center;">
-      <div class="accent-row"><b>Trade on events, not the calendar</b><br><span>Weekly cadence, gated by a CUSUM no-trade band — the book rebalances only when the signal has moved enough to cover the cost of trading.</span></div>
-      <div class="accent-row" style="margin-top:0.16in;"><b>The resulting turnover</b><br><span>≈ 15× one-way per year, ~24-day average hold.</span></div>
-      <div class="accent-row" style="margin-top:0.16in; border-left-color: var(--pos);"><b>Lighter exactly when it should be</b><br><span>Turnover falls to ~25% of book in stress versus ~57% in trends — the band tightens its grip as markets dislocate, so the book de-risks by <i>holding</i>, not churning into the chaos.</span></div>
+    <div class="col" style="flex: 1; display: flex; flex-direction: column; justify-content: center;">
+      <div class="accent-row"><b>Trade on events, not the calendar</b><br><span style="font-size:9.4pt;">Weekly cadence gated by a CUSUM no-trade band — rebalance only when the signal clears the cost of trading.</span></div>
+      <div class="accent-row" style="margin-top:0.14in;"><b>Resulting turnover</b><br><span style="font-size:9.4pt;">≈ 15× one-way per year · ~24-day hold.</span></div>
+      <div class="accent-row" style="margin-top:0.14in; border-left-color: var(--pos);"><b>Lighter when it should be</b><br><span style="font-size:9.4pt;">~25% of book in stress vs ~57% in trends — it de-risks by <i>holding</i>, not churning into the chaos.</span></div>
     </div>
   </div>
   <div class="footer">PRISM · 8</div>
@@ -650,31 +650,31 @@
     <h1 class="t">Headline results: a beta-neutral diversifier</h1>
     <div class="context">18 assets · 2020–2026 · 332 weekly obs · net of $1MM cost · daily NAV vs BTC &amp; S&amp;P buy-and-hold</div>
   </div>
-  <div class="cols" style="align-items: center; margin-top: 0.78in; gap: 0.42in;">
-    <div class="col" style="flex: 1.05; display: flex; flex-direction: column; justify-content: center; gap: 0.6in;">
-      <div style="display:flex; align-items:center; gap:0.2in;">
-        <div style="font-family:var(--head); font-size:37pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.68in; flex-shrink:0; white-space:nowrap;">≈ 0</div>
+  <div class="cols" style="align-items: center; margin-top: 0.5in; gap: 0.34in;">
+    <div class="col" style="flex: 0.82; display: flex; flex-direction: column; justify-content: center; gap: 0.42in;">
+      <div style="display:flex; align-items:center; gap:0.16in;">
+        <div style="font-family:var(--head); font-size:29pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.28in; flex-shrink:0; white-space:nowrap;">≈ 0</div>
         <div>
-          <div style="font-size:12pt; font-weight:700; color:var(--ink); line-height:1.22;">Beta to bitcoin &amp; equities</div>
-          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">|β| &lt; 0.1 across folds — diversification, not market exposure.</div>
+          <div style="font-size:11pt; font-weight:700; color:var(--ink); line-height:1.2;">Beta to bitcoin &amp; equities</div>
+          <div style="font-size:9.3pt; color:var(--muted); line-height:1.36; margin-top:0.04in;">|β| &lt; 0.1 across folds — diversification, not exposure.</div>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:0.2in;">
-        <div style="font-family:var(--head); font-size:37pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.68in; flex-shrink:0; white-space:nowrap;">−25%</div>
+      <div style="display:flex; align-items:center; gap:0.16in;">
+        <div style="font-family:var(--head); font-size:29pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.28in; flex-shrink:0; white-space:nowrap;">−25%</div>
         <div>
-          <div style="font-size:12pt; font-weight:700; color:var(--ink); line-height:1.22;">Maximum drawdown</div>
-          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">A third of bitcoin's, realized <i>through</i> the −77% bear.</div>
+          <div style="font-size:11pt; font-weight:700; color:var(--ink); line-height:1.2;">Maximum drawdown</div>
+          <div style="font-size:9.3pt; color:var(--muted); line-height:1.36; margin-top:0.04in;">A third of bitcoin's, <i>through</i> the −77% bear.</div>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:0.2in;">
-        <div style="font-family:var(--head); font-size:37pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.68in; flex-shrink:0; white-space:nowrap;">0.71</div>
+      <div style="display:flex; align-items:center; gap:0.16in;">
+        <div style="font-family:var(--head); font-size:29pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.28in; flex-shrink:0; white-space:nowrap;">0.71</div>
         <div>
-          <div style="font-size:12pt; font-weight:700; color:var(--ink); line-height:1.22;">Sharpe — excess of risk-free</div>
-          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">In line with BTC 0.75 and S&amp;P 500 0.68 (same basis) — the value is the character, not the ratio.</div>
+          <div style="font-size:11pt; font-weight:700; color:var(--ink); line-height:1.2;">Sharpe — excess of risk-free</div>
+          <div style="font-size:9.3pt; color:var(--muted); line-height:1.36; margin-top:0.04in;">In line with BTC 0.75, S&amp;P 0.68 — character, not the ratio.</div>
         </div>
       </div>
     </div>
-    <div class="col" style="flex: 1.5; display:flex; align-items:center;">
+    <div class="col" style="flex: 1.85; display:flex; align-items:center;">
       <div class="fig" style="width:100%;"><img src="figures/f01_equity_curve.png" style="width:100%; height:auto;"></div>
     </div>
   </div>
@@ -779,22 +779,22 @@
     <h1 class="t">A learned layer as a near-orthogonal, regime-routed diversifier</h1>
     <div class="context">Left: growth of $1 (net of cost, idle-cash yield) — PRISM blend and books vs BTC and SPY, regime-shaded. Right: net OOS excess Sharpe by regime — the blend gives up a little raw return for much lower vol (higher Sharpe) and cuts the bear drag</div>
   </div>
-  <div class="fig" style="height: 2.85in;"><img src="figures/f_ml_blend_wealth.png"></div>
-  <div class="cols" style="margin-top: 0.16in;">
-    <div class="col"><div class="card" style="padding:0.15in 0.22in; justify-content:flex-start;">
-      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">ρ ≈ 0.02</div>
-      <b style="display:block; margin-top:0.08in; font-size:11pt;">Genuinely orthogonal</b>
-      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">Near-zero correlation to the books — blending it in cuts portfolio volatility roughly in half. It clears a regime-shuffle placebo (0.68) and collapses under a zero-mean noise overlay (0.34): signal, not a sizing artefact.</div>
+  <div class="fig" style="height: 3.45in;"><img src="figures/f_ml_blend_wealth.png"></div>
+  <div class="cols" style="margin-top: 0.13in;">
+    <div class="col"><div class="card" style="padding:0.11in 0.2in; justify-content:flex-start;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--accent); line-height:1;">ρ ≈ 0.02</div>
+      <b style="display:block; margin-top:0.05in; font-size:10.5pt;">Genuinely orthogonal</b>
+      <div class="body" style="font-size:8.8pt; line-height:1.34; margin-top:0.03in;">Near-zero correlation — blending halves portfolio vol. Clears a regime-shuffle placebo (0.68), collapses under zero-mean noise (0.34): signal, not artefact.</div>
     </div></div>
-    <div class="col"><div class="card" style="padding:0.15in 0.22in; justify-content:flex-start;">
-      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">−0.74 → −0.17 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">down-trend</span></div>
-      <b style="display:block; margin-top:0.08in; font-size:11pt;">Regime routing cuts the bear drag</b>
-      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">The sleeve is fair-weather — up-trend 1.28, down-trend −0.74. Routing its weight by the HMM posterior lifts the down-trend to −0.17 and the blend to 0.81 overall, versus 0.63 for the books alone.</div>
+    <div class="col"><div class="card" style="padding:0.11in 0.2in; justify-content:flex-start;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--accent); line-height:1;">−0.74 → −0.17 <span style="font-family:var(--body); font-size:9pt; color:var(--muted); font-weight:600;">down-trend</span></div>
+      <b style="display:block; margin-top:0.05in; font-size:10.5pt;">Regime routing cuts the bear drag</b>
+      <div class="body" style="font-size:8.8pt; line-height:1.34; margin-top:0.03in;">Fair-weather sleeve (up 1.28, down −0.74). Routing lifts the down-trend to −0.17 and the blend to 0.81 overall, vs 0.63 for books.</div>
     </div></div>
-    <div class="col"><div class="card amber" style="padding:0.15in 0.22in; justify-content:flex-start;">
-      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--amber); line-height:1;">3 / 5 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">folds positive</span></div>
-      <b style="display:block; margin-top:0.08in; font-size:11pt;">What this is not</b>
-      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">One OOS path. The regime routing doesn't beat a naive fixed blend on headline Sharpe — its edge is the bear-drag fix alone. Not fold-consistent, not holdout-ready; the forward test settles the magnitude.</div>
+    <div class="col"><div class="card amber" style="padding:0.11in 0.2in; justify-content:flex-start;">
+      <div style="font-family:var(--head); font-size:21pt; font-weight:600; color:var(--amber); line-height:1;">3 / 5 <span style="font-family:var(--body); font-size:9pt; color:var(--muted); font-weight:600;">folds positive</span></div>
+      <b style="display:block; margin-top:0.05in; font-size:10.5pt;">What this is not</b>
+      <div class="body" style="font-size:8.8pt; line-height:1.34; margin-top:0.03in;">One OOS path; doesn't beat a naive fixed blend on Sharpe. Not fold-consistent, not holdout-ready — the forward test settles it.</div>
     </div></div>
   </div>
   <div class="footer">PRISM · 13</div>
