@@ -51,7 +51,8 @@ def main() -> None:
     style.apply_style()
     isb = dataload.load("is_backtest")
     wlog = pd.Series(isb["weekly_returns"]); wlog.index = pd.to_datetime(wlog.index)
-    weekly = np.expm1(wlog.sort_index())          # simple weekly returns ($1MM)
+    # EXCESS of the risk-free rate (deck convention)
+    weekly = dataload.excess(np.expm1(wlog.sort_index()), 52)   # simple weekly, minus rf
     widx = weekly.index
     overall = _ann_sharpe(weekly)
 
@@ -104,7 +105,7 @@ def main() -> None:
             ax.annotate(f"{v:.2f}\n(n={n})", (i, v), ha="center", va="bottom" if v >= 0 else "top",
                         fontsize=7.5, color=style.INK, xytext=(0, 2 if v >= 0 else -2), textcoords="offset points")
     ax.set_xticks(xs); ax.set_xticklabels(labels, fontsize=8.5)
-    ax.set_ylabel("Annualised Sharpe (weekly)")
+    ax.set_ylabel("Annualised excess Sharpe (weekly)")
     # group headers
     gi_x = 0
     for gname, _, buckets in groups:

@@ -37,11 +37,12 @@ def main() -> None:
     isb = dataload.load("is_backtest")
     gates = dataload.load("validation_gates")
 
-    # arithmetic (simple) weekly returns — deck convention (2026-06-25)
-    weekly = np.expm1(dataload.to_series(isb["weekly_returns"]).dropna().values)
+    # arithmetic (simple) weekly returns, EXCESS of the risk-free rate (deck convention)
+    weekly_simple = np.expm1(dataload.to_series(isb["weekly_returns"]))
+    weekly = dataload.excess(weekly_simple, 52).values
     sharpes = block_bootstrap_sharpes(weekly, N_REPS, BLOCK, SEED)
     lo, hi = np.percentile(sharpes, [2.5, 97.5])
-    point = isb["metrics"]["sharpe_weekly_ann"]
+    point = dataload.excess_sharpe(weekly_simple, 52)
 
     ref = gates["bootstrap"]
     print(f"local CI [{lo:.3f}, {hi:.3f}]  vs  dump CI "
@@ -61,7 +62,7 @@ def main() -> None:
             color=style.ACCENT, ha="right")
     ax.text(hi, ymax * 0.84, f"  97.5% = {hi:.2f}", fontsize=11.5, color=style.ACCENT)
     ax.text(0, ymax * 0.70, " Zero", fontsize=11, color=style.NEG)
-    ax.set_xlabel("Annualized Sharpe (weekly returns, block bootstrap)")
+    ax.set_xlabel("Annualized excess Sharpe (weekly returns, block bootstrap)")
     ax.set_ylabel("Bootstrap frequency")
 
     below_zero = float((sharpes <= 0).mean())

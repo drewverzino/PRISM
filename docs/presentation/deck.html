@@ -585,23 +585,23 @@
       <div style="display:flex; align-items:stretch; gap:0.09in; margin-top:0.14in;">
         <div style="flex:1; border:1px solid var(--grid); border-radius:10px; padding:0.14in 0.05in; text-align:center;">
           <div style="font-size:8.5pt; font-weight:700; color:var(--muted);">$100K</div>
-          <div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--accent); line-height:1.05; margin:0.05in 0;">0.89</div>
+          <div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--accent); line-height:1.05; margin:0.05in 0;">0.80</div>
           <div style="font-size:7.6pt; color:var(--muted); line-height:1.28;">net Sharpe<br>η ≈ 0.18</div>
         </div>
         <div style="display:flex; align-items:center; color:var(--muted); font-size:15pt; font-weight:300;">›</div>
         <div style="flex:1; border:1.5px solid var(--accent); background:#E7F0EC; border-radius:10px; padding:0.14in 0.05in; text-align:center;">
           <div style="font-size:8.5pt; font-weight:700; color:var(--accent);">$1MM · headline</div>
-          <div style="font-family:var(--head); font-size:22pt; font-weight:700; color:var(--accent); line-height:1.05; margin:0.05in 0;">0.80</div>
+          <div style="font-family:var(--head); font-size:22pt; font-weight:700; color:var(--accent); line-height:1.05; margin:0.05in 0;">0.71</div>
           <div style="font-size:7.6pt; color:var(--muted); line-height:1.28;">net Sharpe<br>η ≈ 0.57</div>
         </div>
         <div style="display:flex; align-items:center; color:var(--muted); font-size:15pt; font-weight:300;">›</div>
         <div style="flex:1; border:1px solid var(--grid); border-radius:10px; padding:0.14in 0.05in; text-align:center;">
           <div style="font-size:8.5pt; font-weight:700; color:var(--muted);">$10MM</div>
-          <div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--neg); line-height:1.05; margin:0.05in 0;">0.59</div>
+          <div style="font-family:var(--head); font-size:22pt; font-weight:600; color:var(--neg); line-height:1.05; margin:0.05in 0;">0.50</div>
           <div style="font-size:7.6pt; color:var(--muted); line-height:1.28;">net Sharpe<br>η ≈ 2.3</div>
         </div>
       </div>
-      <div style="margin-top:0.14in; font-size:9pt; color:var(--muted); line-height:1.45;">Gross (frictionless) <b style="color:var(--body);">1.03</b> · impact ∝ √(order/ADV), so effective η climbs with size. Below ~$100K, fee + ½-spread only.</div>
+      <div style="margin-top:0.14in; font-size:9pt; color:var(--muted); line-height:1.45;">Gross (frictionless) <b style="color:var(--body);">0.94</b> · impact ∝ √(order/ADV), so effective η climbs with size. Below ~$100K, fee + ½-spread only.</div>
     </div>
     <div class="col" style="flex: 1.08; display: flex; flex-direction: column; justify-content: center;">
       <div class="subkick">Where the cost comes from — only impact scales</div>
@@ -618,7 +618,7 @@
       <div style="display:flex; height:0.26in; border-radius:6px; overflow:hidden; width:100%;">
         <div style="background:var(--muted); flex:3;"></div><div style="background:#BDB7AB; flex:2;"></div><div style="background:var(--accent); flex:7;"></div>
       </div>
-      <div style="margin-top:0.18in; font-size:9.3pt; color:var(--muted); line-height:1.46;">Fee and ½-spread are fixed; only the √-impact term grows with size. At the $10–25K account this runs on it's sub-basis-point, so net keeps most of the gross 1.03 — the $1MM headline is the <b style="color:var(--body);">conservative</b> basis.</div>
+      <div style="margin-top:0.18in; font-size:9.3pt; color:var(--muted); line-height:1.46;">Fee and ½-spread are fixed; only the √-impact term grows with size. At the $10–25K account this runs on it's sub-basis-point, so net keeps most of the gross 0.94 — the $1MM headline is the <b style="color:var(--body);">conservative</b> basis.</div>
       <div class="rulebar" style="margin-top:0.16in; font-size:10.3pt;"><b>So the only lever on cost is turnover →</b> the optimization layer, next.</div>
     </div>
   </div>
@@ -667,10 +667,10 @@
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:0.2in;">
-        <div style="font-family:var(--head); font-size:37pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.68in; flex-shrink:0; white-space:nowrap;">0.80<span style="font-size:0.56em; color:var(--muted); font-weight:600;"> / 0.88</span></div>
+        <div style="font-family:var(--head); font-size:37pt; font-weight:600; color:var(--accent); line-height:1; min-width:1.68in; flex-shrink:0; white-space:nowrap;">0.71</div>
         <div>
-          <div style="font-size:12pt; font-weight:700; color:var(--ink); line-height:1.22;">Sharpe — strategy / total-economic</div>
-          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">Ties BTC 0.82 and S&amp;P 500 0.85 — the value is the character, not the ratio.</div>
+          <div style="font-size:12pt; font-weight:700; color:var(--ink); line-height:1.22;">Sharpe — excess of risk-free</div>
+          <div style="font-size:10.5pt; color:var(--muted); line-height:1.42; margin-top:0.05in;">In line with BTC 0.75 and S&amp;P 500 0.68 (same basis) — the value is the character, not the ratio.</div>
         </div>
       </div>
     </div>
@@ -687,7 +687,7 @@
   <div class="hdr">
     <div class="kicker">02 · RESULTS · OUT-OF-SAMPLE EVIDENCE</div>
     <h1 class="t">Out-of-sample walk-forward: four of five annual folds positive</h1>
-    <div class="context">Train on the past, trade next year blind · 18 assets · net of $1MM cost · 4 of 5 OOS folds positive (mean 0.66)</div>
+    <div class="context">Train on the past, trade next year blind · 18 assets · net of $1MM cost · 4 of 5 OOS folds positive (mean 0.43, excess of rf)</div>
   </div>
   <div class="cols" style="align-items: center; margin-top: 0.32in; gap: 0.45in;">
     <div class="col" style="flex: 1.18; display:flex; align-items:center;">
@@ -696,8 +696,8 @@
     <div class="col" style="flex: 1.3;">
       <table class="wfcvtbl">
         <tr><th style="width: 20%;"></th><th class="num">2022</th><th class="num">2023</th><th class="num">2024</th><th class="num">2025</th><th class="num">2026 H1*</th></tr>
-        <tr><td><b>OOS Sharpe</b></td><td class="num"><b>+0.92</b></td><td class="num"><b>+0.78</b></td><td class="num"><b>+0.85</b></td><td class="num"><b>+0.80</b></td><td class="num"><b>−0.05</b></td></tr>
-        <tr><td>BTC B&amp;H Sharpe</td><td class="num">−1.51</td><td class="num">+1.85</td><td class="num">+1.83</td><td class="num">−0.03</td><td class="num">−1.50</td></tr>
+        <tr><td><b>OOS Sharpe</b></td><td class="num"><b>+0.83</b></td><td class="num"><b>+0.49</b></td><td class="num"><b>+0.58</b></td><td class="num"><b>+0.53</b></td><td class="num"><b>−0.31</b></td></tr>
+        <tr><td>BTC B&amp;H Sharpe</td><td class="num">−1.72</td><td class="num">+1.93</td><td class="num">+1.71</td><td class="num">−0.10</td><td class="num">−1.34</td></tr>
         <tr><td>OOS CAGR</td><td class="num">+14.4%</td><td class="num">+11.2%</td><td class="num">+13.5%</td><td class="num">+10.8%</td><td class="num">−2.6%</td></tr>
         <tr><td>Max drawdown</td><td class="num">−12.0%</td><td class="num">−15.8%</td><td class="num">−16.4%</td><td class="num">−10.6%</td><td class="num">−5.9%</td></tr>
         <tr><td>Jensen α (BTC / SPY)</td><td class="num">+20 / +14</td><td class="num">+7 / +8</td><td class="num">+7 / +13</td><td class="num">+7 / +7</td><td class="num">−11 / −7</td></tr>
@@ -715,12 +715,12 @@
 <section class="slide">
   <div class="hdr">
     <div class="kicker">02 · RESULTS · DIVERSIFICATION</div>
-    <h1 class="t">A diversifier: positive across macro regimes</h1>
-    <div class="context">Weekly Sharpe by macro regime · ≈ 99.8% idiosyncratic to crypto and equity risk factors</div>
+    <h1 class="t">A diversifier: robust across macro regimes</h1>
+    <div class="context">Weekly excess Sharpe by macro regime · ≈ 99.8% idiosyncratic to crypto and equity risk factors</div>
   </div>
   <div class="fig" style="height: 4.4in;"><img src="figures/f21_conditional_performance.png"></div>
   <div class="cols" style="margin-top: 0.1in;">
-    <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket is flat (≈ 0).</div></div>
+    <div class="col"><div class="glossary"><b>Macro-robust:</b> weekly excess Sharpe positive across the equity-volatility, dollar and recession-risk regimes; only the rising-real-yield bucket turns slightly negative (−0.1).</div></div>
     <div class="col"><div class="glossary" style="display:flex; align-items:center; gap:0.18in;"><div style="font-family:var(--head); font-size:25pt; font-weight:600; color:var(--accent); line-height:1; flex-shrink:0;">99.8%</div><div><b style="color:var(--body);">idiosyncratic.</b> FF5 + momentum betas all insignificant (R² &lt; 1%); the top crypto PCA factor explains just 0.2% of PRISM's return.</div></div></div>
   </div>
   <div class="footer">PRISM · 11</div>
@@ -777,19 +777,19 @@
   <div class="hdr">
     <div class="kicker">03 · CLOSE · ML ENHANCEMENT</div>
     <h1 class="t">A learned layer as a near-orthogonal, regime-routed diversifier</h1>
-    <div class="context">Left: growth of $1 (net of cost, idle-cash yield) — PRISM blend and books vs BTC and SPY, regime-shaded. Right: net OOS Sharpe by regime — the blend gives up a little raw return for much lower vol (higher Sharpe) and removes the bear drag</div>
+    <div class="context">Left: growth of $1 (net of cost, idle-cash yield) — PRISM blend and books vs BTC and SPY, regime-shaded. Right: net OOS excess Sharpe by regime — the blend gives up a little raw return for much lower vol (higher Sharpe) and cuts the bear drag</div>
   </div>
   <div class="fig" style="height: 2.85in;"><img src="figures/f_ml_blend_wealth.png"></div>
   <div class="cols" style="margin-top: 0.16in;">
     <div class="col"><div class="card" style="padding:0.15in 0.22in; justify-content:flex-start;">
       <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">ρ ≈ 0.02</div>
       <b style="display:block; margin-top:0.08in; font-size:11pt;">Genuinely orthogonal</b>
-      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">Near-zero correlation to the books — blending it in cuts portfolio volatility roughly in half. It clears a regime-shuffle placebo (0.86) and collapses under a noise overlay (0.30): signal, not a sizing artefact.</div>
+      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">Near-zero correlation to the books — blending it in cuts portfolio volatility roughly in half. It clears a regime-shuffle placebo (0.68) and collapses under a noise overlay (0.10): signal, not a sizing artefact.</div>
     </div></div>
     <div class="col"><div class="card" style="padding:0.15in 0.22in; justify-content:flex-start;">
-      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">−0.55 → +0.04 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">down-trend</span></div>
-      <b style="display:block; margin-top:0.08in; font-size:11pt;">Regime routing fixes the bear drag</b>
-      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">The sleeve is fair-weather — up-trend 1.46, down-trend −0.55. Routing its weight by the HMM posterior turns the down-trend flat and lifts the blend to 1.00 overall, versus 0.74 for the books alone.</div>
+      <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--accent); line-height:1;">−0.74 → −0.17 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">down-trend</span></div>
+      <b style="display:block; margin-top:0.08in; font-size:11pt;">Regime routing cuts the bear drag</b>
+      <div class="body" style="font-size:9.6pt; line-height:1.4; margin-top:0.04in;">The sleeve is fair-weather — up-trend 1.28, down-trend −0.74. Routing its weight by the HMM posterior lifts the down-trend to −0.17 and the blend to 0.81 overall, versus 0.63 for the books alone.</div>
     </div></div>
     <div class="col"><div class="card amber" style="padding:0.15in 0.22in; justify-content:flex-start;">
       <div style="font-family:var(--head); font-size:24pt; font-weight:600; color:var(--amber); line-height:1;">3 / 5 <span style="font-family:var(--body); font-size:9.5pt; color:var(--muted); font-weight:600;">folds positive</span></div>
@@ -925,8 +925,8 @@
     <div class="col" style="flex: 1.3;">
       <table class="statstbl">
         <tr><th style="width: 34%;">Statistic</th><th style="width: 22%;">Value</th><th>Detail</th></tr>
-        <tr><td>Sharpe (ann., weekly)</td><td class="num"><b>0.80</b></td><td>\( t_{NW} \approx +2.0 \) on the mean — marginal, reported as such</td></tr>
-        <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.8%</b></td><td>P(true Sharpe &gt; 1.0) = 24% · adjusts for skew, fat tails, sample length</td></tr>
+        <tr><td>Sharpe (ann., weekly, excess of rf)</td><td class="num"><b>0.71</b></td><td>\( t_{NW} \approx +1.8 \) on the mean — marginal, reported as such</td></tr>
+        <tr><td>PSR — prob. true Sharpe &gt; 0</td><td class="num"><b>99.3%</b></td><td>P(true Sharpe &gt; 1.0) = 16% · adjusts for skew, fat tails, sample length</td></tr>
         <tr><td>Jensen \( \alpha \) vs BTC</td><td class="num"><b>+17.4%/yr</b></td><td>\( t_{NW} = +1.58 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.08 \) · \( R^2 = 0.02 \)</td></tr>
         <tr><td>Jensen \( \alpha \) vs SPY</td><td class="num"><b>+20.1%/yr</b></td><td>\( t_{NW} = +1.60 \) (p=0.11, <b>n.s.</b>) · \( \beta = 0.06 \) · \( R^2 = 0.001 \)</td></tr>
         <tr><td>Q5−Q1 forecast spread</td><td class="num"><b>+1.18%/7d</b></td><td>\( t_{NW} = +2.85 \) (sig., cross-asset) · medians rise monotonically across quintiles — see chart</td></tr>
@@ -942,10 +942,10 @@
   <div class="hdr">
     <div class="kicker">APPENDIX · BOOTSTRAP</div>
     <h1 class="t">Block-bootstrap Sharpe distribution</h1>
-    <div class="context">10,000 stationary block-bootstrap resamples · the 95% interval lies above zero</div>
+    <div class="context">10,000 block-bootstrap resamples · excess of rf · the 95% interval's lower bound sits at the zero line</div>
   </div>
   <div class="fig" style="height: 4.5in;"><img src="figures/f10_bootstrap.png"></div>
-  <div class="glossary"><b>The edge as a distribution:</b> the full-sample 95% Sharpe interval lies above zero, and CPCV finds 13 of 15 purged sub-paths profitable — the result is a distribution, not one path.</div>
+  <div class="glossary"><b>The edge as a distribution:</b> on an excess-of-rf basis the 95% Sharpe interval's lower bound sits right at zero (P(Sharpe ≤ 0) ≈ 5%), and CPCV finds 13 of 15 purged sub-paths profitable — a marginal but real distribution, not one path.</div>
   <div class="footer">PRISM · 20</div>
 </section>
 <!-- ===================================== APPENDIX (moved: move-24-factor) -->

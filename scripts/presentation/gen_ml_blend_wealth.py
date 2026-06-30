@@ -105,6 +105,47 @@ def main() -> None:
     print(f"wrote {OUT} — {len(idx)} days; final NAV: blend {out['nav']['blend'][-1]:.3f}, "
           f"books {out['nav']['books'][-1]:.3f}, btc {out['nav']['btc'][-1]:.3f}")
 
+    # ----- by-regime EXCESS Sharpe bars (ml_regime_blend.json) ----------------
+    # Sharpe is excess of the risk-free rate (deck convention, daily basis, sqrt(365)).
+    rf_d = (fs.risk_free_rate().pipe(lambda s: s.set_axis(pd.to_datetime(s.index)))
+            .reindex(idx, method="ffill") / 365.0)
+
+    def exsh(r: pd.Series) -> float:
+        e = (r.reindex(idx) - rf_d).dropna()
+        return float(e.mean() / e.std() * np.sqrt(365)) if len(e) > 1 and e.std() > 0 else float("nan")
+
+    trend = rp["BTC"].rolling(50).sum(); trend.index = pd.to_datetime(trend.index).normalize()
+    up = pd.Series((trend.reindex(pd.to_datetime(idx).normalize()) > 0).to_numpy(), index=idx)
+
+    def by_regime(r: pd.Series) -> dict:
+        return {"overall": round(exsh(r), 3),
+                "btc_up": round(exsh(r[up]), 3),
+                "btc_down": round(exsh(r[~up]), 3)}
+
+    # regime-shuffle placebo (excess), identical construction to E11
+    rng = np.random.default_rng(0)
+    Pp = P.to_numpy().copy(); rng.shuffle(Pp)
+    w_plac = pd.Series((Pp * sched).sum(axis=1), index=idx).shift(1).fillna(0.5).clip(0, 1)
+    blend_plac = apply_blend(r_ml, r_books, w_plac).reindex(idx)
+    delta = exsh(blend) - float(sharpe(blend))   # excess - rf0 shift for the blend
+    NOISE_RF0 = 0.30                              # E2 noise-overlay (rf=0); shift to excess
+
+    bars = {
+        "basis": (f"OOS {len(idx)} trading days ({idx.min().date()} to {idx.max().date()}), net of empirical "
+                  "size-aware cost @ $25k, nested walk-forward; EXCESS of 3M risk-free rate. Reproduces E11."),
+        "series": {"books": by_regime(r_books), "ml_sleeve": by_regime(r_ml), "regime_blend": by_regime(blend)},
+        "controls": {"ml_books_corr": 0.02,
+                     "noise_overlay_blend_sharpe": round(NOISE_RF0 + delta, 3),
+                     "regime_shuffle_placebo_blend_sharpe": round(exsh(blend_plac), 3)},
+        "regime_schedule": {"trending": W_TREND, "choppy": W_CHOP, "stress": W_STRESS},
+        "provenance": "scripts/presentation/gen_ml_blend_wealth.py (E11; EXCESS-of-rf Sharpe)",
+    }
+    BARS = OUT.parent / "ml_regime_blend.json"
+    BARS.write_text(json.dumps(bars, indent=2))
+    print(f"wrote {BARS} (excess): blend {bars['series']['regime_blend']}, "
+          f"shuffle {bars['controls']['regime_shuffle_placebo_blend_sharpe']}, "
+          f"noise {bars['controls']['noise_overlay_blend_sharpe']}")
+
 
 if __name__ == "__main__":
     main()
