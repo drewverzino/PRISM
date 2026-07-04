@@ -198,6 +198,11 @@ def run_v4_pipeline(
     sizer: str = "carver",  # "carver" (default, bit-exact Carver inverse-vol) | "cvx" (optional MVO)
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = S30_REGIME_CUSUM,
+    rebalance_events_override: Optional[pd.DatetimeIndex] = None,  # dollar-clock A/B
+    #   (2026-07-03): externally supplied rebalance-eligibility event dates that REPLACE
+    #   the internal BTC price-CUSUM event set. The max_rebal_interval_days forced path,
+    #   advance-on-attempt semantics, and rebal_threshold band are untouched. Only
+    #   meaningful with enable_cusum_gating=True in daily mode. None = bit-exact default.
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
     net_forecast_override: Optional[pd.DataFrame] = None,
@@ -313,6 +318,7 @@ def run_v4_pipeline(
             ic_routing=ic_routing,
             book_scores_override=book_scores_override,
             regime_conditional_cusum=regime_conditional_cusum,
+            rebalance_events_override=rebalance_events_override,
             ic_weights_override=ic_weights_override,
             blended_posterior_override=blended_posterior_override,
             net_forecast_override=net_forecast_override,
@@ -861,6 +867,7 @@ def _run_daily_mode(
     ic_routing: str = "ic",  # WS-ICIR: "ic" (default) or "icir"
     book_scores_override: Optional[dict[str, pd.DataFrame]] = None,
     regime_conditional_cusum: Optional[dict[str, float]] = None,
+    rebalance_events_override: Optional[pd.DatetimeIndex] = None,
     ic_weights_override: Optional[dict[str, dict[str, float]]] = None,
     blended_posterior_override: Optional[pd.DataFrame] = None,
     net_forecast_override: Optional[pd.DataFrame] = None,
@@ -1068,7 +1075,24 @@ def _run_daily_mode(
     # blended_posterior computed above (line ~497), so its dispatch must
     # happen after blended_posterior is built.
     if enable_cusum_gating:
-        if regime_conditional_cusum is not None:
+        if rebalance_events_override is not None:
+            # Dollar-clock A/B (2026-07-03): externally supplied event dates replace
+            # the internal price-CUSUM set. Membership downstream is `dt in
+            # cusum_event_set` with dt drawn from net_forecast.index (raw values), so
+            # we materialize the event index as the SUBSET of net_forecast.index whose
+            # normalized Timestamp matches a supplied date — immune to the
+            # coerced-vs-raw Timestamp hash footgun documented on
+            # _precompute_regime_conditional_cusum.
+            _ov_norm = {pd.Timestamp(d).normalize() for d in rebalance_events_override}
+            cusum_events = pd.Index(
+                [d for d in net_forecast.index if pd.Timestamp(d).normalize() in _ov_norm]
+            )
+            log.info(
+                "v4 daily: rebalance_events_override ACTIVE — %d/%d supplied event "
+                "dates mapped onto the trading index (internal CUSUM bypassed)",
+                len(cusum_events), len(_ov_norm),
+            )
+        elif regime_conditional_cusum is not None:
             cusum_events = _precompute_regime_conditional_cusum(
                 fs, blended_posterior, regime_conditional_cusum,
             )
@@ -1597,6 +1621,10 @@ def _run_daily_mode(
             "enable_cusum_gating": enable_cusum_gating,
             "hhi_penalty_weight": hhi_penalty_weight,
             "regime_conditional_cusum": regime_conditional_cusum,
+            "rebalance_events_override": (
+                len(rebalance_events_override)
+                if rebalance_events_override is not None else None
+            ),
             "mode": "daily",
         },
     )

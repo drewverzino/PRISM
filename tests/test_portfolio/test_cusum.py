@@ -66,7 +66,11 @@ class TestSymmetricCusumFilter:
         assert len(events) == 1
 
     def test_realistic_event_frequency(self):
-        """With BTC-like vol (~3% daily), expect 15-25 events/year at 5% threshold."""
+        """With BTC-like vol (~3% daily), the 5% threshold fires ~50-90 events/year.
+
+        (Real BTC 2021-2026: ~71/yr at 0.05 — the original 15-25/yr design
+        estimate was ~3x low.)
+        """
         rng = np.random.default_rng(0)
         dates = pd.date_range("2022-01-01", periods=365, freq="D").strftime("%Y-%m-%d")
         rets = pd.Series(rng.normal(0.0005, 0.03, 365), index=dates)

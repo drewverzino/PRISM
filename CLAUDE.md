@@ -606,8 +606,10 @@ with any existing signal. This is the orthogonality gate — not negotiable.
   Previously documented as Wave 1 infrastructure (`compute_absorption_ratio()`,
   `apply_absorption_scaling()`) but the file was never committed/was removed. PRISM has no
   PCA/absorption-ratio component, active or dormant. Do not cite it.
-- `cusum.py` — `symmetric_cusum_filter(threshold=0.05)` fires ~15-25 events/year on BTC
-  daily returns. Now ACTIVE in the v5 default (via `enable_cusum_gating=True`) for
+- `cusum.py` — `symmetric_cusum_filter(threshold=0.05)` fires ~71 events/year on BTC
+  daily returns (measured 2021–2026, n=2002 days; ~57/yr at the production 0.06
+  threshold, n=315 — the old "~15-25/yr" estimate was ~3× low; corrected 2026-07-03).
+  Now ACTIVE in the v5 default (via `enable_cusum_gating=True`) for
   global rebalance-cadence gating. `adaptive_cusum_filter(k=2.5, ewm_span=63)` remains
   Wave 1 infrastructure (NOT active) — tried and reverted; needs autoresearch calibration.
 - `conviction.py` — Conviction scorer: **`vol_stability^0.2` only** (`conviction.py:112`).

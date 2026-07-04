@@ -9,9 +9,14 @@ a threshold, signaling a "significant event" worth acting on. Only on days
 when the CUSUM fires should CTL/CTS signals be evaluated; all other days
 output zero.
 
-threshold=0.05 (5% cumulative move) is the default prior. At this level,
-expect 15–25 events per year for BTC — matching the actual frequency of
-meaningful contrarian opportunities. Calibrate after 3 months of paper trading.
+threshold=0.05 (5% cumulative move) is the default prior. Empirically it fires
+far more often than the original 15–25/yr design estimate: on BTC daily log
+returns 2021–2026 (n=2002 days, measured 2026-07-03), ~71 events/yr at 0.05,
+~57/yr at 0.06 (n=315; the production trending/choppy threshold in
+S30_REGIME_CUSUM), ~42/yr at 0.08 (stress). In the v5 pipeline the practical
+rebalance cadence is much lower than the event rate because events only mark
+rebalance *eligibility* — the rebal_threshold band and max_rebal_interval_days
+still gate execution.
 
 Source: López de Prado, *Advances in Financial Machine Learning*, Ch. 2.
 """

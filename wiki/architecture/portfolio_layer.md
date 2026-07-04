@@ -62,7 +62,7 @@ Sharpe 1.246381, CAGR 0.216656, Max DD -0.175639, n_weeks 247 to 1e-5 tolerance
 - **Granularity filter**: only take positions where `|weight| × NAV ≥ $50`. Only rebalance if `|target - current| ≥ 0.02`
 
 ### CUSUM Filter (`src/portfolio/cusum.py`)
-- **Active**: `symmetric_cusum_filter(btc_daily_returns, threshold=0.05)` — fires ~15-25 events/year
+- **Active**: `symmetric_cusum_filter(btc_daily_returns, threshold=0.05)` — fires ~71 events/year (measured 2021–2026; ~57/yr at the production 0.06 threshold, n=315 — the old "~15-25/yr" estimate was ~3× low, corrected 2026-07-03)
 - CTL/CTS signals zeroed on non-event days (contrarian books only fire on significant BTC moves)
 - **Inactive**: `adaptive_cusum_filter(k=2.5)` — tried and reverted (too restrictive at k=2.5)
 
