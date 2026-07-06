@@ -71,23 +71,22 @@ positive per-asset IC; universe size chosen where IS Sharpe peaked across
 inside the pipeline is causal/point-in-time, so a wrongly-admitted asset is automatically
 de-weighted toward zero.
 
+Resolution (Drew, 2026-07-06, after iteration): **lead with 25, land on 18, one sentence,
+no reruns.** The story starts from the instrument-defined candidate set, not from a
+suspicious-looking 18. All results remain and are labeled on their true 18-asset basis —
+relabeling results as 25-asset was considered and rejected as a misstatement of what was run.
+
 Slide changes:
-1. Sweep deck for any 15/25/10+8 mentions — none should remain on any slide.
-2. Data slide gains a one-line criteria statement, as properties of the final set.
-   **Wording guardrail:** say "18 perp-tradable assets" (true of all 18), never "the 18
-   assets with tradable perps" (implies exhaustiveness; falsifiable — more perps exist).
-   Two variants for Drew to choose at review:
-   - **Variant A (recommended):** "Universe: 18 perp-tradable assets on US-accessible venues
-     (Coinbase CFM / Kraken Futures) — full-history data coverage across the feature
-     families; admitted by per-asset IC screen."
-   - **Variant B:** same line without the IC-screen clause.
-   Rationale for A: Alexei's comment literally asks for the selection criteria; a
-   tradability-only answer leaves his "vibes" concern intact for anyone who knows the venues
-   list more than 18 perps.
-3. Cue card gets the full honest Q&A entry regardless of variant: two-stage story
-   (instrument-defined candidate set → IC-screened admission), the size-by-Sharpe fact if
-   probed, the causal-curation defense, and the caveat that the 25-asset blanket numbers
-   (0.54 vs 1.24) are on the old pre-audit basis — no honest-basis 25-asset run exists.
+1. Data slide universe line becomes:
+   > "Universe: 25 perp-tradable candidates on US-accessible venues
+   > (Coinbase CFM · Kraken Futures) → 18 traded, admitted by per-asset IC screen."
+2. Every other slide says **18** and only 18 — sweep for stray 15/10+8/funnel mentions.
+   No 10/15/8 research-history funnel anywhere on slides.
+3. Cue card gets the full honest Q&A entry: two-stage story (instrument-defined candidate
+   set → IC-screened admission), the size-by-Sharpe fact if probed, the causal-curation
+   defense (a wrongly-admitted asset is de-weighted toward zero point-in-time), and the
+   caveat that the 25-asset blanket numbers (0.54 vs 1.24) are on the old pre-audit basis —
+   no honest-basis 25-asset run exists.
 
 ## C5 — Bid-ask bounce, volume, VWAP (comment 5)
 
