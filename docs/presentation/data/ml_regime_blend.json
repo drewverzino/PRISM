@@ -1,31 +1,15 @@
 {
-  "basis": "OOS 1764 trading days (2021-08-28 to 2026-06-26), net of empirical size-aware cost @ $25k, nested walk-forward; EXCESS of 3M risk-free rate. Reproduces E11.",
+  "basis": "OOS 1,764 trading days (2021-08-28 to 2026-06-26), net of empirical size-aware cost @ $25k, nested walk-forward",
   "series": {
-    "books": {
-      "overall": 0.633,
-      "btc_up": 0.911,
-      "btc_down": 0.213
-    },
-    "ml_sleeve": {
-      "overall": 0.456,
-      "btc_up": 1.278,
-      "btc_down": -0.744
-    },
-    "regime_blend": {
-      "overall": 0.806,
-      "btc_up": 1.483,
-      "btc_down": -0.169
-    }
+    "books":        {"overall": 0.742, "btc_up": 1.013, "btc_down": 0.336},
+    "ml_sleeve":    {"overall": 0.642, "btc_up": 1.458, "btc_down": -0.545},
+    "regime_blend": {"overall": 1.003, "btc_up": 1.674, "btc_down": 0.041}
   },
   "controls": {
     "ml_books_corr": 0.02,
-    "noise_overlay_blend_sharpe": 0.336,
-    "regime_shuffle_placebo_blend_sharpe": 0.675
+    "noise_overlay_blend_sharpe": 0.30,
+    "regime_shuffle_placebo_blend_sharpe": 0.863
   },
-  "regime_schedule": {
-    "trending": 0.75,
-    "choppy": 0.5,
-    "stress": 0.25
-  },
-  "provenance": "scripts/presentation/gen_ml_blend_wealth.py (E11; EXCESS-of-rf Sharpe)"
+  "regime_schedule": {"trending": 0.75, "choppy": 0.50, "stress": 0.25},
+  "provenance": "scripts/exp_regime_blend.py (E11), scripts/exp_blend_by_model.py (E2); merged master be32cb7"
 }

@@ -51,7 +51,7 @@ def main() -> None:
     axR.invert_yaxis()
     axR.set_xlabel("% of book traded / rebalance")
     axR.set_xlim(0, max(reg_pct) * 1.25)
-    axR.set_title("Lighter in stress — it holds, not churns", fontsize=10.5, color=style.MUTED, loc="left", pad=8)
+    axR.set_title("Share of book traded per rebalance, by regime", fontsize=10.5, color=style.MUTED, loc="left", pad=8)
     for i, v in enumerate(reg_pct):
         axR.annotate(f"{v:.0f}%", (v, i), ha="left", va="center", fontsize=10,
                      color=style.INK, xytext=(4, 0), textcoords="offset points")

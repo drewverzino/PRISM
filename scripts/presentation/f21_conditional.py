@@ -51,8 +51,8 @@ def main() -> None:
     style.apply_style()
     isb = dataload.load("is_backtest")
     wlog = pd.Series(isb["weekly_returns"]); wlog.index = pd.to_datetime(wlog.index)
-    # EXCESS of the risk-free rate (deck convention)
-    weekly = dataload.excess(np.expm1(wlog.sort_index()), 52)   # simple weekly, minus rf
+    # rf = 0 convention
+    weekly = np.expm1(wlog.sort_index()).dropna()   # simple weekly returns
     widx = weekly.index
     overall = _ann_sharpe(weekly)
 
@@ -65,14 +65,15 @@ def main() -> None:
     rec = _macro_to_weekly(fs.recession_prob(), widx); rec_med = rec.median()
     tips_diff = _macro_to_weekly(fs.tips_10y(), widx).diff()
 
-    # single strategy color for all bars — they are all PRISM's Sharpe in
-    # different macro states; the x-axis groups label the regimes. Avoids red
-    # (loss) reading on positive recession buckets.
+    # one color per macro-factor group — distinguishes the four groups at a glance
+    # (previously all-ACCENT with only alternating background shading to divide them).
+    # Stays within the blue/black/white/gray brand palette; avoids red (loss) reading
+    # on positive recession buckets.
     groups = [
         ("VIX", style.ACCENT, [("low", vix < t33), ("mid", (vix >= t33) & (vix < t67)), ("high", vix >= t67)]),
-        ("Dollar", style.ACCENT, [("DXY up", dxy_ret > 0), ("DXY down", dxy_ret <= 0)]),
-        ("Recession", style.ACCENT, [("low", rec <= rec_med), ("high", rec > rec_med)]),
-        ("Real yield", style.ACCENT, [("rising", tips_diff > 0), ("falling", tips_diff <= 0)]),
+        ("Dollar", style.BTC, [("DXY up", dxy_ret > 0), ("DXY down", dxy_ret <= 0)]),
+        ("Recession", style.AMBER, [("low", rec <= rec_med), ("high", rec > rec_med)]),
+        ("Real yield", style.SPY, [("rising", tips_diff > 0), ("falling", tips_diff <= 0)]),
     ]
 
     group_spans = []
@@ -87,12 +88,12 @@ def main() -> None:
         group_spans.append((gstart - 0.5, x - 0.5, gi))
 
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(10.5, 5.8))   # taller aspect for the slide-12 half-column
+    fig, ax = plt.subplots(figsize=(10.5, 7.0))   # taller aspect to fill the macro-regimes slide half-column
     xs = np.arange(len(vals))
     # alternating background bands visually segment the macro-factor groups
     for gx0, gx1, gi in group_spans:
         if gi % 2 == 1:
-            ax.axvspan(gx0, gx1, color="#E7E1D3", alpha=0.6, lw=0, zorder=0)
+            ax.axvspan(gx0, gx1, color=style.GRID, alpha=0.6, lw=0, zorder=0)
     ax.bar(xs, vals, 0.72, color=colors, zorder=3)
     ax.axhline(0.0, color=style.MUTED, lw=1.0, zorder=2)
     ax.axhline(overall, color=style.INK, lw=1.2, ls="--", zorder=2)
@@ -102,10 +103,13 @@ def main() -> None:
         ax.axvline(sx, color=style.MUTED, lw=0.9, ls=(0, (2, 2.5)), alpha=0.7, zorder=1)
     for i, (v, n) in enumerate(zip(vals, ns)):
         if np.isfinite(v):
+            # opaque background + high zorder: prevents the dashed "Overall Sharpe" reference
+            # line from visually striking through the label when a bar's value sits close to it
             ax.annotate(f"{v:.2f}\n(n={n})", (i, v), ha="center", va="bottom" if v >= 0 else "top",
-                        fontsize=7.5, color=style.INK, xytext=(0, 2 if v >= 0 else -2), textcoords="offset points")
+                        fontsize=7.5, color=style.INK, xytext=(0, 2 if v >= 0 else -2), textcoords="offset points",
+                        zorder=6, bbox=dict(facecolor=style.PAPER, edgecolor="none", pad=1.2))
     ax.set_xticks(xs); ax.set_xticklabels(labels, fontsize=8.5)
-    ax.set_ylabel("Annualised excess Sharpe (weekly)")
+    ax.set_ylabel("Annualised Sharpe (weekly)")
     # group headers
     gi_x = 0
     for gname, _, buckets in groups:

@@ -1,0 +1,32 @@
+>>> VARIANT: WINDOW_HOURS = 8.0 (8-hour VWAP replay)
+Universe (18)
+Running canonical $1MM pipeline...
+v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+v4 daily: using injected book_scores override (ablation mode)
+v4 daily: computing expanding-window IC weights (causal)...
+v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+[v4_daily] total=10.10s
+  book_compute: 0.000s (0.0%)
+  ic_weights: 1.488s (14.7%)
+  regime: 5.444s (53.9%)
+  forecast_combine: 0.336s (3.3%)
+  data_panels: 0.751s (7.4%)
+  daily_loop: 1.878s (18.6%)
+
+=== REPRODUCTION CHECK ===
+corr(reconstructed MTM, pipeline daily) = 0.99879 (want > 0.98)
+baseline Sharpe  native[::7]=0.7430  W-SUN=0.7508
+turnover cross-check: Sum|Dw| vs turnover_per_rebal  corr=1.0000  mean 0.526 vs 0.526
+5m windows found=3673  missing=28  (99.2% coverage)
+realized VWAP slippage per fill: mean -0.71 bps  median 0.28 bps  (signed vs trade)
+vol buffer per fill (kappa*sigma_2h): mean 172.68 bps
+
+=== VWAP EXECUTION REALISM (2h window, real 5m) ===
+fill assumption                        Sh[::7]   Sh[W-SUN]      CAGR
+close_t (baseline)                      0.7430      0.7508    19.52%
+2h VWAP (measured)                      0.7206      0.7273    19.20%
+2h VWAP + 0.5*sigma buffer             -0.8479     -0.8374   -23.83%
+
+dSharpe (W-SUN): VWAP -0.0235   VWAP+buffer -1.5882
+Annual cost drag: VWAP 30 bps/yr  buffer adds 4438 bps/yr

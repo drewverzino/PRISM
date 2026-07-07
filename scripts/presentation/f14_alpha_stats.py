@@ -33,7 +33,7 @@ def main() -> None:
         ax.text(b.get_x() + b.get_width() / 2, v + 0.015, f"{v:+.2f}%",
                 ha="center", fontsize=11, fontweight="bold", color=style.INK)
     ax.axhline(0, color=style.INK, lw=0.8)
-    ax.set_xlabel("net-forecast quintile (per-date, 18 assets)")
+    ax.set_xlabel("net-forecast quintile (per-date)")
     ax.set_ylabel("mean forward 7d return (%)")
     ax.set_title(
         f"Q5−Q1 spread {mono['q5_minus_q1_mean']*100:+.2f}%/7d · "
