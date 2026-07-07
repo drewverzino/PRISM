@@ -5,7 +5,15 @@ Answers: which direction does trend favor for this asset right now?
 Replaces: src/signals/books/tfl.py + src/signals/books/tfs.py
 
 10 features (4 TS long-side + 4 XS + 2 options TS).
-IC horizon: 5 trading days. Estimation window: W=63d.
+Feature-screen IC horizon: 14 trading days (S17-0: moved 5d→14d — IC decay
+showed +0.003 at 5d vs +0.038 at 14d; see BOOK_IC_HORIZONS in
+autoresearch/evaluate.py). Ablation comments below quote IC at this 14d screen
+horizon unless tagged otherwise. Distinct layer: the pipeline's cross-book
+ROUTING IC uses a uniform 7d horizon (src/portfolio/pipeline_v4.py,
+ic_horizon=7) — do not conflate it with the screen horizon. The old
+"h=5, W=63d" pair survives only in ic_weighting.BOOK_IC_PARAMS, the unwired
+Step-7 within-book IC-weighting spec; this book combines features with static
+TF_PRIOR_WEIGHTS.
 
 Prior weight asymmetry:
     Long-side TS features receive 2× prior weight (TSMOM has strong historical
@@ -684,8 +692,10 @@ def _compute_call_put_volume_series(
 ) -> pd.Series:
     """5-day rolling (call vol - put vol) / total vol from options_chain table.
 
-    Per the spec, rolling window = h_TF = 5 days. Returns NaN Series when
-    options_chain is empty or has insufficient data.
+    Rolling window = 5 days — the original spec set it to h_TF, which was 5d
+    at the time. The TF feature-screen horizon moved to 14d (S17-0) while this
+    smoothing window stayed at 5d. Returns NaN Series when options_chain is
+    empty or has insufficient data.
     """
     try:
         df = fs._store.query("options_chain", start=fs._start, end=fs._end)
