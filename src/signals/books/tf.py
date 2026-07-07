@@ -4,8 +4,10 @@ Answers: which direction does trend favor for this asset right now?
 
 Replaces: src/signals/books/tfl.py + src/signals/books/tfs.py
 
-10 features (4 TS long-side + 4 XS + 2 options TS).
-IC horizon: 5 trading days. Estimation window: W=63d.
+10 active (nonzero-weight) features: 3 TS long-side + 3 XS + 2 options TS + 2 macro.
+Ablated and stub entries remain in TF_PRIOR_WEIGHTS at weight 0.0 — see inline notes.
+IC horizon: 14 trading days (feature-screen horizon, moved 5d→14d in S17-0;
+source of truth: autoresearch/evaluate.py BOOK_IC_HORIZONS).
 
 Prior weight asymmetry:
     Long-side TS features receive 2× prior weight (TSMOM has strong historical
@@ -23,6 +25,8 @@ Sign conventions (all features: positive z-score = long trend signal):
     vol_dispersion:        xs_standardize((park_vol / mean_vol) × sign(tsmom_7d))
     gex:                   z = -ts_standardize(gex_normalized)       — negative GEX → long (BTC/ETH)
     options_call_put_volume: z = ts_standardize(5d_rolling_cpv_ratio) — call flow = long (BTC/ETH)
+    copper_gold:           fs.copper_gold_ratio(), already squashed  — risk-on = long (market-wide)
+    credit_spread:         fs.credit_spread(), already squashed      — tightening = risk-on = long (market-wide)
 """
 
 from __future__ import annotations

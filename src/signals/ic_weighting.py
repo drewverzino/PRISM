@@ -1,5 +1,19 @@
 """IC-proportional feature and book weighting -- PRISM v4 Step 7.
 
+⚠️ DORMANT INFRASTRUCTURE — NOT WIRED (verified 2026-07-06: zero callers in the
+repo; the only reference is a docstring mention in src/signals/books/fc.py).
+What actually runs instead:
+  * Within-book: books combine feature panels with STATIC *_PRIOR_WEIGHTS via
+    signal_processing.weighted_composite — no IC refit, no shrinkage.
+  * Cross-book: pipeline_v4 routes via combiner.compute_rolling_book_ic_weights
+    (expanding window, monthly refit, causal — S32) — no James-Stein.
+This module implements the spec design (PRISM_spec.md §4.1 gate replacement,
+§5.3 within-book IC-proportional weights) that was never activated. Kept as the
+reference implementation of that spec section — do NOT cite it as live behavior.
+Before wiring: the S32 cross-book ablation found ANY ic_shrinkage_lambda > 0
+destroys the edge (Sharpe 1.24 → 0.24 at λ=0.05); the within-book variant here
+is untested and needs its own net-of-cost gate.
+
 Computes per-feature IC weights within each book and per-book IC weights
 across books, applying James-Stein shrinkage to both levels.
 
@@ -49,9 +63,13 @@ LAMBDA_WITHIN: float = 0.30   # James-Stein lambda for within-book feature weigh
 LAMBDA_CROSS: float = 0.20    # James-Stein lambda for cross-book weights
 FLOOR_DELTA: float = 0.05     # Minimum weight after shrinkage + floor
 
-# Book IC horizon and default window (days)
+# Book IC horizon and default window (days).
+# Horizon source of truth: autoresearch/evaluate.py BOOK_IC_HORIZONS
+# (TF moved 5d→14d in S17-0). Synced manually — this module has no callers,
+# so nothing reads these at runtime. W_default values are the spec §5.1 fixed
+# estimation windows (the adaptive BOCPD window was likewise never wired).
 BOOK_IC_PARAMS: dict[str, dict] = {
-    "tf": {"h": 5,  "W_default": 63},
+    "tf": {"h": 14, "W_default": 63},
     "ct": {"h": 21, "W_default": 84},
     "fc": {"h": 7,  "W_default": 70},
 }

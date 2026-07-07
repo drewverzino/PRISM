@@ -4,8 +4,10 @@ Answers: is the market at a cyclical extreme that favors a contrarian position?
 
 Replaces: src/signals/books/ctl.py + src/signals/books/cts.py
 
-10 features (4 TS long-side + 4 market-wide/XS + 2 options TS).
-IC horizon: 21 trading days. Estimation window: W=84d.
+8 active (nonzero-weight) features: 4 TS long-side + 1 XS + 1 market-wide + 2 options TS.
+Ablated and stub entries remain in CT_PRIOR_WEIGHTS at weight 0.0 — see inline notes.
+IC horizon: 21 trading days (feature-screen horizon;
+source of truth: autoresearch/evaluate.py BOOK_IC_HORIZONS).
 
 Prior weight asymmetry:
     Long-side TS features receive 2× prior weight (on-chain cycle signals have

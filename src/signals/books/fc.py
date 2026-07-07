@@ -5,7 +5,9 @@ Answers: which direction does carry favor for this asset right now?
 10 features (8 TS + 2 XS), all prior weight = 1.0 (symmetric carry — no
 long/short directional bias in priors). IC horizon: 7 trading days.
 
-Prior weights for IC weighting (Step 7 — ic_weighting.py):
+Prior weights (consumed as STATIC weights by weighted_composite; the Step-7
+IC-refit machinery in ic_weighting.py they were designed to seed was never
+wired — see that module's banner):
     All features receive prior weight 1.0.
     Equal-weight baseline w̄ = 1/10 = 0.10.
     James-Stein shrinkage λ = 0.30 (within-book).
@@ -56,7 +58,7 @@ log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Prior weights — all 1.0 (symmetric carry, no directional bias).
-# These are used before IC refit (Step 7) and as the shrinkage prior afterward.
+# Consumed as static weights by weighted_composite (Step-7 IC refit is not wired).
 # ---------------------------------------------------------------------------
 
 FC_PRIOR_WEIGHTS: dict[str, float] = {
