@@ -64,12 +64,12 @@ def main() -> None:
     ax2.set_ylim(min(dd.min() * 100 * 1.25, -5), 1)
 
     # --- metrics box -------------------------------------------------------
-    # Sharpe is EXCESS of the risk-free rate (deck convention) — recomputed from the
-    # stored weekly return series, not the rf=0 metrics field.
+    # Sharpe is rf = 0 (deck convention) — recomputed from the stored weekly
+    # return series for consistency with the other weekly-basis figures.
     weekly_simple = np.expm1(dataload.to_series(isb["weekly_returns"]))
-    sharpe_ex = dataload.excess_sharpe(weekly_simple, 52)
+    sharpe = float(weekly_simple.mean() / weekly_simple.std(ddof=1) * np.sqrt(52))
     txt = style.m(
-        f"Sharpe {sharpe_ex:.2f} (excess)   ·   CAGR {m['cagr']:.1%}   ·   "
+        f"Sharpe {sharpe:.2f}   ·   CAGR {m['cagr']:.1%}   ·   "
         f"MaxDD {m['max_drawdown']:.1%} (daily basis)   ·   n={m['n_weekly_obs']} weekly obs")
     fig.text(0.965, 0.97, txt, ha="right", va="top", fontsize=12.5, fontweight="bold",
              color=style.INK,

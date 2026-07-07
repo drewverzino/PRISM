@@ -1,19 +1,6 @@
 # PRISM Wiki Index
 This is the master catalog of all wiki pages. Updated automatically by `uv run python -m src wiki ingest`.
 For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/results_detail.jsonl`.
-
-> ## 📍 CURRENT STATE — start here (2026-06-28)
-> Much of this wiki is auto-generated and **stale at Session 32** (pre-audit, pre-data-remediation).
-> For the authoritative current picture, read these first; where they disagree with a wiki page, they win:
-> - **`docs/STRATEGY_STATE.md`** — golden one-pager (data foundation, the honest near-null headline, deployed levers).
-> - **`docs/research/2026-06-28-research-consolidation.md`** — the full "ship the books" research ledger
->   (2026-06-24 → 06-28): every ML/vol-regime/sizing thread, verdicts, sourced numbers, dispositions.
->
-> **Honest current headline:** IS Sharpe ≈ 0.38–0.50 net of $10MM costs (below BTC B&H 0.77) — a
-> disciplined near-null. The entire ML/vol-regime/sizing program is net-of-cost NULL; the one deployable
-> gain (idle-cash yield) is an accounting overlay, not alpha. **DSR and PBO are retired**; the nested
-> walk-forward OOS is the sole trust anchor. 🔴 Open: 2026-H1 strategy-level OOS failure (deferred).
-
 ---
 ## Experiments
 
@@ -66,6 +53,7 @@ For raw experiment data see: `autoresearch/results.tsv` and `autoresearch/result
 - [[analysis/monte_carlo]] — Block bootstrap fan chart, metric distributions, drawdown/return probabilities. Key metrics: metadata={'n_sims': 5000, 'block_length_weeks': 6, 'periods_per_year': 52.0, 'warning': 'ALL RESULTS ARE IN-SAMPLE. Bootstrapped from the IS backtest return series. Not predictive of future performance. See CLAUDE.md §Rule 3.'}, observed={'sharpe': 1.2936410261499143, 'cagr': 0.2526747364001607, 'max_drawdown': -0.16200392880869985, 'calmar': 1.5596827697834923, 'sortino': 1.5619283459563091}, block_bootstrap_percentiles={'sharpe': {'p5': 0.5234851521087726, 'p10': 0.7043627132659884, 'p25': 0.9962035483262913, 'p50': 1.3117075570419643, 'p75': 1.6316987041179627, 'p90': 1.9154100848916769, 'p95': 2.055871468289892}, 'cagr': {'p5': 0.08442603453239553, 'p10': 0.12229463748857719, 'p25': 0.18208081949649263, 'p50': 0.25206934071257603, 'p75': 0.32855761781391823, 'p90': 0.398172309821979, 'p95': 0.44143196407752955}, 'max_drawdown': {'p5': -0.2636772069448266, 'p10': -0.23293971527901516, 'p25': -0.186560276092982, 'p50': -0.1506464031999729, 'p75': -0.1301717366784556, 'p90': -0.10970500142592836, 'p95': -0.08413545572767489}, 'calmar': {'p5': 0.3751123578340866, 'p10': 0.5915843972630387, 'p25': 1.0251709309734158, 'p50': 1.667825607809569, 'p75': 2.5067022754655572, 'p90': 3.5284412904779665, 'p95': 4.4378173097921065}, 'sortino': {'p5': 0.5074128247337338, 'p10': 0.713384178123294, 'p25': 1.0904631458473164, 'p50': 1.6132064865260647, 'p75': 2.3014138403462185, 'p90': 3.2376497699622804, 'p95': 3.976650689511059}}, iid_bootstrap_percentiles={'sharpe': {'p5': 0.4746184868172115, 'p10': 0.6532906747611531, 'p25': 0.9717674926560216, 'p50': 1.3226043516452375, 'p75': 1.6644314077804558, 'p90': 1.963321973176208, 'p95': 2.1505658945697297}, 'cagr': {'p5': 0.07127107047796007, 'p10': 0.10859701368185584, 'p25': 0.1755747812092472, 'p50': 0.25391823308628403, 'p75': 0.334477429469011, 'p90': 0.41107437660812046, 'p95': 0.4645142819814248}, 'max_drawdown': {'p5': -0.3105420702709375, 'p10': -0.2738134059795109, 'p25': -0.21908814839595758, 'p50': -0.16946338322921922, 'p75': -0.13857165271228575, 'p90': -0.10701329279733131, 'p95': -0.08040478486289716}, 'calmar': {'p5': 0.27095441178672364, 'p10': 0.442216361795673, 'p25': 0.8585765084256854, 'p50': 1.4672277743087556, 'p75': 2.3311451359737028, 'p90': 3.5047806541303284, 'p95': 4.769314268827369}, 'sortino': {'p5': 0.6658058200188853, 'p10': 0.987518846760751, 'p25': 1.5837473217080291, 'p50': 2.433436461765685, 'p75': 3.5143148701260634, 'p90': 4.991773371976853, 'p95': 6.100369535826491}}
 - [[analysis/paper_trading_forward]] — Jan-Apr 2026 forward test log. Kill switch status. Regime composition.
 - [[analysis/parameter_sensitivity]] — 6-dimensional sensitivity: vol target, DD scale, CUSUM threshold, etc.
+- [[analysis/research_consolidation_2026_06]] — *(no summary)*
 - [[analysis/statistical_rigor]] — ======================================================================== | PRISM COMPREHENSIVE STATISTICAL RIGOR ANALYSIS
 - [[analysis/tail_risk]] — ====================================================================== | BACKTEST BASELINE (IN-SAMPLE -- do not trade on this)
 - [[analysis/temporal_stability]] — ======================================================================== | PRISM TEMPORAL STABILITY & WALK-FORWARD REPORT

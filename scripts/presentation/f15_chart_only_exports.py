@@ -53,7 +53,7 @@ def quintile_bars() -> None:
         ax.text(b.get_x() + b.get_width() / 2, v + 0.015, f"{v:+.2f}%",
                 ha="center", fontsize=12.5, fontweight="bold", color=style.INK)
     ax.axhline(0, color=style.INK, lw=0.8)
-    ax.set_xlabel("Net-forecast quintile (per-date, 18 assets)")
+    ax.set_xlabel("Net-forecast quintile (per-date)")
     ax.set_ylabel("Median forward 7d return (%)")
     ax.set_ylim(0, max(vals) * 1.14)
     fig.subplots_adjust(top=0.97, bottom=0.13, left=0.13, right=0.96)

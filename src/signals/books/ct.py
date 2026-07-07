@@ -292,8 +292,12 @@ class CTBook(BaseBook):
             # Negative skew = capitulation / fat-tail loss → long.
             # Sign: -ts_standardize so high positive skew → negative (short) output.
             # S21: _CT_SKEWNESS_BTC_ETH_ONLY restricts to BTC/ETH (reduces SUSPICIOUS_IC risk).
+            # daily returns — defined UNCONDITIONALLY: variance_ratio (below) uses it for
+            # every symbol. Previously only assigned in the skewness if-branch, so it worked
+            # solely by leaking a stale value from a prior iteration when BTC/ETH led the
+            # universe; a universe whose first-processed symbol is non-options crashed here.
+            daily_ret = fs.close(sym).pct_change()
             if (not _CT_SKEWNESS_BTC_ETH_ONLY) or (sym in _OPTIONS_SYMBOLS):
-                daily_ret = fs.close(sym).pct_change()
                 rolling_skew = daily_ret.rolling(63, min_periods=30).skew()
                 feature_frames["return_skewness_extreme"][sym] = -ts_standardize(rolling_skew)
             else:

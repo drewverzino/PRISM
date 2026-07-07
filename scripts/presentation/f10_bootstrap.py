@@ -37,18 +37,18 @@ def main() -> None:
     isb = dataload.load("is_backtest")
     gates = dataload.load("validation_gates")
 
-    # arithmetic (simple) weekly returns, EXCESS of the risk-free rate (deck convention)
+    # arithmetic (simple) weekly returns (rf = 0 convention)
     weekly_simple = np.expm1(dataload.to_series(isb["weekly_returns"]))
-    weekly = dataload.excess(weekly_simple, 52).values
+    weekly = weekly_simple.dropna().values
     sharpes = block_bootstrap_sharpes(weekly, N_REPS, BLOCK, SEED)
     lo, hi = np.percentile(sharpes, [2.5, 97.5])
-    point = dataload.excess_sharpe(weekly_simple, 52)
+    point = float(weekly.mean() / weekly.std(ddof=1) * np.sqrt(52))
 
     ref = gates["bootstrap"]
     print(f"local CI [{lo:.3f}, {hi:.3f}]  vs  dump CI "
           f"[{ref['ci_lower']:.3f}, {ref['ci_upper']:.3f}] (stationary bootstrap)")
 
-    fig, ax = plt.subplots(figsize=(8.6, 5.6))   # taller aspect for the slide-12 half-column
+    fig, ax = plt.subplots(figsize=(8.6, 6.6))   # taller aspect to fill the macro-regimes slide half-column
     ax.hist(sharpes, bins=80, color=style.ACCENT_LIGHT, edgecolor=style.PAPER, lw=0.3)
     ax.axvspan(lo, hi, color=style.ACCENT, alpha=0.10)
     ax.axvline(lo, color=style.ACCENT, lw=1.6, ls="--")
@@ -59,10 +59,12 @@ def main() -> None:
     ax.text(point, ymax * 0.97, f"  Point estimate {point:.2f}", fontsize=12,
             fontweight="bold", color=style.INK, va="top")
     ax.text(lo, ymax * 0.84, f"2.5% = {lo:.2f}  ", fontsize=11.5,
-            color=style.ACCENT, ha="right")
+            color=style.ACCENT, ha="right",
+            bbox=dict(facecolor="white", edgecolor="none", pad=1.5))
     ax.text(hi, ymax * 0.84, f"  97.5% = {hi:.2f}", fontsize=11.5, color=style.ACCENT)
-    ax.text(0, ymax * 0.70, " Zero", fontsize=11, color=style.NEG)
-    ax.set_xlabel("Annualized excess Sharpe (weekly returns, block bootstrap)")
+    ax.text(0, ymax * 0.70, " Zero", fontsize=11, color=style.NEG,
+            bbox=dict(facecolor="white", edgecolor="none", pad=1.0))
+    ax.set_xlabel("Annualized Sharpe (weekly returns, block bootstrap)")
     ax.set_ylabel("Bootstrap frequency")
 
     below_zero = float((sharpes <= 0).mean())

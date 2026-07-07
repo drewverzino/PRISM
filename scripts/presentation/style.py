@@ -13,29 +13,30 @@ import matplotlib.pyplot as plt
 # ---------------------------------------------------------------------------
 # Palette
 # ---------------------------------------------------------------------------
-# Research Note — warm-cream light theme, deep-teal ACCENT (matches deck.html :root)
-PAPER = "#F6F4EE"         # warm cream page background (matches slide --paper)
-ACCENT = "#0E6E56"        # deep teal — strategy / primary series
-ACCENT_LIGHT = "#8FC2B2"  # light teal fills / histogram bars
-BTC = "#BE7A1E"           # ochre/amber — BTC-the-series ONLY (darkened for light bg)
-SPY = "#8A8378"           # warm gray — SPY benchmark
-POS = "#1D7A4C"           # green — pass / positive (readable on light)
-NEG = "#C0492F"           # warm red — fail / negative value (readable on light)
-AMBER = "#BE7A1E"         # ochre — CT book / choppy regime
-INK = "#1B1D1F"           # near-black text (on cream)
-MUTED = "#6A645A"         # warm gray secondary text
-GRID = "#E2DCD0"          # light warm gridlines
+# Baruch / Zicklin School of Business — white/black theme, Zicklin Dark Blue ACCENT
+# (Zicklin Dark Blue #004280 is Zicklin's official primary; matches deck.html :root)
+PAPER = "#FFFFFF"         # white page background (matches slide --paper)
+ACCENT = "#004280"        # Zicklin Dark Blue — strategy / primary series
+ACCENT_LIGHT = "#8CAAC6"  # light blue fills / histogram bars
+BTC = "#2B2E33"           # dark charcoal — BTC-the-series ONLY
+SPY = "#9CA3AB"           # neutral gray — SPY benchmark
+POS = "#004280"           # Zicklin Dark Blue — pass / positive
+NEG = "#0B0D0F"           # near-black — fail / negative value
+AMBER = "#6B7280"         # slate gray — CT book / choppy regime
+INK = "#0B0D0F"           # near-black text (on white)
+MUTED = "#5B6770"         # Baruch official Grey (PMS 431) — secondary text
+GRID = "#E1E4E8"          # light cool gridlines
 PANEL = "#FFFFFF"         # white panel fill
 
 REGIME_COLORS = {
-    "trending": "#E7F0EC",  # pale teal tint
-    "choppy": "#F5ECDA",    # pale amber tint
-    "stress": "#F7E7E0",    # pale red tint
+    "trending": "#EAF0F6",  # pale blue tint
+    "choppy": "#F0F1F2",    # pale neutral tint
+    "stress": "#E8E9EA",    # pale charcoal tint
 }
 REGIME_EDGE = {
-    "trending": "#0E6E56",
-    "choppy": "#BE7A1E",
-    "stress": "#C0492F",
+    "trending": "#004280",
+    "choppy": "#6B7280",
+    "stress": "#0B0D0F",
 }
 
 # Figures render UNDER a native slide title bar: exact-canvas export, no titles.

@@ -37,19 +37,19 @@ def main() -> None:
     folds = wf["folds"]
     agg = wf["aggregate"]
 
-    # EXCESS-of-rf Sharpe (deck convention), recomputed from stored fold return
-    # series: strategy from each fold's oos_weekly_returns; BTC/SPY from the
-    # benchmark NAVs sliced to the fold's test window.
-    bench = dataload.load("benchmarks")
-    def _bench_excess(navkey: str, test: list) -> float:
-        s = dataload.to_series({k: float(v) for k, v in bench[navkey].items()})
-        wk = s.resample("W-SUN").last().pct_change().loc[test[0][:10]:test[1][:10]]
-        return dataload.excess_sharpe(wk, 52)
+    # Strategy Sharpe recomputed from each fold's oos_weekly_returns (matches the
+    # dump's oos_sharpe). Benchmark Sharpes are taken DIRECTLY from the dump's
+    # btc_bh_sharpe / spy_bh_sharpe so the chart and the slide's native HTML table
+    # share one source — a local W-SUN recompute previously diverged from the
+    # table by up to 0.18 (and flipped the 2025 BTC sign).
+    def _ann_sharpe(wk) -> float:
+        wk = wk.dropna()
+        return float(wk.mean() / wk.std(ddof=1) * np.sqrt(52)) if len(wk) > 1 and wk.std() > 0 else float("nan")
 
     years = [f["test"][0][:4] for f in folds]
-    strat = [dataload.excess_sharpe(np.expm1(dataload.to_series(f["oos_weekly_returns"])), 52) for f in folds]
-    btc = [_bench_excess("btc_nav", f["test"]) for f in folds]
-    spy = [_bench_excess("spy_nav", f["test"]) for f in folds]
+    strat = [_ann_sharpe(np.expm1(dataload.to_series(f["oos_weekly_returns"]))) for f in folds]
+    btc = [float(f["btc_bh_sharpe"]) for f in folds]
+    spy = [float(f["spy_bh_sharpe"]) for f in folds]
     is_partial = [f["n_weekly_obs"] < 40 for f in folds]  # 2026 YTD only
 
     # chart-only: the fold-metrics tables are native HTML tables on the slide
@@ -86,7 +86,7 @@ def main() -> None:
     n_pos = sum(1 for s in strat if s > 0)
     ax.set_title(
         f"{n_pos} of {len(strat)} folds positive · mean {np.mean(strat):.2f} · "
-        f"{n_oos} OOS weeks · 18-asset universe · excess of rf",
+        f"{n_oos} OOS weeks",
         loc="left", fontsize=10, color=style.MUTED)
 
     # callout: the 2022 story (reconstruction basis — +32% OOS, not the

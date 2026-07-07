@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>PRISM Cue Deck</title>
+</head>
+<body>
+<style>
+  :root{
+    --bg:#0B0D0F; --surface:#12161B; --line:#242B33; --ink:#EDF1F5; --dim:#8D99A6;
+    --brand:#7FB2E5; --brand-dk:#3D6E9E; --num:#EFC15C; --ok:#57C785; --bad:#E5735F;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink); overflow:hidden;
+    font:17px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; user-select:none; -webkit-user-select:none;
+  }
+  #app{position:fixed;inset:0;display:flex;flex-direction:column}
+
+  /* ---------- top rail ---------- */
+  #top{
+    flex:0 0 auto; display:flex; align-items:center; gap:.7rem;
+    padding:calc(.55rem + env(safe-area-inset-top)) .9rem .55rem;
+    border-bottom:1px solid var(--line); background:var(--bg);
+  }
+  #idxbtn{
+    flex:0 0 auto; border:1px solid var(--line); background:var(--surface); color:var(--dim);
+    border-radius:.5rem; padding:.42rem .68rem; font:600 .8rem var(--mono); cursor:pointer;
+  }
+  #crumb{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:.05rem}
+  #sec{font:700 .62rem var(--mono); letter-spacing:.14em; color:var(--brand)}
+  #tag{font-weight:700; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .chip{
+    flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border:1px solid var(--line); background:var(--surface); border-radius:.6rem;
+    padding:.3rem .7rem; min-width:4.6rem;
+  }
+  .chip small{font:600 .55rem var(--mono); letter-spacing:.12em; color:var(--dim)}
+  .chip span{font:700 1.05rem var(--mono); font-variant-numeric:tabular-nums}
+  #target span{color:var(--brand)}
+  #timer{cursor:pointer; border-color:var(--brand-dk)}
+  #timer.run-ok    span{color:var(--ok)}
+  #timer.run-warn  span{color:var(--num)}
+  #timer.run-bad   span{color:var(--bad)}
+  #timer.idle      span{color:var(--dim)}
+  #reset{
+    flex:0 0 auto; display:none; border:1px solid var(--line); background:var(--surface);
+    color:var(--dim); border-radius:.6rem; padding:.55rem .6rem; font:700 .9rem var(--mono); cursor:pointer;
+  }
+
+  /* ---------- card stage ---------- */
+  #stage{flex:1 1 auto; position:relative; overflow:hidden}
+  .card{
+    position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    padding:1.15rem 1.2rem calc(4.4rem + env(safe-area-inset-bottom));
+    opacity:0; transform:translateX(38px); pointer-events:none;
+    transition:opacity .17s ease,transform .17s ease;
+  }
+  .card.prev{transform:translateX(-38px)}
+  .card.active{opacity:1; transform:none; pointer-events:auto}
+  @media (prefers-reduced-motion:reduce){.card{transition:none}}
+  .inner{max-width:44rem; margin:0 auto; display:flex; flex-direction:column; gap:1rem; font-size:1.14rem; min-height:100%}
+  /* pin SAY/SEGUE to the card bottom (PDF parity); collapses to normal flow when content scrolls */
+  .inner>.say{margin-top:auto}
+  .inner>.segue{margin-top:auto}
+  .inner>.say~.segue{margin-top:0}
+
+  h1{font-size:1.78rem; line-height:1.2; font-weight:800; letter-spacing:-.01em; text-wrap:balance}
+  h1 .no{color:var(--brand); font:800 1.05rem var(--mono); vertical-align:.14em; margin-right:.45rem}
+  .note{
+    border:1px solid var(--line); border-left:3px solid var(--brand-dk); background:var(--surface);
+    border-radius:.55rem; padding:.6rem .8rem; color:var(--dim); font-size:.88em;
+  }
+  .note.hot{border-left-color:var(--num); color:var(--ink)}
+  ul{list-style:none; display:flex; flex-direction:column; gap:.7rem}
+  li{padding-left:1rem; position:relative}
+  li::before{content:""; position:absolute; left:0; top:.62em; width:.35rem; height:.35rem; border-radius:50%; background:var(--brand-dk)}
+  li.warn::before{background:var(--bad)}
+  b.n{color:var(--num); font-family:var(--mono); font-size:.94em; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .lead{color:var(--brand); font-weight:700}
+  .tag-ok,.tag-bad,.tag-dim{font:700 .68rem var(--mono); letter-spacing:.06em; border-radius:.3rem; padding:.05rem .35rem; vertical-align:.08em; white-space:nowrap}
+  .tag-ok{color:var(--ok); border:1px solid var(--ok)}
+  .tag-bad{color:var(--bad); border:1px solid var(--bad)}
+  .tag-dim{color:var(--dim); border:1px solid var(--line)}
+  .qa-q{font-size:1.45rem; font-weight:800; line-height:1.25; color:var(--ink); text-wrap:balance}
+  .qa-a{display:flex; flex-direction:column; gap:.7rem}
+  .kv{display:grid; grid-template-columns:auto 1fr; gap:.4rem .8rem; font-size:.95em}
+  .kv dt{color:var(--dim); font:600 .8rem var(--mono); padding-top:.14rem; white-space:nowrap}
+  .kv dd{margin:0}
+
+  /* ---------- Q&A index list ---------- */
+  .qlist{display:flex; flex-direction:column; gap:.45rem}
+  .qlist button{
+    text-align:left; border:1px solid var(--line); background:var(--surface); color:var(--ink);
+    border-radius:.55rem; padding:.6rem .8rem; font:600 .95rem inherit; font-family:inherit; cursor:pointer;
+  }
+  .qlist button b{color:var(--bad); font-family:var(--mono); font-weight:700; margin-right:.5rem}
+
+  /* ---------- bottom rail ---------- */
+  #bottom{
+    flex:0 0 auto; display:flex; align-items:center; gap:.9rem;
+    padding:.5rem .9rem calc(.5rem + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line); background:var(--bg);
+  }
+  .nav{
+    flex:0 0 auto; width:4.4rem; height:2.9rem; border:1px solid var(--line); background:var(--surface);
+    color:var(--ink); border-radius:.7rem; font-size:1.25rem; cursor:pointer; font-family:var(--mono);
+  }
+  .nav:disabled{opacity:.25}
+  #segs{flex:1 1 auto; display:flex; gap:2px; height:.5rem}
+  #segs i{flex:1; border-radius:2px; background:var(--line)}
+  #segs i.prep{background:#3a4450}
+  #segs i.talk{background:var(--brand-dk)}
+  #segs i.qa{background:#7a4038}
+  #segs i.on{background:var(--ink); box-shadow:0 0 0 1px var(--ink)}
+  #cnt{flex:0 0 auto; font:600 .78rem var(--mono); color:var(--dim); font-variant-numeric:tabular-nums}
+
+  /* ---------- talking-point blocks ---------- */
+  .point{
+    border:1px solid var(--line); border-left:3px solid var(--num); background:var(--surface);
+    border-radius:.55rem; padding:.7rem .9rem; font-size:1.06em; font-weight:650; text-wrap:balance;
+  }
+  .say,.segue{display:flex; gap:.7rem; align-items:baseline; font-size:.93em}
+  .say{border-top:1px solid var(--line); padding-top:.65rem; flex-wrap:wrap; color:var(--ink)}
+  .say small,.segue small{
+    flex:0 0 auto; font:700 .6rem var(--mono); letter-spacing:.14em; color:var(--dim); padding-top:.2rem;
+  }
+  .segue{color:var(--brand); font-weight:600}
+
+  /* ---------- index overlay ---------- */
+  #index{
+    position:fixed; inset:0; background:rgba(11,13,15,.96); z-index:20; display:none;
+    overflow-y:auto; padding:1.1rem 1.2rem 2rem;
+  }
+  #index.open{display:block}
+  #index .inner{max-width:44rem; margin:0 auto; display:flex; flex-direction:column; gap:1rem}
+  #index h2{font:700 .68rem var(--mono); letter-spacing:.14em; color:var(--brand); margin-top:.4rem}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr)); gap:.45rem}
+  .grid button{
+    text-align:left; border:1px solid var(--line); background:var(--surface); color:var(--ink);
+    border-radius:.5rem; padding:.5rem .65rem; font:600 .85rem inherit; font-family:inherit; cursor:pointer;
+    display:flex; gap:.5rem; align-items:baseline; min-height:2.6rem;
+  }
+  .grid button.here{border-color:var(--brand); box-shadow:0 0 0 1px var(--brand)}
+  .grid button i{font:700 .7rem var(--mono); color:var(--brand); font-style:normal; flex:0 0 auto}
+  .grid button em{font-style:normal; color:var(--dim); font-size:.78rem}
+  #closeidx{
+    position:sticky; top:0; float:right; border:1px solid var(--line); background:var(--surface);
+    color:var(--ink); border-radius:.5rem; padding:.45rem .8rem; font:700 .85rem var(--mono); cursor:pointer;
+  }
+  button:focus-visible,.nav:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+</style>
+
+<div id="app">
+  <div id="top">
+    <button id="idxbtn" aria-label="Open index">INDEX</button>
+    <div id="crumb"><div id="sec"></div><div id="tag"></div></div>
+    <div class="chip" id="target"><small>START @</small><span id="tval">–</span></div>
+    <div class="chip idle" id="timer" role="button" aria-label="Start or pause talk timer"><small id="tlab">TAP = START</small><span id="clock">0:00</span></div>
+    <button id="reset" aria-label="Reset timer">&#8634;</button>
+  </div>
+
+  <div id="stage" aria-live="polite"></div>
+
+  <div id="bottom">
+    <button class="nav" id="prev" aria-label="Previous card">&#8592;</button>
+    <div id="segs"></div>
+    <div id="cnt"></div>
+    <button class="nav" id="next" aria-label="Next card">&#8594;</button>
+  </div>
+</div>
+
+<div id="index"><div class="inner">
+  <button id="closeidx">CLOSE</button>
+  <h2>PREP</h2><div class="grid" id="g-prep"></div>
+  <h2>TALK &middot; SLIDES 1&ndash;15</h2><div class="grid" id="g-talk"></div>
+  <h2>Q&amp;A LANDMINES</h2><div class="grid" id="g-qa"></div>
+  <h2>BACKUP</h2><div class="grid" id="g-backup"></div>
+</div></div>
+
+<script>
+'use strict';
+/* Card schema: sec, tag, short (index label), t (target start, s), body (html) */
+const END_T = 740; // ~12:20 planned finish; Q&A to 15:00
+
+const CARDS = [
+
+/* ---------------- PREP ---------------- */
+{sec:'PREP', tag:'Timing & frame', short:'Timing & frame', body:`
+<h1>13:00 talk &middot; 2:00 Q&amp;A</h1>
+<div class="note hot">Script &asymp; <b class="n">1,890</b> words &rarr; done &asymp; <b class="n">12:20</b>, ~40s buffer. Hard slot <b class="n">15:00</b>.</div>
+<ul>
+  <li><span class="lead">Checkpoints:</span> slide 5 by <b class="n">2:45</b> &middot; slide 9 by <b class="n">6:20</b> &middot; slide 13 by <b class="n">10:05</b> &middot; done <b class="n">~12:20</b>.</li>
+  <li><span class="lead">Slow slides:</span> <b>6 &middot; 9 &middot; 10</b> get the reclaimed time &mdash; deliberate pace, don't add material.</li>
+  <li class="warn"><span class="lead">Behind at slide 12?</span> Compress 13&ndash;14 to each slide's closing sentence.</li>
+  <li class="warn"><span class="lead">Audience &amp; goal:</span> quant PMs at top funds &mdash; near-pitch; goal = <b>interview / offer</b>. The rigor IS the pitch &mdash; never soften a hedge. <b>The Q&amp;A is where you get hired.</b></li>
+  <li><span class="lead">Frame:</span> lead with <b>diversification character</b> + <b>research process</b> &mdash; not a Sharpe headline.</li>
+  <li><span class="lead">Deck:</span> 20 pages &mdash; narrate 1&ndash;15, appendix 16&ndash;20 silent.</li>
+  <li><span class="lead">Trimmed-for-time detail</span> (84d MVRV window, VWAP replay, cost ladder, FF5/PCA shares, ML pipeline stages) = Q&amp;A material &mdash; in the landmine cards.</li>
+</ul>`},
+
+{sec:'PREP', tag:'Anchor numbers', short:'Anchor numbers', body:`
+<h1>Anchor numbers <span style="color:var(--dim);font-size:.9rem;font-weight:600">(don't flub)</span></h1>
+<dl class="kv">
+  <dt>SHARPE</dt><dd><b class="n">0.80</b> net $1MM (gross <b class="n">1.03</b>) &middot; <b class="n">0.88</b> w/ idle-cash &middot; BTC <b class="n">0.82</b> &middot; SPY <b class="n">0.85</b> &rarr; <b>indistinguishable</b> (SE &asymp; <b class="n">0.4</b>, n=<b class="n">332</b> wk)</dd>
+  <dt>RISK</dt><dd>MaxDD <b class="n">&minus;25%</b> (BTC <b class="n">&minus;77%</b>) &middot; |&beta;| <b class="n">&lt; 0.1</b> full-sample (per-fold up to <b class="n">0.17</b>)</dd>
+  <dt>SCOPE</dt><dd><b class="n">18</b> assets &middot; 2020&ndash;2026</dd>
+  <dt>WFCV</dt><dd><b class="n">4/5</b> folds +, mean <b class="n">0.66</b> &middot; 2022 <b class="n">+0.92</b> vs BTC <b class="n">&minus;1.51</b> &middot; 2026 H1 <b class="n">&minus;0.05</b></dd>
+  <dt>RESAMPLE</dt><dd>bootstrap 95% <b>above zero</b> &middot; CPCV <b class="n">13/15</b></dd>
+  <dt>ALPHA</dt><dd>&alpha; <b class="n">+17.4%</b> / <b class="n">+20.1%</b> vs BTC/SPY (p &asymp; <b class="n">0.11</b> <span class="tag-bad">N.S.</span>) &middot; Q5&minus;Q1 <b class="n">+1.18%/7d</b> (t &asymp; <b class="n">2.85</b> <span class="tag-ok">SIG</span>)</dd>
+  <dt>CHARACTER</dt><dd><b class="n">99.8%</b> idiosyncratic &middot; turnover <b class="n">~15&times;</b> one-way (~<b class="n">24d</b> hold)</dd>
+  <dt>LAW</dt><dd>per-book IC &asymp; <b class="n">0.05</b> &middot; &rho; &asymp; <b class="n">0.10</b> &middot; ~<b class="n">936</b> bets/yr &middot; ceiling &asymp; <b class="n">1.5</b></dd>
+  <dt>ML</dt><dd>&rho; &asymp; <b class="n">0.02</b> &middot; blend <b class="n">1.00</b> vs books <b class="n">0.74</b> &middot; <b class="n">3/5</b> folds</dd>
+</dl>
+<div class="note">Arithmetic returns, rf = 0 &middot; net of $1MM cost &middot; DSR &amp; PBO retired &mdash; walk-forward is the OOS gate.</div>`},
+
+{sec:'PREP', tag:'Volunteer first', short:'4 points to volunteer', body:`
+<h1>Four points to volunteer first</h1>
+<ul>
+  <li><b class="n">0.80</b> vs BTC <b class="n">0.82</b> / SPY <b class="n">0.85</b> = <b>statistical tie</b> (SE &asymp; 0.4) &mdash; lead with character: &beta; &asymp; 0, &#8531; the drawdown, positive through the bear.</li>
+  <li>Time-series Sharpe <b>borderline</b> (t &asymp; <b class="n">2.0</b>); &alpha; <b>not sig.</b> (p &asymp; <b class="n">0.11</b>); the significant result is <b>cross-sectional</b> (Q5&minus;Q1, t &asymp; <b class="n">2.85</b>).</li>
+  <li>Bootstrap clears zero but the lower tail is thin &mdash; <b>edge is real but marginal</b>.</li>
+  <li>Actively-trading &amp; cost-sensitive: <b class="n">~0.23</b> Sharpe of cost baked in (1.03 &rarr; 0.80); 2026 H1 negative; trails BTC in bulls.</li>
+</ul>`},
+
+/* ---------------- TALK ---------------- */
+{sec:'TALK', tag:'Slide 1 · Title', short:'1 · Title', t:0, body:`
+<h1><span class="no">S1</span>Title</h1>
+<p class="point">Set the contract: credibility in one breath, then promise a validation talk. &ldquo;Built alone, end to end&rdquo; is the capability claim &mdash; say it.</p>
+<ul>
+  <li>Who you are &mdash; one breath, don't linger: incoming Baruch MFE, CS from Georgia Tech.</li>
+  <li>PRISM in one sentence: regime-routed, three-book crypto long-short &mdash; designed, built, and validated <b>end to end, working alone</b>: data lake to validation suite.</li>
+  <li>Set expectations out loud: <b>most of the time goes to how it was tested</b>. That's the hook for this room.</li>
+</ul>
+<div class="segue"><small>SEGUE</small>&ldquo;It trades three documented behaviors&hellip;&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 2 · Three books', short:'2 · Three books', t:20, body:`
+<h1><span class="no">S2</span>The three books</h1>
+<p class="point">Borrowed edges, honestly credited &mdash; your contribution is the combination, and you measured why it works.</p>
+<ul>
+  <li>Tell the three behaviors as human stories: people <b>under-react</b> to news (trend rides it) &middot; <b>over-react</b> at extremes (contrarian fades it) &middot; longs <b>pay to hold</b> (carry collects it).</li>
+  <li>Credit the literature explicitly &mdash; &ldquo;not my discoveries&rdquo; buys trust for everything after.</li>
+  <li>The measured fact, not assumed: the books barely correlate &mdash; that's what makes combining them worthwhile.</li>
+  <li>Land the identity early: <b>a diversifier by construction</b> &mdash; it frames every number later.</li>
+</ul>
+<div class="say"><small>SAY</small><span>&rho; &asymp; <b class="n">0.10</b> between books &middot; each weak alone, IC &asymp; <b class="n">0.05</b></span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;Inside each book&hellip;&rdquo; &mdash; how the signals are built.</div>`},
+
+{sec:'TALK', tag:'Slide 3 · Signal construction', short:'3 · Signals', t:80, body:`
+<h1><span class="no">S3</span>Signal construction</h1>
+<p class="point">Show discipline, not the ingredient list &mdash; the slide already has the specifics. Gesture, don't read.</p>
+<ul>
+  <li>One normalization everywhere (z-score &rarr; tanh) &mdash; every signal speaks the same language.</li>
+  <li>Give each book a personality: trend <b>wants confirmation</b> &middot; contrarian <b>wants extremes that have turned</b> &middot; carry <b>wants rich, steady funding</b>. Point at the slide for the components.</li>
+  <li>Spend the saved time on the two hygiene rules &mdash; that's the impressive part: an <b>orthogonality gate</b> for every new signal, and <b>never trading on degraded data</b>.</li>
+</ul>
+<div class="say"><small>SAY</small><span>reject if rolling-IC corr &gt; <b class="n">0.70</b> &middot; under 1yr history &rarr; wired but inactive</span></div>
+<div class="segue"><small>SEGUE</small>Zoom out &mdash; &ldquo;the whole machine in one view.&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 4 · System map', short:'4 · System map', t:135, body:`
+<h1><span class="no">S4</span>The system, end to end</h1>
+<p class="point">One idea to land: strict causality. Everything else on this slide is just a map.</p>
+<ul>
+  <li>Trace the flow left to right in one breath &mdash; data &rarr; books + regime &rarr; combine &rarr; size &rarr; weekly weights. Don't dwell.</li>
+  <li class="warn">Then stop and plant the flag: <b>nothing in the pipeline ever sees the future</b>. Slow down for this sentence.</li>
+  <li>&ldquo;Gaps excluded rather than filled&rdquo; &mdash; deliver as a design choice you made, because it is one.</li>
+</ul>
+<div class="say"><small>SAY</small><span><b class="n">18</b> assets &middot; roughly dollar-neutral &middot; gross &le; <b class="n">2&times;</b></span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;The router in the middle is the regime layer&hellip;&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 5 · Regime', short:'5 · Regime', t:165, body:`
+<h1><span class="no">S5</span>Regime classification</h1>
+<p class="point">Kill the &ldquo;you fit the regime weights&rdquo; objection before anyone forms it. That's this slide's whole job.</p>
+<ul>
+  <li>The HMM in one sentence: reads the market daily, resolves it into trending / choppy / stress.</li>
+  <li>Say the causality details like they matter, because they do: states <b>self-label</b> (no label switching), posterior uses <b>only past data</b>.</li>
+  <li>The authority matrix story: <b>fixed from first principles, never fitted</b> &mdash; so it's not a searched parameter.</li>
+  <li>Immediately balance it: the data can still overrule the prior &mdash; every cell is gated by causal per-asset skill.</li>
+  <li>Close with the check, framed as a check: IC ordering independently agrees; trend-in-stress is the one significantly <b>negative</b> cell; <b>the matrix predates this check</b> &mdash; say that sentence.</li>
+</ul>
+<div class="say"><small>SAY</small><span><b class="n">3</b> states &middot; matrix never fitted &middot; the one significant cell is negative</span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;So how do three weak books become one portfolio?&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 6 · Combination & sizing', short:'6 · Combine & size', t:230, body:`
+<h1><span class="no">S6</span>Combination &amp; sizing</h1>
+<p class="point">The core mechanism. SLOW DOWN &mdash; if the room remembers one slide, make it this one.</p>
+<ul>
+  <li>Start from weakness, plainly: each book alone is near-useless. That honesty sets up the punchline.</li>
+  <li>The multiplication, as a sentence: regime says <b>who may speak</b> &middot; track record says <b>how loudly</b> &middot; the signal says <b>what</b>.</li>
+  <li>The punchline is the Fundamental Law: a weak edge taken <b>hundreds of times a year</b> compounds into a real ceiling. The edge is breadth, not brilliance.</li>
+  <li>Sizing philosophy in one line: positions are sized to <b>risk</b>, not conviction &mdash; and stress de-risks automatically.</li>
+</ul>
+<div class="say"><small>SAY</small><span>IC &asymp; <b class="n">0.05</b> &middot; ~<b class="n">936</b> bets/yr &middot; ceiling &asymp; <b class="n">1.5</b></span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;And every number you'll see is net of costs &mdash; here's the model.&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 7 · Costs', short:'7 · Costs', t:305, body:`
+<h1><span class="no">S7</span>Cost model</h1>
+<p class="point">Two messages: the costs are calibrated, not assumed &mdash; and you chose the worse number as the headline.</p>
+<ul>
+  <li>The impact coefficient came from walking a <b>real order book</b> &mdash; say that; it separates you from papers that assume flat bps.</li>
+  <li>The property that matters: cost grows with size &rarr; <b>the Sharpe depends on the capital</b>.</li>
+  <li>The ladder is one sentence: <b class="n">1.03</b> frictionless &rarr; <b class="n">0.80</b> at $1MM &rarr; retail keeps nearly all of it.</li>
+  <li class="warn">Land it: &ldquo;I headline the $1MM number <b>because it's the conservative one</b>.&rdquo;</li>
+</ul>
+<div class="say"><small>SAY</small><span>gross <b class="n">1.03</b> &rarr; <b class="n">0.80</b> at $1MM &middot; &eta; &asymp; <b class="n">0.54</b></span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;The only real lever on cost is turnover&hellip;&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 8 · Optimization', short:'8 · Optimization', t:340, body:`
+<h1><span class="no">S8</span>Optimization layer</h1>
+<p class="point">The strategy trades when it's paid to, and de-risks by holding less &mdash; not by trading more.</p>
+<ul>
+  <li>Event-driven cadence: the no-trade band only acts when the signal has moved enough to <b>pay for the trade</b>.</li>
+  <li>Own the cost rather than defending it: the gross-to-net gap <b>is</b> the trading, and it's inside every number already shown.</li>
+  <li>The behavior worth pointing at: exposure is <b>light in stress, heavy in trends</b> &mdash; risk comes down by holding less.</li>
+  <li class="warn">The VWAP replay is <b>cut from the talk</b> &mdash; it's Q&amp;A-only now (landmine Q8); don't raise it unprompted.</li>
+</ul>
+<div class="say"><small>SAY</small><span>~<b class="n">15&times;</b> one-way/yr &middot; ~<b class="n">24-day</b> hold &middot; gap <b class="n">1.03 &rarr; 0.80</b></span></div>
+<div class="segue"><small>SEGUE</small>Breathe. &ldquo;So what did all of this produce?&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 9 · Headline', short:'9 · Headline ★', t:380, body:`
+<h1><span class="no">S9</span>Headline</h1>
+<p class="point">The slide the talk is judged on: a statistical tie on Sharpe, a clear win on character. Deliver without flinching.</p>
+<ul>
+  <li>Say the three Sharpes plainly, then <b>immediately defuse</b>: at this sample size they're indistinguishable &mdash; &ldquo;I'm not claiming to beat the benchmarks.&rdquo;</li>
+  <li>The 0.88 exists &mdash; call it what it is (idle-cash carry, not alpha) and lead with 0.80. Volunteering this buys enormous credibility.</li>
+  <li class="warn"><b>PAUSE.</b> Then pivot: the claim is the <b>character</b> &mdash; near-zero beta, a third of the drawdown, earned <b>through</b> the 2022 bear, not around it.</li>
+  <li class="warn">The say-once line lives here and nowhere else: &ldquo;beta-neutral diversifier, <b>not a Sharpe-beating alpha</b>.&rdquo;</li>
+</ul>
+<div class="say"><small>SAY</small><span><b class="n">0.80</b> vs BTC <b class="n">0.82</b> / SPY <b class="n">0.85</b> (SE &asymp; <b class="n">0.4</b>) &middot; MaxDD <b class="n">&minus;25%</b> vs <b class="n">&minus;77%</b> &middot; &beta; <b class="n">&lt; 0.1</b></span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;Here's the strictest test of that claim&hellip;&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 10 · Walk-forward', short:'10 · Walk-forward', t:460, body:`
+<h1><span class="no">S10</span>Out-of-sample walk-forward</h1>
+<p class="point">2022 is the whole story: the diversification claim met its real test out of sample and held.</p>
+<ul>
+  <li>Protocol in one breath: train on the past, trade the next year <b>blind</b>, roll forward. Don't over-explain.</li>
+  <li>Go straight to 2022 and slow down: <b>positive while bitcoin collapsed</b> &mdash; the year the claim had to hold, and it did.</li>
+  <li class="warn">Volunteer the failures before anyone asks &mdash; the 2026 stub is slightly negative, and it <b>trails bitcoin in bull years</b>. Unprompted honesty here defuses the whole Q&amp;A.</li>
+  <li>Frame the takeaway: consistency of <b>sign</b> and bear behavior &mdash; not the level of any single fold.</li>
+</ul>
+<div class="say"><small>SAY</small><span><b class="n">4/5</b> folds positive, mean <b class="n">0.66</b> &middot; 2022: <b class="n">+0.92</b> vs BTC <b class="n">&minus;1.51</b> &middot; 2026 H1 <b class="n">&minus;0.05</b></span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;So what in all this is statistically real?&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 11 · Predictive stats', short:'11 · Predictive stats', t:515, body:`
+<h1><span class="no">S11</span>Predictive statistics</h1>
+<p class="point">Be the strictest critic in the room &mdash; lead with what is NOT significant, then give the one thing that is.</p>
+<ul>
+  <li>Call the Sharpe marginal yourself, first &mdash; before anyone else can.</li>
+  <li>Alpha is positive but <b>not significant</b> &mdash; and R&sup2; &asymp; 0 means whatever edge exists isn't hidden beta.</li>
+  <li>Then the real result, delivered with weight: the forecasts <b>rank assets reliably</b> &mdash; the quintile spread is the significant, defensible claim.</li>
+  <li>Fat tails &rarr; that's why you report VaR/CVaR instead of assuming Gaussian. One sentence.</li>
+</ul>
+<div class="say"><small>SAY</small><span>t &asymp; <b class="n">2.0</b> marginal &middot; &alpha; p &asymp; <b class="n">0.11</b> n.s. &middot; Q5&minus;Q1 <b class="n">+1.18%/7d</b>, t &asymp; <b class="n">2.85</b> sig.</span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;And outside crypto's own weather?&rdquo;</div>`},
+
+{sec:'TALK', tag:'Slide 12 · Diversification', short:'12 · Diversification', t:565, body:`
+<h1><span class="no">S12</span>Diversifier across macro regimes</h1>
+<p class="point">Switch to the allocator's chair: how does this behave in environments it never trained on?</p>
+<ul>
+  <li>Macro buckets: positive everywhere &mdash; and <b>name the flat one yourself</b> (rising real yields) before someone finds it.</li>
+  <li>Resampling survives &mdash; but say &ldquo;marginal, not overwhelming&rdquo; in your own words. Don't oversell a thin lower tail.</li>
+  <li>The line that matters for a portfolio person: the return is almost entirely <b>idiosyncratic</b> &mdash; it has room next to a 60/40.</li>
+</ul>
+<div class="say"><small>SAY</small><span>bootstrap 95% <b>above zero</b> &middot; CPCV <b class="n">13/15</b> &middot; <b class="n">99.8%</b> idiosyncratic</span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;The question every modern desk asks: why not ML?&rdquo; &mdash; <b>behind schedule? compress 13&ndash;14.</b></div>`},
+
+{sec:'TALK', tag:'Slide 13 · Learned layer (design)', short:'13 · ML design', t:605, body:`
+<h1><span class="no">S13</span>The learned layer &mdash; design</h1>
+<p class="point">You asked the question a quant desk would ask &mdash; and held the answer to the same standard as everything else.</p>
+<ul>
+  <li>Pose it as their question: &ldquo;can a learned layer beat these hand-built books?&rdquo;</li>
+  <li>The design intent is the insight: make it earn only what's <b>orthogonal</b> to the books &mdash; not re-learn them.</li>
+  <li>Pipeline in one breath, gesture at the slide: residual target &rarr; ridge on causally-filtered features &rarr; cost-aware sizing &rarr; regime-routed blend.</li>
+  <li>Give away the conclusion now: <b>the structural alpha lives in the books.</b> The next slide shows why that's still interesting.</li>
+</ul>
+<div class="say"><small>SAY</small><span>net-of-cost &middot; nested purged walk-forward &middot; tested against placebos</span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;Here's how it behaves by regime.&rdquo; &mdash; compressing? say the conclusion line, advance.</div>`},
+
+{sec:'TALK', tag:'Slide 14 · Learned layer (result)', short:'14 · ML result', t:640, body:`
+<h1><span class="no">S14</span>The learned layer &mdash; result</h1>
+<p class="point">A fair-weather diversifier: the orthogonality is real; the magnitude is not yet proven. Say both halves.</p>
+<ul>
+  <li>The pattern in one line: books work in all weather, the sleeve only in trends &mdash; routing makes the blend positive in both.</li>
+  <li>Why believe it isn't an artifact: near-zero correlation to the books, and the <b>placebos behave correctly</b> (shuffle degrades it, noise kills it).</li>
+  <li class="warn">The caveats ARE the credibility &mdash; deliver them unhurried: one path, 3/5 folds, no win over a naive blend, <b>not holdout-ready</b>.</li>
+  <li>Close the thought: what's supported is orthogonality; magnitude is the forward test's job.</li>
+</ul>
+<div class="say"><small>SAY</small><span>&rho; &asymp; <b class="n">0.02</b> &middot; blend <b class="n">1.00</b> vs books <b class="n">0.74</b> &middot; <b class="n">3/5</b> folds</span></div>
+<div class="segue"><small>SEGUE</small>&ldquo;So where does this go?&rdquo; &mdash; compressing? say the caveats line, advance.</div>`},
+
+{sec:'TALK', tag:'Slide 15 · Close', short:'15 · Close', t:675, body:`
+<h1><span class="no">S15</span>Where it goes + the claim</h1>
+<p class="point">Land the claim, show the frontier, and get to &ldquo;questions&rdquo; on time. End strong, not rushed.</p>
+<ul>
+  <li>Restate the one-line claim from the dark band, slowly &mdash; it's the sentence they should leave with.</li>
+  <li>Three directions, one line each. The interesting confession: <b>the ceiling is data, not technique</b> &mdash; that's why richer information is direction #1.</li>
+  <li>Discipline to the last sentence: the live paper forward test is <b>the gate before any capital</b>.</li>
+  <li>The pitch line, once: <b>&ldquo;how I do research &mdash; causal by construction, costed honestly, validated before believed.&rdquo;</b></li>
+  <li class="warn">&ldquo;Thank you &mdash; I'm happy to take questions&rdquo; by <b class="n">~12:20</b>. Don't add material if you're early.</li>
+</ul>
+<div class="say"><small>SAY</small><span>comparable return &middot; <b class="n">&#8531;</b> the drawdown &middot; positive through the bear</span></div>
+<div class="segue"><small>SEGUE</small>Q&amp;A to <b class="n">15:00</b> &mdash; landmine cards are one tap ahead.</div>`},
+
+/* ---------------- Q&A ---------------- */
+{sec:'Q&A', tag:'Q&A index', short:'Q&A index', qaIndex:true, body:`
+<h1>Q&amp;A &mdash; landmines</h1>
+<div class="note hot">You have until <b class="n">15:00</b>. Tap a question.</div>
+<div class="qlist" id="qajump"></div>`},
+
+{sec:'Q&A', tag:'Lookahead?', short:'Lookahead?', body:`
+<div class="qa-q">&ldquo;Where's the lookahead?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b>I caught one myself</b> &mdash; universe-selection lookahead (end-of-sample IC curation). Fix + proper alt costs roughly halved the inflated Sharpe (<b class="n">~1.7 &rarr; 0.80</b> net).</li>
+  <li>CPCV <b class="n">13/15</b>, bootstrap above zero &mdash; but I flag it's a <b>marginal edge</b>.</li>
+  <li>Further check: ML net-of-cost on all books <b>doesn't replace them</b> &mdash; a curve fit would have shown up there.</li>
+  <li>Paper-only before the forward test.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Only 0.80?', short:'Only 0.80?', body:`
+<div class="qa-q">&ldquo;Only a 0.80 Sharpe?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>Net of real $1MM costs, market-neutral, <b>near-zero beta, through a &minus;77% bitcoin bear</b> &mdash; comparable to BTC <b class="n">0.82</b> / SPY <b class="n">0.85</b>, statistically indistinguishable.</li>
+  <li>The point is the <b>diversification character</b>, not the ratio.</li>
+  <li>A materially higher figure at this sample size would likely reflect <b>overfitting</b>.</li>
+  <li>Not a short-vol profile: weekly skew <b class="n">+6.4</b> (positive), tails via VaR/CVaR &mdash; the opposite of a carry-blowup shape.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'0.88 / idle cash?', short:'0.88 / idle cash?', body:`
+<div class="qa-q">&ldquo;What's the 0.88 / idle-cash carry?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>Margin positions leave most NAV idle &rarr; it can earn the short risk-free rate instead of zero. <b>Cash-accounting overlay, not signal alpha</b> &mdash; computed outside the P&amp;L so the core backtest stays a pure trading-edge measure.</li>
+  <li>Lifts Sharpe <b class="n">0.80 &rarr; 0.88</b>, CAGR <b class="n">+19.2% &rarr; +22.4%</b>.</li>
+  <li>I lead with 0.80: ~<b class="n">0.08</b> of it is risk-free carry &mdash; &ldquo;we beat BTC on Sharpe&rdquo; does not survive that adjustment.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Significant?', short:'Significant?', body:`
+<div class="qa-q">&ldquo;Is it actually significant?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>Time-series Sharpe <b>borderline</b> (t &asymp; <b class="n">2.0</b>); alpha <b>not</b> (p &asymp; <b class="n">0.11</b>).</li>
+  <li>The significant result is <b>cross-sectional</b>: Q5&minus;Q1, t &asymp; <b class="n">2.85</b> &mdash; the forecasts rank assets reliably. <b>That's the defensible claim.</b></li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Survivorship?', short:'Survivorship?', body:`
+<div class="qa-q">&ldquo;How did you handle survivorship bias?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><span class="lead">Two clean layers:</span> universe enters <b>point-in-time by listing date</b> (staggered), and selection is <b>causal</b> (IC curation past-only &mdash; the audit fix).</li>
+  <li class="warn"><span class="lead">Honest caveat:</span> candidate set = names liquid enough to trade today &rarr; mid-sample total failures (<b>LUNA, FTT</b>) aren't in it. Residual survivorship bias, acknowledged directly.</li>
+  <li>Impact limited: book is <b>long-short, beta-neutral</b> &mdash; a short leg would have <b>benefited</b> from those collapses, so excluding them isn't a clean tailwind.</li>
+  <li>Delisting-inclusive crypto universe isn't retail-available &mdash; documented limitation, not hidden.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Did you try ML?', short:'Did you try ML?', body:`
+<div class="qa-q">&ldquo;Did you try ML?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>Yes. Net-of-cost on a nested walk-forward it <b>does not replace the books</b> &mdash; earns its place only as a near-orthogonal diversifier (&rho; &asymp; <b class="n">0.02</b>), and even that is <b class="n">3/5</b> folds, not holdout-ready.</li>
+  <li><b>The null is informative:</b> the books' edge is structural, not a hidden curve fit.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Turnover huge?', short:'Turnover huge?', body:`
+<div class="qa-q">&ldquo;Turnover looks huge.&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b class="n">~15&times;</b> one-way, <b class="n">~24d</b> hold. The <b class="n">1.03 &rarr; 0.80</b> gap is that cost, already inside every number.</li>
+  <li>Cost-aware optimization = <b>#1 roadmap item</b>.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Fill price?', short:'Fill price?', body:`
+<div class="qa-q">&ldquo;What fill price do you assume?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>Baseline marks at daily close; &frac12;-spread + &radic;-impact already price the deviation from that close.</li>
+  <li><span class="lead">Timing stress:</span> replayed every fill at the <b>2-hour VWAP on real 5-minute data</b> (99% coverage, all 18 assets): ~<b class="n">6 bps</b>/trade adverse (~<b class="n">183 bps</b>/yr) &rarr; Sharpe <b class="n">0.75 &rarr; 0.69</b> (&minus;0.06).</li>
+  <li>Slippage consistently <b>adverse</b> (momentum continues during execution) &rarr; confirms the window is causally placed. Full-day lag &asymp; same <b class="n">&minus;0.07</b> upper bound.</li>
+  <li>No extra &sigma;-buffer stacked: the 5m replay already embeds vol-driven adverse selection (&kappa;&middot;&sigma; would double-count; implied an absurd ~24%/yr).</li>
+  <li><b>Bottom line: edge doesn't hinge on catching the exact print.</b></li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'β < 0.1 every year?', short:'β every year?', body:`
+<div class="qa-q">&ldquo;Is beta really under 0.1 in every year?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b>No</b> &mdash; that's the full-sample number. Year-by-year it's noisier: BTC beta <b class="n">&lt; 0.1</b> in every fold; SPY beta similarly small but reaches <b class="n">0.17</b> in 2023 on one fold's worth of data.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'DSR / PBO?', short:'DSR / PBO?', body:`
+<div class="qa-q">&ldquo;Deflated Sharpe / PBO?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b>Retired as gates</b> &mdash; DSR was mis-specified (used CPCV path dispersion as the SE); PBO sat at a structural floor. Both uninformative.</li>
+  <li><b>Walk-forward is the trust anchor:</b> <b class="n">4/5</b> folds positive, mean <b class="n">0.66</b>, 2026 stub negative &mdash; reported as-is.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Matrix fit to data?', short:'Matrix fit?', body:`
+<div class="qa-q">&ldquo;Is the regime matrix fit to the data?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>First-principles structure is <b>fixed</b>; per-cell weights are <b>causal per-asset IC</b>, expanding-window, floored at 0 &rarr; can't over-fit the full backtest. Matrix only sets a ceiling; a wrong prior self-corrects.</li>
+  <li><span class="lead">If pushed on the ordering:</span> the on-slide descriptive check &mdash; each book's IS IC by regime independently follows its authority ordering; TF's stress IC (the one sig. cell) is negative. <b>A check, not the fitting procedure.</b></li>
+  <li>I don't fit it: that would reintroduce the free-parameter risk this design exists to avoid.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Parameter tuning?', short:'Parameter tuning?', body:`
+<div class="qa-q">&ldquo;How did you choose these parameters &mdash; why 7 &amp; 21-day?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b>Almost none are free, by design.</b></li>
+  <li><b class="n">1</b> &mdash; <span class="lead">Literature-standard, fixed a priori:</span> momentum lookbacks (Moskowitz 2012, Jegadeesh&ndash;Titman 1993, Han et al 2024), Parkinson vol (1980), Carver sizing (2015), Ledoit&ndash;Wolf (2004), 3-state HMM (Hamilton 1989, Nystrup 2016), BOCPD (Adams&ndash;MacKay 2007). <b>Not grid-searched for Sharpe.</b></li>
+  <li><b class="n">2</b> &mdash; <span class="lead">Mechanically derived:</span> IC windows W<sub>min</sub> = 3&times;horizon; Butterworth cutoff = 3&times;refit; LW window from T/N; BOCPD hazard 1/252; DD exponent 1.5 (Chassang 2019).</li>
+  <li><b class="n">3</b> &mdash; <span class="lead">First-principles, LOCKED:</span> the authority matrix &mdash; never fitted, cells gated by causal IC.</li>
+  <li><span class="lead">What WAS data-driven (disclosed):</span> which signals survive &mdash; orthogonality gate + per-book IC, not a Sharpe search (killed: 63d TSMOM, XSMOM 21d).</li>
+  <li>The one empirically calibrated number: cost &eta; = <b class="n">0.543</b>, back-solved on a real Binance order-book walk (Almgren 2005).</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Why arithmetic?', short:'Why arithmetic?', body:`
+<div class="qa-q">&ldquo;Why arithmetic returns?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>Realized-ROI convention; it lifts the <b>benchmarks at least as much as me</b> &rarr; conservative, not number-shopping.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Risk controls?', short:'Risk controls?', body:`
+<div class="qa-q">&ldquo;Risk controls / drawdown cap?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><span class="lead">Always-on:</span> vol-targeting &middot; hard caps (<b class="n">30%</b>/asset, <b class="n">2&times;</b> gross, net &asymp; 0) &middot; Ledoit-Wolf de-diversification &middot; regime-conditional exposure scaling (stress &asymp; <b class="n">40%</b> deployed).</li>
+  <li>Convex drawdown overlay + circuit breakers <b>exist but aren't active</b> in the reported numbers &rarr; no hard DD cap on them; headline is the conservative, un-overlaid basis. Overlay can be enabled if tail protection &gt; Sharpe.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Worst case?', short:'Worst case?', body:`
+<div class="qa-q">&ldquo;Bootstrap / worst case?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b class="n">10k</b> stationary block-bootstrap; 95% interval <b>above zero</b>.</li>
+  <li>Survives resampling but the lower tail is thin &mdash; <b>real but marginal</b>.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Capacity?', short:'Capacity?', body:`
+<div class="qa-q">&ldquo;Capacity?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>$1MM = conservative headline (&asymp; <b class="n">12 bps</b> one-way); retail &le; $25K near-frictionless.</li>
+  <li>Formal capacity/scaling study above $1MM is <b>on the roadmap</b>.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Other side of the trade?', short:'Other side?', body:`
+<div class="qa-q">&ldquo;Who's on the other side of your trades?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b>Structural retail flow, not other quant desks:</b> leveraged longs paying funding ~<b class="n">9 days in 10</b> (carry) &middot; forced liquidation cascades and panic (contrarian) &middot; under-reaction to confirmed news in a retail-dominated market (trend).</li>
+  <li>Perp funding mechanics make the carry leg <b>structural</b>.</li>
+  <li class="warn">Honest caveat: behavioral edges decay &mdash; that's why the forward test gates capital and richer data is roadmap #1.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'Running live?', short:'Running live?', body:`
+<div class="qa-q">&ldquo;Is anything running live right now?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li>The <b>paper-trading infrastructure</b> &mdash; weekly rebalances, monitoring, kill-switch discipline &mdash; has been running since <b class="n">Jan 2026</b> on the retail-scale config.</li>
+  <li>The <b>$1MM realistic spec presented today now enters that same forward test</b> &mdash; the gate before any capital.</li>
+  <li>Most recent OOS evidence is already on slide 10: the partial 2026 fold is <b class="n">&minus;0.05</b> &mdash; reported as-is rather than waiting for a friendlier stub.</li>
+</ul></div>`},
+
+{sec:'Q&A', tag:'What breaks at scale?', short:'Breaks at scale?', body:`
+<div class="qa-q">&ldquo;What breaks first as you scale?&rdquo;</div>
+<div class="qa-a"><ul>
+  <li><b>The alt legs.</b> Impact is size-convex (&radic; of order/ADV) and alt depth is a fraction of the majors' &mdash; scaling forces concentration into BTC/ETH.</li>
+  <li>That bleeds exactly the <b>cross-sectional breadth</b> the Fundamental Law argument depends on.</li>
+  <li>Quantified: <b class="n">1.03</b> gross &rarr; <b class="n">0.80</b> @$1MM &rarr; <b class="n">0.56</b> @$10MM. Cost-aware optimization + capacity study = roadmap #3.</li>
+</ul></div>`},
+
+/* ---------------- BACKUP ---------------- */
+{sec:'BACKUP', tag:'Parameter sourcing', short:'Parameter sourcing', body:`
+<h1>Parameter sourcing <span style="color:var(--dim);font-size:.9rem;font-weight:600">(do NOT volunteer)</span></h1>
+<div class="note">Sourcing for any single number. Spec &sect;11 (Parameter Budget) is the authoritative table.</div>
+<dl class="kv">
+  <dt>BOOK SIGNALS</dt><dd>TSMOM <b class="n">7d + 21d</b> (2&times; long-side prior); OI mom <b class="n">14d</b>; vol-dispersion. Moskowitz&ndash;Ooi&ndash;Pedersen 2012, Jegadeesh&ndash;Titman 1993, Han/Kang/Ryu 2024. <em>Ablated:</em> 63d TSMOM, XSMOM 21d.</dd>
+  <dt>IC ESTIMATION</dt><dd>Horizons TF <b class="n">5d</b> / CT <b class="n">21d</b> / FC <b class="n">7d</b>; windows <b class="n">63/84/70d</b>; W<sub>min</sub> = 3&times;horizon, W<sub>max</sub> = 1.5&times;W; shrinkage &lambda; = <b class="n">0.30</b> within / <b class="n">0.20</b> cross; refit <b class="n">21d</b>; Butterworth 13wk (= 3&times;refit), order 2; EWMA span <b class="n">252</b>.</dd>
+  <dt>REGIME HMM</dt><dd>3 states; diagonal Gaussian on [daily ret, 30d vol, 20d autocorr]; monthly refit, 2-yr rolling, <b class="n">20</b> restarts; variance-sorted. Hamilton 1989, Nystrup 2016.</dd>
+  <dt>MATRIX M</dt><dd>9 scalars: TF <b class="n">1.20/0.50/0.30</b>, CT <b class="n">0.60/1.10/1.20</b>, FC <b class="n">0.90/1.00/0.80</b>. First-principles, <b>LOCKED</b>.</dd>
+  <dt>CADENCE</dt><dd>BOCPD hazard <b class="n">1/252</b>, alarm &pi;* = <b class="n">0.80</b> (Adams&ndash;MacKay 2007); CUSUM <b class="n">0.05</b>; rebalance band <b class="n">2%</b> NAV.</dd>
+  <dt>SIZING / RISK</dt><dd>Parkinson 21d (1980); Carver inverse-vol (2015); Ledoit&ndash;Wolf 30d/60d (2004); caps <b class="n">30%</b> + <b class="n">2&times;</b>; DD<sub>max</sub> <b class="n">&minus;35%</b>, exp <b class="n">1.5</b> (Chassang 2019), floor 0.10.</dd>
+  <dt>COST</dt><dd>&eta; = <b class="n">0.543</b> on real Binance depth (Almgren 2005; T&oacute;th 2011); &frac12;-spread (Abdi&ndash;Ranaldo 2017); venue fees.</dd>
+  <dt>VALIDATION</dt><dd>CPCV N=6 / k=2; WFCV purge 1wk / embargo 2wk (L&oacute;pez de Prado 2018).</dd>
+</dl>`},
+];
+
+/* ---------------- state & render ---------------- */
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+let idx = 0;
+
+function store(k,v){ try{localStorage.setItem('prismcue_'+k, JSON.stringify(v));}catch(e){} }
+function load(k,d){ try{const v=localStorage.getItem('prismcue_'+k); return v==null?d:JSON.parse(v);}catch(e){return d;} }
+
+CARDS.forEach((c,i)=>{
+  const el = document.createElement('div');
+  el.className = 'card' + (i===0 ? ' active' : '');
+  el.innerHTML = '<div class="inner">' + c.body + '</div>';
+  stage.appendChild(el);
+  c.el = el;
+});
+
+/* progress segments */
+CARDS.forEach((c,i)=>{
+  const s = document.createElement('i');
+  s.className = c.sec==='TALK' ? 'talk' : (c.sec==='Q&A' ? 'qa' : 'prep');
+  $('segs').appendChild(s);
+  c.seg = s;
+});
+
+/* index overlay */
+const groups = {'PREP':'g-prep','TALK':'g-talk','Q&A':'g-qa','BACKUP':'g-backup'};
+CARDS.forEach((c,i)=>{
+  const b = document.createElement('button');
+  b.innerHTML = (c.t!=null ? '<i>'+fmt(c.t)+'</i>' : '<i>&middot;</i>') + c.short;
+  b.onclick = ()=>{ go(i); $('index').classList.remove('open'); };
+  $(groups[c.sec]).appendChild(b);
+  c.idxBtn = b;
+});
+
+/* Q&A jump list on the Q&A index card */
+const qaCards = CARDS.map((c,i)=>({c,i})).filter(x=>x.c.sec==='Q&A' && !x.c.qaIndex);
+const qj = document.getElementById('qajump');
+qaCards.forEach(({c,i},k)=>{
+  const b = document.createElement('button');
+  b.innerHTML = '<b>Q'+(k+1)+'</b>' + c.tag;
+  b.onclick = ()=>go(i);
+  qj.appendChild(b);
+});
+
+function fmt(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+function go(n){
+  if(n<0||n>=CARDS.length) return;
+  CARDS[idx].el.classList.remove('active');
+  CARDS[idx].el.classList.toggle('prev', n>idx);
+  idx = n;
+  const c = CARDS[idx];
+  CARDS.forEach((k,i)=>{ k.el.classList.toggle('prev', i<idx); });
+  c.el.classList.add('active');
+  c.el.scrollTop = 0;
+  $('sec').textContent = c.sec + ' · ' + (idx+1) + '/' + CARDS.length;
+  $('tag').textContent = c.tag;
+  $('tval').textContent = c.t!=null ? fmt(c.t) : '–';
+  $('target').style.visibility = c.t!=null ? 'visible' : 'hidden';
+  CARDS.forEach(k=>k.seg.classList.remove('on'));
+  c.seg.classList.add('on');
+  CARDS.forEach(k=>k.idxBtn.classList.remove('here'));
+  c.idxBtn.classList.add('here');
+  $('prev').disabled = idx===0;
+  $('next').disabled = idx===CARDS.length-1;
+  $('cnt').textContent = (idx+1)+'/'+CARDS.length;
+  store('idx', idx);
+  paceTick();
+}
+
+/* ---------------- timer & pacing ---------------- */
+let acc = load('acc', 0);            // accumulated ms while paused
+let runningSince = load('since', null); // epoch ms when started, or null
+
+function elapsedMs(){ return acc + (runningSince ? Date.now()-runningSince : 0); }
+
+function paceTick(){
+  const t = $('timer'), e = elapsedMs()/1000;
+  $('clock').textContent = fmt(e);
+  t.classList.remove('run-ok','run-warn','run-bad','idle');
+  if(!runningSince && acc===0){ t.classList.add('idle'); $('tlab').textContent='TAP = START'; return; }
+  $('tlab').textContent = runningSince ? 'ELAPSED' : 'PAUSED';
+  const c = CARDS[idx];
+  if(c.t==null){ // non-talk card: green until planned end, red past 15:00
+    t.classList.add(e<=END_T ? 'run-ok' : (e<=900 ? 'run-warn' : 'run-bad'));
+    return;
+  }
+  const next = (CARDS[idx+1] && CARDS[idx+1].t!=null) ? CARDS[idx+1].t : END_T;
+  t.classList.add(e<=next ? 'run-ok' : (e<=next+20 ? 'run-warn' : 'run-bad'));
+}
+
+$('timer').addEventListener('click', ()=>{
+  if(runningSince){ acc += Date.now()-runningSince; runningSince = null; }
+  else { runningSince = Date.now(); requestWake(); }
+  store('acc',acc); store('since',runningSince);
+  $('reset').style.display = (!runningSince && acc>0) ? 'block' : 'none';
+  paceTick();
+});
+$('reset').addEventListener('click', ()=>{
+  acc = 0; runningSince = null; store('acc',0); store('since',null);
+  $('reset').style.display='none'; paceTick();
+});
+setInterval(paceTick, 1000);
+
+/* screen wake lock (Safari 16.4+) */
+let wl = null;
+async function requestWake(){
+  try{ wl = await navigator.wakeLock.request('screen'); }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && runningSince) requestWake(); });
+window.addEventListener('pointerdown', requestWake, {once:true});
+
+/* ---------------- navigation ---------------- */
+$('next').onclick = ()=>go(idx+1);
+$('prev').onclick = ()=>go(idx-1);
+/* edge taps: coordinate-based so the card itself keeps receiving touches
+   (an overlay strip would create scroll-dead zones on narrow screens) */
+stage.addEventListener('click', e=>{
+  if(e.target.closest('button,a')) return;
+  const w = stage.clientWidth, x = e.clientX - stage.getBoundingClientRect().left;
+  if(x < w*0.13) go(idx-1);
+  else if(x > w*0.87) go(idx+1);
+});
+$('idxbtn').onclick = ()=>$('index').classList.add('open');
+$('closeidx').onclick = ()=>$('index').classList.remove('open');
+
+document.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight'||e.key===' '){ e.preventDefault(); go(idx+1); }
+  if(e.key==='ArrowLeft'){ e.preventDefault(); go(idx-1); }
+  if(e.key==='Escape'){ $('index').classList.remove('open'); }
+});
+
+let tx=null, ty=null;
+stage.addEventListener('touchstart', e=>{ tx=e.touches[0].clientX; ty=e.touches[0].clientY; }, {passive:true});
+stage.addEventListener('touchend', e=>{
+  if(tx==null) return;
+  const dx = e.changedTouches[0].clientX-tx, dy = e.changedTouches[0].clientY-ty;
+  tx=ty=null;
+  if(Math.abs(dx)>60 && Math.abs(dx)>2*Math.abs(dy)) go(idx + (dx<0?1:-1));
+}, {passive:true});
+
+/* restore position (survives an accidental Safari reload mid-talk);
+   discard a stale timer left over from an old rehearsal */
+if(elapsedMs() > 40*60*1000){ acc = 0; runningSince = null; store('acc',0); store('since',null); }
+go(load('idx', 0));
+if(!runningSince && acc>0) $('reset').style.display='block';
+</script>
+</body>
+</html>

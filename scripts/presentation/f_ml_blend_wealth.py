@@ -75,7 +75,7 @@ def main() -> None:
     axb.axhline(0.0, color=style.MUTED, lw=1.0, zorder=2)
     axb.set_xticks(x); axb.set_xticklabels(groups, fontsize=9)
     axb.set_ylabel("Net OOS Sharpe (ann.)")
-    axb.set_title("Risk-adjusted: excess Sharpe by regime", fontsize=10, color=style.MUTED, loc="left", pad=6)
+    axb.set_title("Risk-adjusted: Sharpe by BTC regime", fontsize=10, color=style.MUTED, loc="left", pad=6)
     axb.legend(loc="upper right", frameon=False, fontsize=8.5)
     axb.grid(axis="y", color=style.GRID, lw=0.6, zorder=0)
     for sp in ("top", "right"):
