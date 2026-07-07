@@ -6,8 +6,12 @@ Replaces: src/signals/books/ctl.py + src/signals/books/cts.py
 
 8 active (nonzero-weight) features: 4 TS long-side + 1 XS + 1 market-wide + 2 options TS.
 Ablated and stub entries remain in CT_PRIOR_WEIGHTS at weight 0.0 — see inline notes.
-IC horizon: 21 trading days (feature-screen horizon;
-source of truth: autoresearch/evaluate.py BOOK_IC_HORIZONS).
+Feature-screen IC horizon: 21 trading days (confirmed S21-pre: 28d retest IC
+0.089 < 0.099 at 21d; see BOOK_IC_HORIZONS in autoresearch/evaluate.py).
+Distinct layer: the pipeline's cross-book ROUTING IC uses a uniform 7d horizon
+(src/portfolio/pipeline_v4.py, ic_horizon=7). The W=84d estimation window
+belongs to ic_weighting.BOOK_IC_PARAMS, the unwired Step-7 within-book
+IC-weighting spec; this book combines features with static CT_PRIOR_WEIGHTS.
 
 Prior weight asymmetry:
     Long-side TS features receive 2× prior weight (on-chain cycle signals have

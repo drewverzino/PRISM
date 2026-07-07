@@ -6,8 +6,14 @@ Replaces: src/signals/books/tfl.py + src/signals/books/tfs.py
 
 10 active (nonzero-weight) features: 3 TS long-side + 3 XS + 2 options TS + 2 macro.
 Ablated and stub entries remain in TF_PRIOR_WEIGHTS at weight 0.0 — see inline notes.
-IC horizon: 14 trading days (feature-screen horizon, moved 5d→14d in S17-0;
-source of truth: autoresearch/evaluate.py BOOK_IC_HORIZONS).
+Feature-screen IC horizon: 14 trading days (S17-0: moved 5d→14d — IC decay
+showed +0.003 at 5d vs +0.038 at 14d; see BOOK_IC_HORIZONS in
+autoresearch/evaluate.py). Ablation comments below quote IC at this 14d screen
+horizon unless tagged otherwise. Distinct layer: the pipeline's cross-book
+ROUTING IC uses a uniform 7d horizon (src/portfolio/pipeline_v4.py,
+ic_horizon=7) — do not conflate it with the screen horizon. Within-book IC
+weighting (Step 7, ic_weighting.py, now synced to h=14) is unwired spec — see
+that module's banner; this book combines features with static TF_PRIOR_WEIGHTS.
 
 Prior weight asymmetry:
     Long-side TS features receive 2× prior weight (TSMOM has strong historical
@@ -688,8 +694,10 @@ def _compute_call_put_volume_series(
 ) -> pd.Series:
     """5-day rolling (call vol - put vol) / total vol from options_chain table.
 
-    Per the spec, rolling window = h_TF = 5 days. Returns NaN Series when
-    options_chain is empty or has insufficient data.
+    Rolling window = 5 days — the original spec set it to h_TF, which was 5d
+    at the time. The TF feature-screen horizon moved to 14d (S17-0) while this
+    smoothing window stayed at 5d. Returns NaN Series when options_chain is
+    empty or has insufficient data.
     """
     try:
         df = fs._store.query("options_chain", start=fs._start, end=fs._end)

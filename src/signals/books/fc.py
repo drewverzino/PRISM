@@ -3,11 +3,16 @@
 Answers: which direction does carry favor for this asset right now?
 
 10 features (8 TS + 2 XS), all prior weight = 1.0 (symmetric carry — no
-long/short directional bias in priors). IC horizon: 7 trading days.
+long/short directional bias in priors).
+Feature-screen IC horizon: 7 trading days (fixed from theory; see
+BOOK_IC_HORIZONS in autoresearch/evaluate.py). This numerically matches the
+pipeline's uniform 7d cross-book ROUTING IC horizon
+(src/portfolio/pipeline_v4.py, ic_horizon=7), but they are separate layers —
+the match is coincidence, not coupling.
 
-Prior weights (consumed as STATIC weights by weighted_composite; the Step-7
-IC-refit machinery in ic_weighting.py they were designed to seed was never
-wired — see that module's banner):
+Prior weights for IC weighting (Step 7 — ic_weighting.py; spec-only, the
+module currently has no callers — see its banner. compute() applies static
+FC_PRIOR_WEIGHTS via weighted_composite):
     All features receive prior weight 1.0.
     Equal-weight baseline w̄ = 1/10 = 0.10.
     James-Stein shrinkage λ = 0.30 (within-book).
