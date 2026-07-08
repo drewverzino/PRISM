@@ -353,7 +353,7 @@ QA = [
     ("What breaks at scale?", "“What breaks first as you scale?”", [
         "<b>The alt legs.</b> Impact is size-convex (√ of order/ADV) and alt depth is a fraction of the majors' — scaling forces concentration into BTC/ETH.",
         "That bleeds exactly the <b>cross-sectional breadth</b> the Fundamental Law argument depends on.",
-        f"Quantified: {n('1.03')} gross → {n('0.80')} @$1MM → {n('0.56')} @$10MM. Cost-aware optimization + capacity study = roadmap #3."]),
+        f"Quantified: {n('1.03')} gross → {n('0.80')} @$1MM → {n('0.59')} @$10MM. Cost-aware optimization + capacity study = roadmap #3."]),
 ]
 
 ANCHORS = [
