@@ -133,16 +133,16 @@ TALK = [
          ],
          say=f"ρ ≈ {n('0.10')} between books · each weak alone, IC ≈ {n('0.05')}",
          segue="Zoom out — “the whole machine in one view.”"),
-    dict(no=3, tag="SLIDE 3 · SYSTEM MAP", title="The system, end to end", t=80,
+    dict(no=3, tag="SLIDE 3 · SYSTEM MAP", title="The system, end to end", t=65,
          point="One idea to land: strict causality. Everything else on this slide is just a map.",
          beats=[
              ("Trace the flow left to right in one breath — data → books + regime → combine → size → weekly weights. Don't dwell.", False),
              ("Then stop and plant the flag: <b>nothing in the pipeline ever sees the future</b>. Slow down for this sentence.", True),
              ("Don't unpack the invariant here — the data slide proves it; keep this slide under 30 seconds.", False),
          ],
-         say=f"{n('18')} assets · roughly dollar-neutral · gross ≤ {n('2×')}",
+         say=f"{n('25')}-asset universe · roughly dollar-neutral · gross ≤ {n('2×')}",
          segue="Open the first box — “Before any signal, the data.”"),
-    dict(no=4, tag="SLIDE 4 · DATA ESTATE", title="The data estate", t=120,
+    dict(no=4, tag="SLIDE 4 · DATA ESTATE", title="The data estate", t=105,
          point="Hypothesis-driven collection — every dataset answers a question a book asks. Deliver as reasoning, not a vendor list.",
          beats=[
              ("Walk the table top to bottom as requirement → source: trend confirmation (exchange feeds) · dislocation evidence (Coin Metrics, Deribit) · carry (funding cross-section) · execution (in-house lake).", False),
@@ -152,7 +152,7 @@ TALK = [
          ],
          say=f"{n('12')} sources · every pull logged &amp; dated · full inventory in the appendix",
          segue="“On top of that store, every feature runs a gauntlet…”"),
-    dict(no=5, tag="SLIDE 5 · FEATURE ENGINEERING", title="Feature engineering", t=166,
+    dict(no=5, tag="SLIDE 5 · FEATURE ENGINEERING", title="Feature engineering", t=155,
          point="Open with the uncomfortable fact — ~330 observations vs hundreds of candidates makes self-deception the default. Everything on the slide follows from it.",
          beats=[
              ("The design logic, one line each: one normalization · <b>lookbacks literature-fixed, never searched</b> — a parameter never optimized can't be overfit · causal by construction.", False),
@@ -163,7 +163,7 @@ TALK = [
                       ],
          say=f"orthogonality {n('0.70')} · corr-penalized IC screen · {n('24')} book features",
          segue="“The router in the middle of the map is the regime layer…”"),
-    dict(no=6, tag="SLIDE 6 · REGIME", title="Regime classification", t=211,
+    dict(no=6, tag="SLIDE 6 · REGIME", title="Regime classification", t=195,
          point="Kill the “you fit the regime weights” objection before anyone forms it. That's this slide's whole job.",
          beats=[
              ("The HMM in one sentence: reads the market daily, resolves it into trending / choppy / stress.", False),
@@ -174,7 +174,7 @@ TALK = [
          ],
          say=f"{n('3')} states · matrix never fitted · the one significant cell is negative",
          segue="“So how do three weak books become one portfolio?”"),
-    dict(no=7, tag="SLIDE 7 · COMBINATION &amp; SIZING", title="Combination &amp; sizing", t=276,
+    dict(no=7, tag="SLIDE 7 · COMBINATION &amp; SIZING", title="Combination &amp; sizing", t=250,
          point="The core mechanism. SLOW DOWN — if the room remembers one slide, make it this one.",
          beats=[
              ("Start from weakness, plainly: each book alone is near-useless. That honesty sets up the punchline.", False),
@@ -184,7 +184,7 @@ TALK = [
          ],
          say=f"IC ≈ {n('0.05')} · ~{n('1,300')} bets/yr · ceiling ≈ {n('1.8')} → realized gross {n('1.03')}",
          segue="“And every number you'll see is net of costs — here's the model.”"),
-    dict(no=8, tag="SLIDE 8 · COSTS", title="Cost model", t=362,
+    dict(no=8, tag="SLIDE 8 · COSTS", title="Cost model", t=335,
          point="Two messages: the costs are calibrated, not assumed — and you chose the worse number as the headline.",
          beats=[
              ("The impact coefficient came from walking a <b>real order book</b> — say that; it separates you from papers that assume flat bps.", False),
@@ -195,17 +195,17 @@ TALK = [
          ],
          say=f"gross {n('1.03')} → {n('0.80')} at $1MM · η ≈ {n('0.54')}",
          segue="“The only real lever on cost is turnover…”"),
-    dict(no=9, tag="SLIDE 9 · OPTIMIZATION", title="Optimization layer", t=403,
+    dict(no=9, tag="SLIDE 9 · OPTIMIZATION", title="Optimization layer", t=375,
          point="The strategy trades when it's paid to, and de-risks by holding less — not by trading more.",
          beats=[
              ("Event-driven cadence: the no-trade band only acts when the signal has moved enough to <b>pay for the trade</b>.", False),
              ("Own the cost rather than defending it: the gross-to-net gap <b>is</b> the trading, and it's inside every number already shown.", False),
-             ("The behavior worth pointing at: exposure is <b>light in stress, heavy in trends</b> — risk comes down by holding less.", False),
+             ("Exposure light in stress, heavy in trends — <b>on the slide's card, cut from the script</b>; point, don't read.", False),
              ("The VWAP replay is <b>cut from the talk</b> — it's Q&amp;A-only now (landmine Q8); don't raise it unprompted.", True),
          ],
          say=f"~{n('15×')} one-way/yr · ~{n('24-day')} hold · VWAP replay ≈ {n('−0.06')}",
          segue="Breathe. “So what did all of this produce?”"),
-    dict(no=10, tag="SLIDE 10 · HEADLINE", title="Headline", t=443,
+    dict(no=10, tag="SLIDE 10 · HEADLINE", title="Headline", t=400,
          point="The slide the talk is judged on: a statistical tie on Sharpe, a clear win on character. Deliver without flinching.",
          beats=[
              ("Say the three Sharpes plainly, then <b>immediately defuse</b>: at this sample size they're indistinguishable — “I'm not claiming to beat the benchmarks.”", False),
@@ -215,7 +215,7 @@ TALK = [
          ],
          say=f"{n('0.80')} vs BTC {n('0.82')} / SPY {n('0.85')} (SE ≈ {n('0.4')}) · MaxDD {n('−25%')} vs {n('−77%')} · β&nbsp;{n('&lt;&nbsp;0.1')}",
          segue="“Here's the strictest test of that claim…”"),
-    dict(no=11, tag="SLIDE 11 · WALK-FORWARD", title="Out-of-sample walk-forward", t=523,
+    dict(no=11, tag="SLIDE 11 · WALK-FORWARD", title="Out-of-sample walk-forward", t=455,
          point="2022 is the whole story: the diversification claim met its real test out of sample and held.",
          beats=[
              ("Protocol in one breath: train on the past, trade the next year <b>blind</b>, roll forward. Don't over-explain.", False),
@@ -225,18 +225,18 @@ TALK = [
          ],
          say=f"{n('4/5')} folds positive, mean {n('0.66')} · 2022: {n('+0.92')} vs BTC {n('−1.51')} · 2026 H1 {n('−0.05')}",
          segue="“So what in all this is statistically real?”"),
-    dict(no=12, tag="SLIDE 12 · PREDICTIVE STATS", title="Predictive statistics", t=585,
+    dict(no=12, tag="SLIDE 12 · PREDICTIVE STATS", title="Predictive statistics", t=515,
          point="Be the strictest critic in the room — lead with what is NOT significant, then give the one thing that is.",
          beats=[
              ("Call the Sharpe marginal yourself, first — before anyone else can.", False),
              ("Alpha is positive but <b>not significant</b> — and R² ≈ 0 means whatever edge exists isn't hidden beta.", False),
              ("Then the real result, delivered with weight: the forecasts <b>rank assets reliably</b> — the quintile spread is the significant, defensible claim.", False),
              ("Bounce-robustness is on-slide now: next-open / 2h-VWAP targets <b>raise</b> the t-stat (3.16 / 3.44) — control and nuance live on the landmine page.", False),
-             ("Fat tails → that's why you report VaR/CVaR instead of assuming Gaussian. One sentence.", False),
+             ("Fat tails / VaR-CVaR: printed on the table, <b>cut from the script</b> — Q&amp;A only.", False),
          ],
          say=f"t ≈ {n('2.0')} marginal · α p ≈ {n('0.11')} n.s. · Q5−Q1 {n('+1.30%/7d')}, t ≈ {n('2.96')} sig. · bounce-robust",
          segue="“And outside crypto's own weather?”"),
-    dict(no=13, tag="SLIDE 13 · DIVERSIFICATION", title="Diversifier across macro regimes", t=635,
+    dict(no=13, tag="SLIDE 13 · DIVERSIFICATION", title="Diversifier across macro regimes", t=555,
          point="Switch to the allocator's chair: how does this behave in environments it never trained on?",
          beats=[
              ("Macro buckets: positive everywhere — and <b>name the flat one yourself</b> (rising real yields) before someone finds it.", False),
@@ -245,18 +245,18 @@ TALK = [
          ],
          say=f"bootstrap 95% <b>above zero</b> · CPCV {n('13/15')} · {n('99.8%')} idiosyncratic",
          segue="“The question every modern desk asks: why not ML?” — behind schedule? compress 13–14."),
-    dict(no=14, tag="SLIDE 14 · CLOSE", title="Where it goes + the claim", t=675,
+    dict(no=14, tag="SLIDE 14 · CLOSE", title="Where it goes + the claim", t=595,
          point="Land the claim, show the frontier, and get to “questions” on time. End strong, not rushed.",
          beats=[
              ("Restate the one-line claim from the dark band, slowly — it's the sentence they should leave with.", False),
              ("Three directions, one line each. The interesting confession: <b>the ceiling is data, not technique</b> — that's why richer information is direction #1.", False),
              ("Discipline to the last sentence: the live paper forward test is <b>the gate before any capital</b>.", False),
              ("The pitch line, once: <b>“how I do research — causal by construction, costed honestly, validated before believed.”</b>", False),
-             ("“Thank you — I'm happy to take questions” by ~12:00. Don't add material if you're early.", True),
+             ("“Thank you — I'm happy to take questions” by ~10:50. Don't add material — early is the plan.", True),
          ],
          say=f"comparable return · {n('⅓')} the drawdown · positive through the bear",
          segue="[advance] to the thank-you slide — it stays up through Q&amp;A."),
-    dict(no=15, tag="SLIDE 15 · THANK YOU", title="Thank you", t=720,
+    dict(no=15, tag="SLIDE 15 · THANK YOU", title="Thank you", t=660,
          point="Advance on the final sentence and stop talking. The slide holds the room through Q&A.",
          beats=[
              ("Contact line and appendix pointers are on screen — nothing to present.", False),
@@ -379,7 +379,7 @@ BACKUP = [
     ("VALIDATION", "CPCV N=6 / k=2; WFCV purge 1wk / embargo 2wk (López de Prado 2018)."),
 ]
 
-END_T = 740  # ~12:20
+END_T = 660  # ~11:00
 
 # =====================================================================
 # BUILD
@@ -390,10 +390,10 @@ story = []
 story += header("PRISM CUE DECK · PREP", "13:00 TALK + 2:00 Q&amp;A")
 story.append(P("Timing &amp; frame", S_H1))
 story.append(Spacer(1, 8))
-story += point_box(f"Script ≈ {n('1,890')} words → done ≈ {n('12:20')}, ~40s buffer. Hard slot {n('15:00')}.")
+story += point_box(f"Script ≈ {n('1,620')} words → done ≈ {n('10:50')}; ending early is deliberate — the surplus is Q&A. Hard slot {n('15:00')}.")
 for text, warn in [
-    (f"<b>Checkpoints:</b> slide 5 by {n('2:45')} · slide 9 by {n('6:20')} · slide 13 by {n('10:05')} · done {n('~12:20')}.", False),
-    ("<b>Slow slides:</b> 6 · 9 · 10 get the reclaimed time — deliberate pace, don't add material.", False),
+    (f"<b>Checkpoints:</b> slide 6 by {n('3:15')} · slide 10 by {n('6:40')} · slide 13 by {n('9:15')} · done {n('~10:50')}.", False),
+    ("<b>Slow slides:</b> 7 · 10 · 11 get the reclaimed time — deliberate pace, don't add material.", False),
     ("<b>Behind at slide 12?</b> Compress 13–14 to each slide's closing sentence.", True),
     ("<b>Audience &amp; goal:</b> quant PMs at top funds — near-pitch; goal = <b>interview / offer</b>. The rigor IS the pitch — never soften a hedge. <b>The Q&amp;A is where you get hired.</b>", True),
     ("<b>Frame:</b> lead with <b>diversification character</b> + <b>research process</b> — not a Sharpe headline.", False),
@@ -548,7 +548,7 @@ def footer(canvas, doc):
         canvas.line(50, y, letter[0] - 50, y)
     canvas.setFont("Helvetica", 7.5)
     canvas.setFillColor(GREY)
-    canvas.drawString(50, 32, "PRISM cue deck — 13:00 talk + 2:00 Q&A · checkpoints S5 2:45 · S9 6:20 · S13 10:05")
+    canvas.drawString(50, 32, "PRISM cue deck — ~11:00 talk + ~4:00 Q&A · checkpoints S6 3:15 · S10 6:40 · S13 9:15")
     canvas.drawRightString(letter[0] - 50, 32, f"{canvas.getPageNumber()}")
     canvas.restoreState()
 
