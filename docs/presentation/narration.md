@@ -25,7 +25,7 @@ out-of-sample result through the 2022 bear. Lead with that.
 
 **Anchor numbers (don't flub):** Sharpe **0.80** net of $1MM cost, **0.88** total-economic w/ idle-cash carry (gross 1.03) · BTC **0.82** · SPY
 **0.85** · MaxDD **−25%** (BTC −77%) · |β| **< 0.1** full-sample (per-fold noisier, up to 0.17) · n=**332** wk · 25-asset universe (18 traded) · 2020–2026 ·
-WFCV **4/5** folds positive, mean **0.66** (2022 **+0.92** vs BTC −1.51; 2026 H1 **−0.05**) ·
+WFCV **4/5** folds positive, mean **0.64** (2022 **+0.92** vs BTC −1.51; 2026 YTD **−0.17**) ·
 bootstrap 95% interval **lies above zero** · CPCV **13/15** · Jensen α **+17.4% / +20.1%** vs BTC/SPY
 (p≈0.11, **n.s.**) · Q5−Q1 **+1.30%/7d** (t≈2.96, **sig.**) · **99.8%** idiosyncratic · turnover
 **~15× one-way** (~24-day hold) · per-book IC ≈ **0.05**, ρ ≈ **0.10**, ~**1,300** bets/yr, ceiling ≈
@@ -149,10 +149,10 @@ drawdown, not a Sharpe-beating alpha. (pause)
 **[SLIDE 11 · Out-of-sample walk-forward]** `~7:35` [advance] (slow)
 This is the strictest test in the suite. The model is trained only on past data, traded blind on the
 following year, and rolled forward. Each fold retrains from scratch, with a purge and embargo
-around every boundary so no information leaks across. Across five folds, four are positive, with a mean fold Sharpe of 0.66. 2022 is the fold that matters most: an out-of-sample
+around every boundary so no information leaks across. Across five folds, four are positive, with a mean fold Sharpe of 0.64. 2022 is the fold that matters most: an out-of-sample
 Sharpe of plus 0.92 in a year bitcoin's was minus 1.5 — the year the diversification property had to
 hold — and it did. (pause) The failures: the partial 2026 fold is
-slightly negative, and in strong bull years the strategy trails bitcoin outright — the direct cost
+negative, and in strong bull years the strategy trails bitcoin outright — the direct cost
 of not participating in its declines. The point is consistency of sign and behavior in the bear.
 
 **[SLIDE 12 · Predictive statistics]** `~8:35` [advance]

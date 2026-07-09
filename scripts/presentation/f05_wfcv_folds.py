@@ -1,7 +1,7 @@
 """F5 — Walk-forward CV (18-asset reconstruction): per-fold OOS Sharpe vs benchmarks.
 
-Reads: wfcv_18asset.json (re-collected data through May 2026). Five sequential
-expanding-window OOS folds, 2022→2026 — 2026 is a 24-week partial year (YTD).
+Reads: wfcv_18asset.json (data through Jul 2026, fold refresh 2026-07-09). Five sequential
+expanding-window OOS folds, 2022→2026 — 2026 is a 28-week partial year (YTD).
 
 This is the RECONSTRUCTION basis. The documented 10-asset record (frozen,
 2022–2024) lives in a native HTML table on the same slide. The two are
@@ -21,13 +21,13 @@ import style
 
 # 2022–2024 carry the documented regime descriptors (matching the slide headline:
 # bear / recovery / bull). The two reconstruction-only folds are labelled by
-# completeness instead — 2026 is a 24-week partial year and is NEVER "cleaned up".
+# completeness instead — 2026 is a 28-week partial year and is NEVER "cleaned up".
 FOLD_LABELS = {
     "2022": "bear",
     "2023": "recovery",
     "2024": "bull",
     "2025": "full year",
-    "2026": "YTD · 24 wk",
+    "2026": "YTD · 28 wk",
 }
 
 
@@ -61,7 +61,7 @@ def main() -> None:
     bars_btc = ax.bar(x, btc, w, color=style.BTC, alpha=0.9, label="BTC B&H")
     bars_spy = ax.bar(x + w, spy, w, color=style.SPY, alpha=0.9, label="SPY B&H")
 
-    # hatch the partial-year fold (2026 YTD) across all three series so a 24-week
+    # hatch the partial-year fold (2026 YTD) across all three series so a partial-year
     # bar is never read as a full year
     for i, partial in enumerate(is_partial):
         if partial:

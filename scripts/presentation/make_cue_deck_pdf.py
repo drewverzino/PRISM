@@ -223,7 +223,7 @@ TALK = [
              ("Volunteer the failures before anyone asks — the 2026 stub is slightly negative, and it <b>trails bitcoin in bull years</b>. Unprompted honesty here defuses the whole Q&amp;A.", True),
              ("Frame the takeaway: consistency of <b>sign</b> and bear behavior — not the level of any single fold.", False),
          ],
-         say=f"{n('4/5')} folds positive, mean {n('0.66')} · 2022: {n('+0.92')} vs BTC {n('−1.51')} · 2026 H1 {n('−0.05')}",
+         say=f"{n('4/5')} folds positive, mean {n('0.64')} · 2022: {n('+0.92')} vs BTC {n('−1.51')} · 2026 YTD {n('−0.17')}",
          segue="“So what in all this is statistically real?”"),
     dict(no=12, tag="SLIDE 12 · PREDICTIVE STATS", title="Predictive statistics", t=515,
          point="Be the strictest critic in the room — lead with what is NOT significant, then give the one thing that is.",
@@ -319,7 +319,7 @@ QA = [
         f"<b>No</b> — that's the full-sample number. Year-by-year it's noisier: BTC beta {n('&lt; 0.1')} in every fold; SPY beta similarly small but reaches {n('0.17')} in 2023 on one fold's worth of data."]),
     ("DSR / PBO?", "“Deflated Sharpe / PBO?”", [
         "<b>Retired as gates</b> — DSR was mis-specified (used CPCV path dispersion as the SE); PBO sat at a structural floor. Both uninformative.",
-        f"<b>Walk-forward is the trust anchor:</b> {n('4/5')} folds positive, mean {n('0.66')}, 2026 stub negative — reported as-is."]),
+        f"<b>Walk-forward is the trust anchor:</b> {n('4/5')} folds positive, mean {n('0.64')}, 2026 stub negative — reported as-is."]),
     ("Matrix fit to data?", "“Is the regime matrix fit to the data?”", [
         "First-principles structure is <b>fixed</b>; per-cell weights are <b>causal per-asset IC</b>, expanding-window, floored at 0 → can't over-fit the full backtest. Matrix only sets a ceiling; a wrong prior self-corrects.",
         "<b>If pushed on the ordering:</b> the on-slide descriptive check — each book's IS IC by regime independently follows its authority ordering; TF's stress IC (the one sig. cell) is negative. <b>A check, not the fitting procedure.</b>",
@@ -349,7 +349,7 @@ QA = [
     ("Running live?", "“Is anything running live right now?”", [
         f"The <b>paper-trading infrastructure</b> — weekly rebalances, monitoring, kill-switch discipline — has been running since {n('Jan 2026')} on the retail-scale config.",
         "The <b>$1MM realistic spec presented today now enters that same forward test</b> — the gate before any capital.",
-        f"Most recent OOS evidence is already on slide 10: the partial 2026 fold is {n('−0.05')} — reported as-is rather than waiting for a friendlier stub."]),
+        f"Most recent OOS evidence is already on slide 11: the partial 2026 fold is {n('−0.17')} (refreshed through Jul 9) — reported as-is rather than waiting for a friendlier stub."]),
     ("What breaks at scale?", "“What breaks first as you scale?”", [
         "<b>The alt legs.</b> Impact is size-convex (√ of order/ADV) and alt depth is a fraction of the majors' — scaling forces concentration into BTC/ETH.",
         "That bleeds exactly the <b>cross-sectional breadth</b> the Fundamental Law argument depends on.",
@@ -360,7 +360,7 @@ ANCHORS = [
     ("SHARPE", f"{n('0.80')} net $1MM (gross {n('1.03')}) · {n('0.88')} w/ idle-cash · BTC {n('0.82')} · SPY {n('0.85')} → <b>indistinguishable</b> (SE ≈ {n('0.4')}, n={n('332')} wk)"),
     ("RISK", f"MaxDD {n('−25%')} (BTC {n('−77%')}) · |β| {n('&lt; 0.1')} full-sample (per-fold up to {n('0.17')})"),
     ("SCOPE", f"{n('25')}-asset universe ({n('18')} traded) · 2020–2026"),
-    ("WFCV", f"{n('4/5')} folds +, mean {n('0.66')} · 2022 {n('+0.92')} vs BTC {n('−1.51')} · 2026 H1 {n('−0.05')}"),
+    ("WFCV", f"{n('4/5')} folds +, mean {n('0.64')} · 2022 {n('+0.92')} vs BTC {n('−1.51')} · 2026 YTD {n('−0.17')}"),
     ("RESAMPLE", f"bootstrap 95% <b>above zero</b> · CPCV {n('13/15')}"),
     ("ALPHA", f"α {n('+17.4%')} / {n('+20.1%')} vs BTC/SPY (p ≈ {n('0.11')} <b>n.s.</b>) · Q5−Q1 {n('+1.30%/7d')} (t ≈ {n('2.96')} <b>sig.</b>)"),
     ("CHARACTER", f"{n('99.8%')} idiosyncratic · turnover ~{n('15×')} one-way (~{n('24d')} hold)"),
@@ -408,7 +408,7 @@ for text in [
     f"{n('0.80')} vs BTC {n('0.82')} / SPY {n('0.85')} = <b>statistical tie</b> (SE ≈ 0.4) — lead with character: β ≈ 0, ⅓ the drawdown, positive through the bear.",
     f"Time-series Sharpe <b>borderline</b> (t ≈ {n('2.0')}); α <b>not sig.</b> (p ≈ {n('0.11')}); the significant result is <b>cross-sectional</b> (Q5−Q1, t ≈ {n('2.96')}, bounce-robust).",
     "Bootstrap clears zero but the lower tail is thin — <b>edge is real but marginal</b>.",
-    f"Actively-trading &amp; cost-sensitive: ~{n('0.23')} Sharpe of cost baked in (1.03 → 0.80); 2026 H1 negative; trails BTC in bulls.",
+    f"Actively-trading &amp; cost-sensitive: ~{n('0.23')} Sharpe of cost baked in (1.03 → 0.80); 2026 YTD negative; trailsBTC in bulls.",
 ]:
     story.append(beat(text, style=S_BEAT_P))
 story.append(PageBreak())

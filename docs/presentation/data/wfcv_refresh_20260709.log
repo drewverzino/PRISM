@@ -1,0 +1,131 @@
+13:07:38 [INFO] src.validation.walk_forward: WFCV: running 5 folds in parallel (ProcessPoolExecutor)
+Running 5 folds, 2026 fold extended to 2026-07-09 ...
+13:07:39 [INFO] src.validation.walk_forward: WFCV fold 1: train [2020-01-01, 2021-12-31] -> test [2022-01-01, 2022-12-31]
+13:07:39 [INFO] src.validation.walk_forward: WFCV fold 2: train [2020-01-01, 2022-12-31] -> test [2023-01-01, 2023-12-31]
+13:07:39 [INFO] src.validation.walk_forward: WFCV fold 3: train [2020-01-01, 2023-12-31] -> test [2024-01-01, 2024-12-31]
+13:07:39 [INFO] src.portfolio.pipeline_v4: v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+13:07:39 [INFO] src.portfolio.pipeline_v4: v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+13:07:39 [INFO] src.portfolio.pipeline_v4: v4 daily: computing TF/CT/FC book scores (parallel)...
+13:07:39 [INFO] src.portfolio.pipeline_v4: v4 daily: computing TF/CT/FC book scores (parallel)...
+13:07:39 [INFO] src.portfolio.pipeline_v4: v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+13:07:39 [INFO] src.portfolio.pipeline_v4: v4 daily: computing TF/CT/FC book scores (parallel)...
+13:07:42 [INFO] src.portfolio.pipeline_v4: v4 daily: computing expanding-window IC weights (causal)...
+13:07:43 [INFO] src.portfolio.pipeline_v4: v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+13:07:44 [INFO] src.portfolio.pipeline_v4: v4 daily: computing expanding-window IC weights (causal)...
+13:07:45 [INFO] src.portfolio.pipeline_v4: v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+13:07:45 [INFO] src.portfolio.pipeline_v4: v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+13:07:45 [INFO] src.portfolio.pipeline_v4: v4 daily: computing expanding-window IC weights (causal)...
+13:07:46 [INFO] src.utils.profiling: [v4_daily] total=7.12s
+  book_compute: 2.982s (41.9%)
+  ic_weights: 0.460s (6.5%)
+  regime: 1.821s (25.6%)
+  forecast_combine: 0.165s (2.3%)
+  data_panels: 0.387s (5.4%)
+  daily_loop: 1.008s (14.2%)
+13:07:47 [INFO] src.portfolio.pipeline_v4: v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+13:07:47 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:07:47 [WARNING] src.regime.hmm: RegimeHMM: refit 28 failed sanity checks — retaining previous model
+13:07:47 [INFO] src.validation.walk_forward: WFCV fold 1: Sharpe=0.8448 Sortino=0.8598 Calmar=1.1312 MaxDD=-0.1480 | BTC Sharpe=-1.2467 SPY Sharpe=-1.0248 | n_rebal=62 n_obs=53
+13:07:47 [INFO] src.validation.walk_forward: WFCV fold 4: train [2020-01-01, 2024-12-31] -> test [2025-01-01, 2025-12-31]
+13:07:47 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:07:47 [WARNING] src.regime.hmm: RegimeHMM: refit 33 failed sanity checks — retaining previous model
+13:07:47 [INFO] src.portfolio.pipeline_v4: v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+13:07:47 [INFO] src.portfolio.pipeline_v4: v4 daily: computing TF/CT/FC book scores (parallel)...
+13:07:47 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 5.0% < 5% — degenerate solution, retaining previous model
+13:07:47 [WARNING] src.regime.hmm: RegimeHMM: refit 38 failed sanity checks — retaining previous model
+13:07:48 [INFO] src.portfolio.pipeline_v4: v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+13:07:49 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:07:49 [WARNING] src.regime.hmm: RegimeHMM: refit 28 failed sanity checks — retaining previous model
+13:07:49 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:07:49 [WARNING] src.regime.hmm: RegimeHMM: refit 33 failed sanity checks — retaining previous model
+13:07:49 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 5.0% < 5% — degenerate solution, retaining previous model
+13:07:49 [WARNING] src.regime.hmm: RegimeHMM: refit 38 failed sanity checks — retaining previous model
+13:07:50 [INFO] src.utils.profiling: [v4_daily] total=10.77s
+  book_compute: 4.523s (42.0%)
+  ic_weights: 0.759s (7.0%)
+  regime: 2.849s (26.4%)
+  forecast_combine: 0.248s (2.3%)
+  data_panels: 0.581s (5.4%)
+  daily_loop: 1.513s (14.0%)
+13:07:50 [INFO] src.validation.walk_forward: WFCV fold 2: Sharpe=0.7041 Sortino=0.6213 Calmar=0.6540 MaxDD=-0.1861 | BTC Sharpe=2.4848 SPY Sharpe=1.5338 | n_rebal=44 n_obs=53
+13:07:50 [INFO] src.validation.walk_forward: WFCV fold 5: train [2020-01-01, 2025-12-31] -> test [2026-01-01, 2026-07-09]
+13:07:51 [INFO] src.portfolio.pipeline_v4: v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+13:07:51 [INFO] src.portfolio.pipeline_v4: v4 daily: computing TF/CT/FC book scores (parallel)...
+13:07:51 [INFO] src.portfolio.pipeline_v4: v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+13:07:53 [INFO] src.utils.profiling: [v4_daily] total=13.91s
+  book_compute: 6.017s (43.2%)
+  ic_weights: 1.070s (7.7%)
+  regime: 4.127s (29.7%)
+  forecast_combine: 0.275s (2.0%)
+  data_panels: 0.624s (4.5%)
+  daily_loop: 1.495s (10.7%)
+13:07:54 [INFO] src.validation.walk_forward: WFCV fold 3: Sharpe=0.7467 Sortino=0.6186 Calmar=0.7564 MaxDD=-0.1926 | BTC Sharpe=2.0532 SPY Sharpe=1.6095 | n_rebal=60 n_obs=53
+13:07:55 [INFO] src.portfolio.pipeline_v4: v4 daily: computing expanding-window IC weights (causal)...
+13:07:56 [INFO] src.portfolio.pipeline_v4: v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+13:07:58 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:07:58 [WARNING] src.regime.hmm: RegimeHMM: refit 28 failed sanity checks — retaining previous model
+13:07:58 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:07:58 [WARNING] src.regime.hmm: RegimeHMM: refit 33 failed sanity checks — retaining previous model
+13:07:58 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 5.0% < 5% — degenerate solution, retaining previous model
+13:07:58 [WARNING] src.regime.hmm: RegimeHMM: refit 38 failed sanity checks — retaining previous model
+13:07:59 [INFO] src.portfolio.pipeline_v4: v4 daily: computing expanding-window IC weights (causal)...
+13:08:00 [INFO] src.portfolio.pipeline_v4: v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+13:08:01 [INFO] src.portfolio.pipeline_v4: v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+13:08:02 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:08:02 [WARNING] src.regime.hmm: RegimeHMM: refit 28 failed sanity checks — retaining previous model
+13:08:03 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 4.0% < 5% — degenerate solution, retaining previous model
+13:08:03 [WARNING] src.regime.hmm: RegimeHMM: refit 33 failed sanity checks — retaining previous model
+13:08:03 [WARNING] src.regime.hmm: RegimeHMM sanity FAIL: min state occupancy 5.0% < 5% — degenerate solution, retaining previous model
+13:08:03 [WARNING] src.regime.hmm: RegimeHMM: refit 38 failed sanity checks — retaining previous model
+13:08:04 [INFO] src.utils.profiling: [v4_daily] total=16.92s
+  book_compute: 7.725s (45.7%)
+  ic_weights: 1.214s (7.2%)
+  regime: 4.601s (27.2%)
+  forecast_combine: 0.313s (1.8%)
+  data_panels: 0.815s (4.8%)
+  daily_loop: 1.987s (11.7%)
+13:08:04 [INFO] src.validation.walk_forward: WFCV fold 4: Sharpe=0.7255 Sortino=0.5696 Calmar=0.9700 MaxDD=-0.1199 | BTC Sharpe=-0.3404 SPY Sharpe=0.7524 | n_rebal=46 n_obs=53
+13:08:06 [INFO] src.portfolio.pipeline_v4: v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+13:08:08 [INFO] src.utils.profiling: [v4_daily] total=17.80s
+  book_compute: 8.002s (45.0%)
+  ic_weights: 1.593s (9.0%)
+  regime: 5.152s (28.9%)
+  forecast_combine: 0.331s (1.9%)
+  data_panels: 0.766s (4.3%)
+  daily_loop: 1.715s (9.6%)
+13:08:08 [INFO] src.validation.walk_forward: WFCV fold 5: Sharpe=-0.2420 Sortino=-1.0270 Calmar=-0.7038 MaxDD=-0.0670 | BTC Sharpe=-1.2708 SPY Sharpe=1.2202 | n_rebal=25 n_obs=28
+
+=== INTEGRITY CHECK: folds 2022-2025 must reproduce ===
+OK       fold 2022 oos_sharpe: old=0.9249315459885905  new=0.9249315459885905
+OK       fold 2022 oos_cagr: old=0.1441757609991976  new=0.1441757609991976
+OK       fold 2022 oos_max_dd: old=-0.11999907951228724  new=-0.11999907951228724
+OK       fold 2022 n_weekly_obs: old=53  new=53
+OK       fold 2022 btc_bh_sharpe: old=-1.508943829394585  new=-1.508943829394585
+OK       fold 2023 oos_sharpe: old=0.7808313178482009  new=0.7808313178482009
+OK       fold 2023 oos_cagr: old=0.11224276364761265  new=0.11224276364761265
+OK       fold 2023 oos_max_dd: old=-0.1581190657805655  new=-0.1581190657805655
+OK       fold 2023 n_weekly_obs: old=53  new=53
+OK       fold 2023 btc_bh_sharpe: old=1.8509475823653574  new=1.8509475823653574
+OK       fold 2024 oos_sharpe: old=0.8459888243129308  new=0.8459888243129308
+OK       fold 2024 oos_cagr: old=0.13510624567221496  new=0.13510624567221496
+OK       fold 2024 oos_max_dd: old=-0.16400822360896178  new=-0.16400822360896178
+OK       fold 2024 n_weekly_obs: old=53  new=53
+OK       fold 2024 btc_bh_sharpe: old=1.8258551457896042  new=1.8258551457896042
+OK       fold 2025 oos_sharpe: old=0.7971224462655226  new=0.7971224462655226
+OK       fold 2025 oos_cagr: old=0.10802893771676025  new=0.10802893771676025
+OK       fold 2025 oos_max_dd: old=-0.10567593337124769  new=-0.10567593337124769
+OK       fold 2025 n_weekly_obs: old=53  new=53
+OK       fold 2025 btc_bh_sharpe: old=-0.0320728771681361  new=-0.0320728771681361
+
+=== 2026 FOLD ===
+  test: old=['2026-01-01', '2026-06-26']  ->  new=['2026-01-01', '2026-07-09']
+  oos_sharpe: old=-0.05461901064397248  ->  new=-0.1712151890329333
+  n_weekly_obs: old=26  ->  new=28
+  oos_cagr: old=-0.026338258902178335  ->  new=-0.042512445785453434
+  oos_max_dd: old=-0.05876639484714071  ->  new=-0.05876639484714071
+  btc_bh_sharpe: old=-1.4983038362117775  ->  new=-1.2649875841158986
+
+aggregate old: {'sharpe': 0.761, 'cagr': 0.1072, 'max_dd': -0.1677, 'mean_fold_sharpe': 0.6589, 'min_fold_sharpe': -0.0546, 'pct_folds_positive': 0.8}
+aggregate new: {'sharpe': 0.7438, 'cagr': 0.1039, 'max_dd': -0.1677, 'mean_fold_sharpe': 0.6355, 'min_fold_sharpe': -0.1712, 'pct_folds_positive': 0.8}
+
+INTEGRITY OK — written to /Users/amv10802/Desktop/PRISM/docs/presentation/data/wfcv_18asset.json.new (canonical file untouched)

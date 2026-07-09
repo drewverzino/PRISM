@@ -30,10 +30,10 @@ drawdown, and returns essentially orthogonal to equity factors and the first cry
 principal component (weekly regression R² < 0.01; factor set in the spec).
 
 Out of sample: five expanding-window walk-forward folds, each retrained from scratch with
-purge and embargo, four of five positive with a mean fold Sharpe of 0.66. In the 2022 fold,
+purge and embargo, four of five positive with a mean fold Sharpe of 0.64. In the 2022 fold,
 out-of-sample Sharpe was +0.92 against bitcoin's −1.51 — the one fold that directly tests
-the diversification claim. The partial 2026 fold is slightly negative (−0.05), and the
-strategy trails bitcoin outright in strong bull years.
+the diversification claim. The partial 2026 fold is negative (−0.17 on 28 weeks through
+July 9), and the strategy trails bitcoin outright in strong bull years.
 
 The statistically significant result is cross-sectional: the top-versus-bottom
 forecast-quintile spread is +1.30% per 7 days (Newey-West t ≈ 2.96), monotone across
@@ -106,7 +106,7 @@ The part of this project I'd defend hardest:
 ## Known limitations
 
 - The headline Sharpe is in-sample and marginal (t ≈ 2.0); the OOS estimate is the
-  walk-forward fold distribution (4/5 positive, mean 0.66), not a point estimate.
+  walk-forward fold distribution (4/5 positive, mean 0.64), not a point estimate.
 - The candidate set is drawn from names liquid enough to trade today, so mid-sample total
   failures (LUNA, FTT) are absent — residual survivorship bias. Its impact is limited by
   the book being long-short and beta-neutral; whether the short book would have caught
