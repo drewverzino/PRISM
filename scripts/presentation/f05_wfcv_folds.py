@@ -3,11 +3,10 @@
 Reads: wfcv_18asset.json (data through Jul 2026, fold refresh 2026-07-09). Five sequential
 expanding-window OOS folds, 2022→2026 — 2026 is a 28-week partial year (YTD).
 
-This is the RECONSTRUCTION basis. The documented 10-asset record (frozen,
-2022–2024) lives in a native HTML table on the same slide. The two are
-intentionally distinct: the documented record ends at 2024; 2025/2026 exist
-ONLY in the reconstruction, so the bars that extend past 2024 are reconstruction
-numbers and the chart/title say so explicitly (no documented/reconstruction mix).
+Both the chart and the slide's native HTML table show the same 18-asset
+reconstruction values — single source of truth: wfcv_18asset.json (folds +
+per-fold btc_bh_sharpe / spy_bh_sharpe; a local benchmark recompute previously
+diverged from the table and was removed 2026-07-06).
 """
 
 from __future__ import annotations
@@ -70,8 +69,9 @@ def main() -> None:
                 container[i].set_edgecolor("white")
 
     for xi, v in zip(x - w, strat):
-        ax.text(xi, v + 0.07, f"{v:.2f}", ha="center",
-                fontsize=11.5, fontweight="bold", color=style.ACCENT)
+        ax.text(xi, v + 0.07 if v >= 0 else v - 0.18, style.m(f"{v:.2f}"), ha="center",
+                fontsize=11.5, fontweight="bold", color=style.ACCENT,
+                bbox=dict(facecolor="white", edgecolor="none", pad=1.0))
     for xi, v in zip(x, btc):
         ax.text(xi, v + 0.07 if v >= 0 else v - 0.18, style.m(f"{v:.2f}"),
                 ha="center", fontsize=9.5, color=style.BTC)
@@ -80,6 +80,7 @@ def main() -> None:
     ax.set_xticks(x)
     ax.set_xticklabels([f"Test {y}\n({FOLD_LABELS[y]})" for y in years],
                        fontsize=9.5)
+    ax.tick_params(axis="x", length=0)
     ax.set_ylabel("OOS Sharpe (annualized, weekly)")
     ax.legend(loc="upper left", fontsize=10)
     n_oos = sum(f["n_weekly_obs"] for f in folds)
@@ -89,8 +90,7 @@ def main() -> None:
         f"{n_oos} OOS weeks",
         loc="left", fontsize=10, color=style.MUTED)
 
-    # callout: the 2022 story (reconstruction basis — +32% OOS, not the
-    # documented record's +19%; the chart is reconstruction throughout)
+    # callout: the 2022 story (fold-1 oos_cagr renders +14%)
     ax.annotate(
         style.m(f"BTC {folds[0]['btc_bh_cagr']:.0%} in 2022 —\n"
                 f"PRISM +{folds[0]['oos_cagr']:.0%} OOS"),

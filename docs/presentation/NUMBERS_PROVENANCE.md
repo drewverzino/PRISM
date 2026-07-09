@@ -1,5 +1,12 @@
 # Numbers Provenance — PRISM Alpha Research Deck
 
+> **⚠️ VINTAGE NOTE — 2026-07-09.** Rows marked `RE-RUN 2026-06` cite live file paths
+> (notably `wfcv_18asset.json`) whose **contents have since changed twice**: the
+> 2026-06-28 $1MM cost-basis refresh and the 2026-07-09 fold refresh. Treat those rows'
+> values as the 2026-06-12 snapshot, not the current files. Current canonical: WFCV
+> folds +0.92/+0.78/+0.85/+0.80/−0.17 (2026 YTD, 28 wk, through Jul 9), mean 0.64,
+> 4/5 positive — `docs/presentation/data/wfcv_refresh_20260709.log` has the audit trail.
+
 > **AUDITED 2026-06-11:** every deck claim was swept by an adversarial multi-agent audit
 > (`AUDIT_REPORT.md`, `audit/claims_ledger.md`): 23 errors fixed, 9 convention differences
 > labeled on-slide, 6 negligible items documented. The conventions table in AUDIT_REPORT.md

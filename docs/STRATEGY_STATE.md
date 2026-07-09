@@ -111,11 +111,14 @@ confirms it). This is the validation framework doing its job before capital is r
   bit-identical reruns; DB rewritten 06-27 09:55/11:27). **Pin a data-version hash to any quoted metric.**
   The canonical published headline remains the 06-27 set (cell C **0.377**). Report:
   `docs/presentation/2026-06-28-cost-revalidation.{md,json}`.
-- 🔴 **LIVE OPEN ITEM — 2026-H1 strategy-level OOS failure.** Extending WFCV from 3 to 5 folds exposed
-  a **2026-H1 fold ≈ −0.9 across ALL configs** (the 3-fold cutoff had hidden it), collapsing the
-  5-fold mean from ~0.27 to **0.06–0.18**. This is **not** a vol/regime-feature problem (identical with
-  every lever on/off) — it is a strategy-level failure in the live paper-trading window. **Deferred by
-  the user; the single most important follow-up.** Source: `2026-06-27-extended-folds-revalidation.md`.
+- 🔴 **LIVE OPEN ITEM — 2026 (Jan–Jun, 06-27 battery) strategy-level OOS failure.** Extending WFCV
+  from 3 to 5 folds exposed a **2026 fold ≈ −0.9 across ALL configs** on that battery's
+  $10MM-empirical-cost basis (the 3-fold cutoff had hidden it), collapsing the 5-fold mean from
+  ~0.27 to **0.06–0.18**. This is **not** a vol/regime-feature problem (identical with every lever
+  on/off) — it is a strategy-level failure in the live paper-trading window. **Deferred by the
+  user; the single most important follow-up.** Source: `2026-06-27-extended-folds-revalidation.md`.
+  (Deck-basis contrast, refreshed 2026-07-09: the canonical $1MM 2026 YTD fold reads **−0.17** on
+  28 wk — `wfcv_18asset.json`; different cost basis, same directional signal.)
 - **Op gotcha:** the frozen baseline DB throws `sqlite3.OperationalError: disk I/O error` on a
   read-WRITE open — run cell A against a copy (read-only/immutable open is fine).
 

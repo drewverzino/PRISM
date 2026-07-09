@@ -220,7 +220,7 @@ TALK = [
          beats=[
              ("Protocol in one breath: train on the past, trade the next year <b>blind</b>, roll forward. Don't over-explain.", False),
              ("Go straight to 2022 and slow down: <b>positive while bitcoin collapsed</b> — the year the claim had to hold, and it did.", False),
-             ("Volunteer the failures before anyone asks — the 2026 stub is slightly negative, and it <b>trails bitcoin in bull years</b>. Unprompted honesty here defuses the whole Q&amp;A.", True),
+             ("Volunteer the failures before anyone asks — the 2026 stub is negative, and it <b>trails bitcoin in bull years</b>. Unprompted honesty here defuses the whole Q&amp;A.", True),
              ("Frame the takeaway: consistency of <b>sign</b> and bear behavior — not the level of any single fold.", False),
          ],
          say=f"{n('4/5')} folds positive, mean {n('0.64')} · 2022: {n('+0.92')} vs BTC {n('−1.51')} · 2026 YTD {n('−0.17')}",
@@ -387,7 +387,7 @@ END_T = 660  # ~11:00
 story = []
 
 # ---- prep page 1: timing & frame + four points ----
-story += header("PRISM CUE DECK · PREP", "13:00 TALK + 2:00 Q&amp;A")
+story += header("PRISM CUE DECK · PREP", "~11:00 TALK + ~4:00 Q&amp;A · HARD 15:00")
 story.append(P("Timing &amp; frame", S_H1))
 story.append(Spacer(1, 8))
 story += point_box(f"Script ≈ {n('1,620')} words → done ≈ {n('10:50')}; ending early is deliberate — the surplus is Q&A. Hard slot {n('15:00')}.")
@@ -397,7 +397,7 @@ for text, warn in [
     ("<b>Behind at slide 12?</b> Compress 13–14 to each slide's closing sentence.", True),
     ("<b>Audience &amp; goal:</b> quant PMs at top funds — near-pitch; goal = <b>interview / offer</b>. The rigor IS the pitch — never soften a hedge. <b>The Q&amp;A is where you get hired.</b>", True),
     ("<b>Frame:</b> lead with <b>diversification character</b> + <b>research process</b> — not a Sharpe headline.", False),
-    ("<b>Deck:</b> 20 pages — narrate 1–15, appendix 16–20 silent.", False),
+    ("<b>Deck:</b> 23 pages — narrate 1–14, thank-you 15 up for Q&amp;A, appendix 16–23 silent.", False),
     ("<b>Trimmed-for-time detail</b> (84d MVRV window, VWAP replay, cost ladder, FF5/PCA shares, ML pipeline stages) = Q&amp;A material — on the landmine pages.", False),
 ]:
     story.append(beat(text, warn, style=S_BEAT_P))
@@ -408,7 +408,7 @@ for text in [
     f"{n('0.80')} vs BTC {n('0.82')} / SPY {n('0.85')} = <b>statistical tie</b> (SE ≈ 0.4) — lead with character: β ≈ 0, ⅓ the drawdown, positive through the bear.",
     f"Time-series Sharpe <b>borderline</b> (t ≈ {n('2.0')}); α <b>not sig.</b> (p ≈ {n('0.11')}); the significant result is <b>cross-sectional</b> (Q5−Q1, t ≈ {n('2.96')}, bounce-robust).",
     "Bootstrap clears zero but the lower tail is thin — <b>edge is real but marginal</b>.",
-    f"Actively-trading &amp; cost-sensitive: ~{n('0.23')} Sharpe of cost baked in (1.03 → 0.80); 2026 YTD negative; trailsBTC in bulls.",
+    f"Actively-trading &amp; cost-sensitive: ~{n('0.23')} Sharpe of cost baked in (1.03 → 0.80); 2026 YTD negative; trails BTC in bulls.",
 ]:
     story.append(beat(text, style=S_BEAT_P))
 story.append(PageBreak())

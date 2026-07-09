@@ -1,5 +1,14 @@
 # PRISM — Where Every Number Is Computed
 
+> **⚠️ SUPERSEDED (values only) — 2026-07-09.** The §2 table below is a pre-2026-06-28
+> vintage: its values (Sharpe 0.95, CPCV 15/15, WFCV folds 1.19/1.21/…) and slide numbers
+> predate the $1MM cost-basis refresh and the 2026-07-09 fold refresh. The **pipeline
+> trace (value → file → script → code) remains correct** — that is this doc's purpose —
+> but do not quote the values. Current canonical numbers live in
+> `docs/presentation/data/*.json` (headline `is_backtest.json` 0.8023 / n=332;
+> `wfcv_18asset.json` folds +0.92/+0.78/+0.85/+0.80/−0.17, mean 0.64, 4/5 positive;
+> `validation_gates.json` CPCV 13/15, bootstrap CI [0.06, 1.37]).
+
 A trace for each deck number: **value → which data file it's stored in → which script generates it → the exact code that computes it (`file:line`).** Use this to answer "show me the code behind that number," or to regenerate everything.
 
 > Convention: every Sharpe/return in the deck is on **arithmetic (simple)** weekly returns; CAGR is geometric; max-DD is price-space. Universe is the **18-asset** `DEFAULT_SYMBOLS` with **causal point-in-time** IC curation. See `audit_interview_prep.md` for the adversarial audit and `NUMBERS_PROVENANCE.md` for the older provenance log.
