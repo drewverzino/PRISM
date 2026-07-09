@@ -339,6 +339,10 @@ QA = [
     ("Worst case?", "“Bootstrap / worst case?”", [
         f"{n('10k')} stationary block-bootstrap; 95% interval <b>above zero</b>.",
         "Survives resampling but the lower tail is thin — <b>real but marginal</b>."]),
+    ("How current?", "“How current are these numbers?”", [
+        f"Results basis pinned at <b>Jun 14</b> (n={n('332')}); the OOS fold is refreshed <b>through Jul 9</b> and the slide says so.",
+        f"Checked by re-running the full pipeline through last week: PRISM {n('0.80')}, BTC {n('0.79')}, SPY {n('0.83')} — same statistical tie (SE ≈ {n('0.4')}); the ordering wobbling inside the noise is the point.",
+        "I didn't re-base the deck for a two-week extension."]),
     ("Capacity?", "“Capacity?”", [
         f"$1MM = conservative headline (≈ {n('12 bps')} one-way); retail ≤ $25K near-frictionless.",
         "Formal capacity/scaling study above $1MM is <b>on the roadmap</b>."]),

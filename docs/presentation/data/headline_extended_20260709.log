@@ -1,0 +1,29 @@
+13:32:06 [INFO] src.portfolio.pipeline_v4: v4 daily: EMPIRICAL cost model active (cost_nav=$1000000, participation_cap=0.1)
+13:32:06 [INFO] src.portfolio.pipeline_v4: v4 daily: using injected book_scores override (ablation mode)
+13:32:06 [INFO] src.portfolio.pipeline_v4: v4 daily: computing expanding-window IC weights (causal)...
+13:32:07 [INFO] src.portfolio.pipeline_v4: v4 daily: CAUSAL point-in-time IC curation (time-varying universe, threshold=0.080 over 18 candidate assets)
+13:32:12 [INFO] src.portfolio.pipeline_v4: v4 daily: computing rolling LW avg correlation (63d, weekly refit, 18 assets)...
+13:32:14 [INFO] src.utils.profiling: [v4_daily] total=9.05s
+  book_compute: 0.000s (0.0%)
+  ic_weights: 1.342s (14.8%)
+  regime: 4.663s (51.5%)
+  forecast_combine: 0.324s (3.6%)
+  data_panels: 0.748s (8.3%)
+  daily_loop: 1.705s (18.8%)
+books + pipeline on 2019-11-01..2026-07-09 ...
+
+=== PRISM headline: pinned (Jun-14 basis) vs extended (Jul-09 basis) ===
+  sharpe_weekly_ann    old=0.8023194549680551   new=0.7957618490234001
+  cagr                 old=0.19167986386581326   new=0.18891768357723082
+  max_drawdown         old=-0.24982468559978754   new=-0.24982468559978754
+  n_weekly_obs         old=332   new=334
+  period_start         old=2020-02-09   new=2020-02-09
+  period_end           old=2026-06-14   new=2026-06-28
+  realized_vol_ann     old=0.3195096479018795   new=0.3187823985777277
+  calmar               old=0.76725750061737   new=0.7562010260261945
+
+=== Benchmarks (aligned W-SUN, same weeks as strategy) ===
+  BTC sharpe: old=0.8213   new=0.7915
+  SPY sharpe: old=0.8499   new=0.8343
+
+(nothing canonical written — evaluation only)
